@@ -1542,6 +1542,20 @@ function AppInner(){
     navigationToggleRef.current?.focus();
   };
   const closeSideOnMobile = () => { if (!isDesktopNav) closeSide(); };
+
+  // ⌘/Ctrl-K toggles workspace navigation (matches the hint shown in the drawer search)
+  useEffect(() => {
+    const onKey = (event) => {
+      const key = typeof event.key === "string" ? event.key.toLowerCase() : "";
+      if ((event.ctrlKey || event.metaKey) && key === "k") {
+        event.preventDefault();
+        if (isDesktopNav) setDesktopNavCollapsed((v) => !v);
+        else setSide((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isDesktopNav]);
   const showRootDock = page === "jd-chat" && !activeProject && !chatSubviewOpen && !(assistantRequest?.view && assistantRequest.view !== "chat");
   const navPersistent = isDesktopNav && !desktopNavCollapsed;
 

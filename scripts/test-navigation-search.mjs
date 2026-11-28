@@ -80,7 +80,8 @@ test("navigation retains accessible search, active page and expansion hooks", ()
   assert.match(shell, /aria-controls="workspace-navigation"/);
 });
 test("closed overlay drawer is inert on mobile and desktop, scroll is bounded, binding has lifecycle cleanup", () => {
-  assert.match(shell, /inert=\{!sideOpen \? "" : undefined\}/);
+  // Mobile/tablet overlay drawer is inert when closed; the persistent desktop sidebar is never inert.
+  assert.match(shell, /inert=\{navPersistent \? undefined : \(!sideOpen \? "" : undefined\)\}/);
   // The drawer's page list is the only scrolling region inside a fixed-height drawer.
   assert.match(shell, /flex:1,minHeight:0,overflowY:"auto",overscrollBehavior:"contain"/);
   assert.match(shell, /return bindMobileNavigation\(sidebarRef\.current/);
