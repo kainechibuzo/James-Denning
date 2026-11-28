@@ -15,7 +15,7 @@ import cssLanguage from "highlight.js/lib/languages/css";
 for (const [name,language] of Object.entries({javascript,typescript,python,json:jsonLanguage,sql,bash,html:xml,css:cssLanguage})) hljs.registerLanguage(name,language);
 import {ComposerTools} from "./ComposerTools.jsx";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, Mic } from "lucide-react";
+import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic } from "lucide-react";
 import { EXECUTION_MODES } from "../shell/shell-state.mjs";
 import { ModeSheet } from "../shell/ModeSheet.jsx";
 import "../styles/reference-design.css";
@@ -268,6 +268,13 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   useEffect(() => () => { try { recognitionRef.current?.stop(); } catch { /* unmount cleanup */ } }, []);
   const visibleRequestCount = activeSends + activeJobCount;
   const waitingForAnswer=item=>!item.streaming&&validateResponse(item.response)?.blocks.some(b=>["choice","form"].includes(b.type)&&!messages.some(m=>m.role==="user"&&m.interaction?.messageId===item.id&&m.interaction?.blockId===b.id));
+  const currentConversationIndex = conversationId ? conversations.findIndex((item) => item.id === conversationId) : -1;
+  const canGoNewerConversation = currentConversationIndex > 0;
+  const canGoOlderConversation = currentConversationIndex >= 0 && currentConversationIndex < conversations.length - 1;
+  const stepConversation = (delta) => {
+    const target = conversations[currentConversationIndex + delta];
+    if (target) void loadConversation(target.id);
+  };
 
   const loadHistory = useCallback(async () => {
     const version=++historySequence.current;
@@ -698,7 +705,11 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
           <div className="jd-status"><span className="jd-dot"/>{sending?"Working through your request":"Workspace connected"}</div>
         </header>
         <div className="jd-utility">
-          <button className="jd-history-trigger" type="button" aria-label="Open menu and conversation history" title="Conversation history" onClick={()=>{setHistoryOpen(true);void loadHistory();}}><History size={16}/></button>
+          <div className="jd-conversation-nav" role="group" aria-label="Navigate conversations">
+            <button className="jd-history-trigger" type="button" aria-label="Open menu and conversation history" title="Conversation history" onClick={()=>{setHistoryOpen(true);void loadHistory();}}><History size={16}/></button>
+            <button className="jd-history-trigger" type="button" aria-label="Newer conversation" title="Newer conversation" disabled={!canGoNewerConversation} onClick={()=>stepConversation(-1)}><ChevronUp size={15}/></button>
+            <button className="jd-history-trigger" type="button" aria-label="Older conversation" title="Older conversation" disabled={!canGoOlderConversation} onClick={()=>stepConversation(1)}><ChevronDown size={15}/></button>
+          </div>
           <span className={"jd-utility-status" + (isWorking ? " is-working" : "")} role="status">{isWorking ? (activeJobCount > 0 ? `Working · ${activeJobCount} run${activeJobCount===1?"":"s"} active` : "Working on your request") : "Workspace Active"}</span>
         </div><div className="jd-scroll">
           {historyCursor&&<button className="jd-load-earlier" type="button" disabled={earlierLoading||sending} onClick={()=>loadConversation(conversationId,historyCursor)}>{earlierLoading?"Loading earlier messages…":"Load earlier messages"}</button>}

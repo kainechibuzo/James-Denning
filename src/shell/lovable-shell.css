@@ -123,6 +123,18 @@
   position: relative;
 }
 
+/* ── Overlay stacking scale (single source of truth) ───────────────────────
+   dock 60 < drawer 498/499 < sheets 520 < top sheets 560 < toasts 9000 < modals 10000.
+   New overlays must pick from this scale instead of inventing values. */
+:root {
+  --jd-z-dock: 60;
+  --jd-z-drawer: 498;
+  --jd-z-sheet: 520;
+  --jd-z-sheet-top: 560;
+  --jd-z-toast: 9000;
+  --jd-z-modal: 10000;
+}
+
 /* Floating bottom navigation pill (Home · Projects · Chats) — hovers above content,
    clear of the keyboard, with safe-area support. Hidden on desktop where the
    persistent sidebar takes over primary navigation. */
@@ -131,7 +143,7 @@
   left: 0;
   right: 0;
   bottom: max(12px, env(safe-area-inset-bottom, 0px));
-  z-index: 60;
+  z-index: var(--jd-z-dock, 60);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -644,7 +656,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 .jd-sheet-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 520;
+  z-index: var(--jd-z-sheet, 520);
   background: rgba(18, 22, 28, 0.45);
   backdrop-filter: blur(3px);
   display: flex;
@@ -1371,7 +1383,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 
 /* ── Mode bottom sheet (Lovable-style, native) ───────────────────────────── */
 .jd-mode-backdrop {
-  position: fixed; inset: 0; z-index: 220;
+  position: fixed; inset: 0; z-index: var(--jd-z-sheet-top, 560);
   background: rgba(14, 13, 11, 0.52);
   display: flex; align-items: flex-end; justify-content: center;
 }
@@ -1519,3 +1531,8 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
   50% { box-shadow: 0 0 0 6px rgba(200, 55, 45, 0.14); }
 }
 @media (prefers-reduced-motion: reduce) { .jd-mic.is-listening { animation: none; } }
+
+/* Conversation prev/next navigation beside the history trigger */
+.jd-conversation-nav { display: inline-flex; align-items: center; gap: 4px; }
+.jd-history-trigger:disabled { opacity: 0.32; cursor: default; }
+.jd-history-trigger:disabled:hover { background: transparent; }

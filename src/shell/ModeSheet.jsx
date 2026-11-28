@@ -19,12 +19,18 @@ export function ModeSheet({ open, value, onSelect, onClose }) {
       }
     };
     window.addEventListener("keydown", onKey);
-    const frame = window.requestAnimationFrame(() => {
+    const requestFrame = typeof window.requestAnimationFrame === "function"
+      ? window.requestAnimationFrame.bind(window)
+      : (cb) => setTimeout(cb, 0);
+    const cancelFrame = typeof window.cancelAnimationFrame === "function"
+      ? window.cancelAnimationFrame.bind(window)
+      : clearTimeout;
+    const frame = requestFrame(() => {
       sheetRef.current?.querySelector(".jd-mode-option[aria-pressed='true']")?.focus();
     });
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.cancelAnimationFrame(frame);
+      cancelFrame(frame);
     };
   }, [open, onClose]);
 

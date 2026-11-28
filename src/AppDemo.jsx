@@ -1718,6 +1718,11 @@ function AppInner(){
             <ChevronRight size={17} aria-hidden="true" style={{color:"var(--jd-ink-soft)",flexShrink:0}}/>
           </button>
           <div className="jd-drawer-foot-rule"><HeritageRule/></div>
+          <button className="jd-drawer-signout" type="button" aria-label="Account settings" title="Account settings"
+            onClick={()=>{closeSideOnMobile(); if(user.role==="admin"){setPage("settings");} else {setShowAccountSheet(true);} }}>
+            <Settings size={19} aria-hidden="true"/>
+            <span>Account settings</span>
+          </button>
           <button className="jd-drawer-signout" type="button" aria-label="Sign out" title="Sign out"
             onClick={()=>{closeSideOnMobile();setShowLogout(true);}}>
             <LogOut size={19} aria-hidden="true"/>
