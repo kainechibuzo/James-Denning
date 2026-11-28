@@ -1662,7 +1662,7 @@ function AppInner(){
 
           {(() => {
             const q = navigationQuery.trim().toLowerCase();
-            const matches = !q || ["businesses","business","organisation","organization","companies","companies"].some((term) => term.includes(q) || q.split(/\s+/).some((part) => part && term.includes(part)));
+            const matches = !q || ["businesses","business","organisation","organization","companies","company"].some((term) => term.includes(q) || q.split(/\s+/).some((part) => part && term.includes(part)));
             if (!matches) return null;
             return (
               <section className="jd-assistant-navigation" aria-label="Businesses directory" style={{border:0,padding:0,margin:0}}>
