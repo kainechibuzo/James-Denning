@@ -28,6 +28,7 @@ const AccountProfileSheet = lazyPage(() => import("./shell/AccountProfileSheet.j
 const ProjectsHub = lazyPage(() => import("./shell/ProjectsHub.jsx"), "ProjectsHub");
 const NewProjectModal = lazyPage(() => import("./shell/ProjectsHub.jsx"), "NewProjectModal");
 const ChatsHub = lazyPage(() => import("./shell/ChatsHub.jsx"), "ChatsHub");
+const BusinessesHub = lazyPage(() => import("./shell/BusinessesHub.jsx"), "BusinessesHub");
 const ProjectInspectorSheet = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectInspectorSheet");
 const ProjectPreviewPane = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectPreviewPane");
 const ProjectBottomBar = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectBottomBar");
@@ -1201,6 +1202,8 @@ function AppInner(){
   // ← Must be declared here — before any conditional returns — to satisfy Rules of Hooks
   const isMobile = useIsMobile();
   const isDesktopSplit = !useIsMobile(960);
+  const isDesktopNav = !useIsMobile(1024);
+  const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(false);
 
   // ── Inactivity timeout — value loaded from school_settings on login ──────────
   const _inactivityWarning = inactivityMs >= 99999*60*1000 ? 60000 : Math.min(60000, Math.max(30000, inactivityMs*0.2));
@@ -1526,10 +1529,10 @@ function AppInner(){
 
   const NAV = buildWorkspaceNavigation({role,canAccess});
 
-  const navigationQuery = sideOpen || isMobile ? sidebarSearch : "";
+  const navigationQuery = (sideOpen || isMobile || isDesktopNav) ? sidebarSearch : "";
   const visibleNavigation = searchNavigation(NAV,navigationQuery);
   const assistantTools = assistantNavigation(NAV,navigationQuery).filter(tool=>tool.id!=="workforce"||["owner","admin"].includes(role));
-  const groupCollapsed = (id) => isNavGroupCollapsed(id,collapsedGroups,navigationQuery,sideOpen||isMobile);
+  const groupCollapsed = (id) => isNavGroupCollapsed(id,collapsedGroups,navigationQuery,sideOpen||isMobile||isDesktopNav);
   const chatEntry = NAV.find(entry=>entry.id==="jd-chat"&&!entry.group);
 
   const ctx={user,role,notify,setPage,canAccess,refreshKey,bumpRefresh,selectedSchool,pageParam,setPageParam,workspaceType,terms};
@@ -1538,25 +1541,34 @@ function AppInner(){
     setSide(false);
     navigationToggleRef.current?.focus();
   };
-  const closeSideOnMobile = closeSide;
+  const closeSideOnMobile = () => { if (!isDesktopNav) closeSide(); };
   const showRootDock = page === "jd-chat" && !activeProject && !chatSubviewOpen && !(assistantRequest?.view && assistantRequest.view !== "chat");
+  const navPersistent = isDesktopNav && !desktopNavCollapsed;
 
   return(
-    <div className={`jd-workspace-shell jd-shell-v2${showRootDock ? " jd-shell-has-dock" : ""}`} inert={showWorkspaceSwitch ? "" : undefined} style={{display:"flex",flexDirection:"column",minHeight:"100vh",background:"var(--jd-paper)",
+    <div className={`jd-workspace-shell jd-shell-v2${showRootDock ? " jd-shell-has-dock" : ""}${isDesktopNav ? " jd-shell-desktop-nav" : ""}`} inert={showWorkspaceSwitch ? "" : undefined} style={{display:"flex",flexDirection:isDesktopNav?"row":"column",minHeight:"100vh",background:"var(--jd-paper)",
       fontFamily:"'JD Inter',system-ui,sans-serif",transition:"background .2s"}}>
 
       {/* On-demand navigation drawer (accessible via menu button or Ctrl+K) */}
-      {sideOpen&&(
+      {sideOpen&&!isDesktopNav&&(
         <div onClick={closeSide}
           style={{position:"fixed",inset:0,background:"rgba(6,6,6,.55)",
             zIndex:498,backdropFilter:"blur(2px)"}}/>
       )}
 
       <aside id="workspace-navigation" ref={sidebarRef} tabIndex={-1} aria-label="Workspace navigation"
-        className={`jd-drawer is-mobile`}
-        role="dialog" aria-modal={sideOpen?true:undefined}
-        aria-hidden={!sideOpen ? true : undefined} inert={!sideOpen ? "" : undefined}
-        style={{
+        className={`jd-drawer${navPersistent ? " is-persistent" : " is-mobile"}`}
+        role={navPersistent ? undefined : "dialog"} aria-modal={navPersistent ? undefined : (sideOpen?true:undefined)}
+        aria-hidden={navPersistent ? undefined : (!sideOpen ? true : undefined)} inert={navPersistent ? undefined : (!sideOpen ? "" : undefined)}
+        style={navPersistent ? {
+        width: 292,
+        transition:"width .22s cubic-bezier(.4,0,.2,1)",
+        flexShrink:0,display:"flex",flexDirection:"column",
+        position:"sticky",
+        top:0,
+        height:"100dvh",zIndex: 5,
+        overflow:"hidden",
+      } : {
         width: "min(304px, 90vw)",
         transition:"transform .25s cubic-bezier(.4,0,.2,1)",
         flexShrink:0,display:"flex",flexDirection:"column",
@@ -1634,6 +1646,23 @@ function AppInner(){
             ))}
           </section>}
 
+          {(() => {
+            const q = navigationQuery.trim().toLowerCase();
+            const matches = !q || ["businesses","business","organisation","organization","companies","companies"].some((term) => term.includes(q) || q.split(/\s+/).some((part) => part && term.includes(part)));
+            if (!matches) return null;
+            return (
+              <section className="jd-assistant-navigation" aria-label="Businesses directory" style={{border:0,padding:0,margin:0}}>
+                <h2 className="jd-drawer-heading">Businesses</h2>
+                <button className={"jd-drawer-item"+(page==="businesses"?" is-selected":"")} type="button"
+                  aria-label="Businesses" aria-current={page==="businesses"?"page":undefined} data-tour="nav-businesses"
+                  onClick={()=>{setActiveProject(null);setPage("businesses");setSidebarSearch("");closeSideOnMobile();}}>
+                  <Building2 size={20} aria-hidden="true" style={{flexShrink:0}}/>
+                  <span>Businesses</span>
+                </button>
+              </section>
+            );
+          })()}
+
           {visibleNavigation.map((n,i)=>{
             // ── Department header ──
             if(n.group){
@@ -1702,7 +1731,7 @@ function AppInner(){
         <header className="reference-workspace-header jd-topbar">
           <span className="jd-topbar-art" aria-hidden="true"/>
           <div className="reference-header-left jd-shell-topbar-left">
-            <button className="jd-topbar-menu" data-tour="workspace-menu" ref={navigationToggleRef} aria-label={sideOpen?"Close or collapse navigation":"Open navigation"} aria-expanded={sideOpen} aria-controls="workspace-navigation" onClick={()=>setSide(p=>!p)}>
+            <button className="jd-topbar-menu" data-tour="workspace-menu" ref={navigationToggleRef} aria-label={isDesktopNav?(desktopNavCollapsed?"Show navigation sidebar":"Hide navigation sidebar"):(sideOpen?"Close navigation":"Open navigation")} aria-expanded={isDesktopNav?!desktopNavCollapsed:sideOpen} aria-controls="workspace-navigation" onClick={()=>{ if(isDesktopNav){ setDesktopNavCollapsed(v=>!v); } else { setSide(p=>!p); } }}>
               <AppIcon name="menu" size={20}/>
             </button>
             <div className="jd-topbar-brand">
@@ -1901,6 +1930,22 @@ function AppInner(){
               />
             )
           ) : <AccessDenied/>)}
+          {page==="businesses" && (
+            <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading businesses...</div></div>}>
+              <BusinessesHub
+                user={user}
+                organisation={{id:selectedSchool?.id, name:_sidebarSchoolName||selectedSchool?.name, created_at:selectedSchool?.created_at}}
+                canManageBusinesses={["owner","admin"].includes(role)}
+                onOpenWorkspace={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:"chat"});setPage("jd-chat");}}
+                onOpenBlueprint={()=>setPage("jd-operations")}
+                onNewBusiness={()=>setPage("org-create")}
+                onOpenSettings={canAccess("settings")?()=>setPage("settings"):undefined}
+                onOpenBilling={canAccess("billing")?()=>setPage("billing"):undefined}
+                onSwitchOrganisation={()=>setShowWorkspaceSwitch(true)}
+                notify={notify}
+              />
+            </Suspense>
+          )}
           {page==="jd-operations" && (canOpenOperations(role)&&canAccess("jd-operations") ? <JDOperationsPage key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role])} ctx={ctx}/> : <AccessDenied/>)}
           {page==="jd-skills"    && (role==="admin"             ? <JdSkillsPage key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id])} ctx={ctx}/> : <AccessDenied/>)}
           {page==="billing" && (canAccess("billing") ? <BillingPage key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id])} ctx={ctx}/> : <AccessDenied/>)}

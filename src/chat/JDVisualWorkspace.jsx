@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { CheckCircle2, Circle, Clock3, AlertCircle, GitBranch, ClipboardList, MessageSquare, Building2, FileCheck2, ChevronDown, ChevronUp, ArrowRight, Activity } from "lucide-react";
+import React, { useId, useMemo, useState } from "react";
+import { CheckCircle2, Circle, Clock3, AlertCircle, GitBranch, ClipboardList, MessageSquare, Building2, FileCheck2, ChevronDown, ChevronUp, ArrowRight, Activity, Check, SendHorizontal } from "lucide-react";
 
 import {isSavedTaskCard,nextChecklistTaskStatus} from "./operational-task-records.mjs";
 import {taskTransitionAction} from "./operational-task-client.mjs";
@@ -17,6 +17,88 @@ function Status({ value }) {
 function Panel({ title, icon: Icon, children, aside, collapsible = false }) {
   if (collapsible) return <details className="jd-viz-panel jd-task-disclosure"><summary className="jd-viz-panel-head"><span className="jd-viz-panel-title"><Icon size={14}/>{title}</span>{aside}<ChevronDown className="jd-disclosure-chevron" size={16} aria-hidden="true"/></summary><div className="jd-task-details">{children}</div></details>;
   return <section className="jd-viz-panel"><header className="jd-viz-panel-head"><span className="jd-viz-panel-title"><Icon size={14}/>{title}</span>{aside}</header>{children}</section>;
+}
+
+function DecisionCard({ block, onAnswer }) {
+  const groupId = useId();
+  const [selected, setSelected] = useState(null);
+  const [custom, setCustom] = useState("");
+  const [sent, setSent] = useState(null);
+  const options = list(block.options, 8);
+  const customText = custom.trim();
+  const chosen = selected != null ? text(options[selected]?.value, text(options[selected]?.label)) : "";
+  const canSubmit = Boolean(customText) || Boolean(chosen);
+
+  if (sent) {
+    return (
+      <div className="jd-decision-card is-sent" role="status">
+        <span className="jd-decision-sent-icon" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>
+        <div>
+          <strong>{sent === "skip" ? "Skipped" : "Answer sent"}</strong>
+          <p>{sent === "skip" ? "You chose to skip this decision. JD will continue once you reply in the conversation." : "Your answer was sent to JD in the conversation above. Nothing runs until JD responds."}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const submit = () => {
+    const answer = customText || chosen;
+    if (!answer) return;
+    setSent("answer");
+    onAnswer?.(answer);
+  };
+  const skip = () => {
+    setSent("skip");
+    onAnswer?.("I'd like to skip this decision for now and decide later.");
+  };
+
+  return (
+    <fieldset className="jd-decision-card">
+      <legend className="jd-decision-title">{text(block.title, "Decision required")}</legend>
+      <p className="jd-decision-prompt">{text(block.prompt, "JD needs a decision before continuing.")}</p>
+      <div className="jd-decision-options" role="radiogroup" aria-label={text(block.prompt, "Choose an option")}>
+        {options.map((option, i) => {
+          const id = `${groupId}-option-${i}`;
+          const checked = selected === i;
+          const support = text(option?.detail || option?.description || option?.support, "");
+          return (
+            <label key={i} htmlFor={id} className={`jd-decision-option${checked ? " is-selected" : ""}`}>
+              <input
+                id={id}
+                type="radio"
+                name={groupId}
+                value={i}
+                checked={checked}
+                onChange={() => { setSelected(i); }}
+              />
+              <span className="jd-decision-radio" aria-hidden="true" />
+              <span className="jd-decision-option-copy">
+                <strong>{text(option?.label, "Choose option")}</strong>
+                {support && <small>{support}</small>}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <label className="jd-decision-custom">
+        <span className="jd-decision-custom-label">Or describe your own answer</span>
+        <input
+          type="text"
+          value={custom}
+          placeholder="Custom response…"
+          aria-label="Custom response"
+          onChange={(event) => setCustom(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } }}
+        />
+      </label>
+      <div className="jd-decision-actions">
+        <button type="button" className="jd-decision-skip" onClick={skip}>Skip</button>
+        <button type="button" className="jd-decision-submit" onClick={submit} disabled={!canSubmit}>
+          Submit <SendHorizontal size={13} aria-hidden="true" />
+        </button>
+      </div>
+    </fieldset>
+  );
 }
 
 /**
@@ -53,6 +135,36 @@ export function JDVisualWorkspace({ ui, onAnswer, onTaskToggle, taskRecords, tas
       .jd-viz-node strong{display:block;font-size:10px;color:var(--jd-text);overflow-wrap:anywhere}.jd-viz-node small{display:block;color:var(--jd-muted);font-size:9px;line-height:1.45;margin-top:4px}
       .jd-viz-question{background:var(--jd-soft);border:1px solid var(--jd-border);border-radius:11px;padding:12px}
       .jd-viz-question p{font-size:12px;font-weight:650;color:var(--jd-text);margin:0 0 10px;line-height:1.5}
+      .jd-decision-card{border:1px solid var(--jd-border);background:var(--jd-card);border-radius:14px;padding:14px;margin:0;display:flex;flex-direction:column;gap:11px;min-width:0}
+      .jd-decision-card.is-sent{flex-direction:row;align-items:flex-start;gap:10px;background:var(--jd-soft);border-style:dashed}
+      .jd-decision-card.is-sent strong{display:block;font-size:11px;color:var(--jd-text)}
+      .jd-decision-card.is-sent p{margin:3px 0 0;font-size:10px;color:var(--jd-muted);line-height:1.5}
+      .jd-decision-sent-icon{width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:var(--jd-rule-navy,#1e2a52);color:#fdfaf3;display:flex;align-items:center;justify-content:center;margin-top:1px}
+      .jd-decision-title{font-size:12px;font-weight:700;color:var(--jd-text);padding:0}
+      .jd-decision-prompt{font-size:12px;font-weight:600;color:var(--jd-text);margin:0;line-height:1.55}
+      .jd-decision-options{display:flex;flex-direction:column;gap:7px}
+      .jd-decision-option{display:flex;align-items:flex-start;gap:10px;border:1.5px solid var(--jd-border);border-radius:13px;padding:10px 12px;cursor:pointer;background:var(--jd-soft);transition:border-color .15s ease,background .15s ease}
+      .jd-decision-option:hover{background:var(--jd-card)}
+      .jd-decision-option:focus-within{outline:2px solid var(--jd-rule-navy,#1e2a52);outline-offset:2px}
+      .jd-decision-option input{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
+      .jd-decision-radio{width:19px;height:19px;flex:0 0 19px;border-radius:50%;border:1.5px solid var(--jd-border);margin-top:1px;position:relative;background:var(--jd-card);transition:border-color .15s ease}
+      .jd-decision-option.is-selected{border-color:var(--jd-rule-navy,#1e2a52);background:var(--jd-card)}
+      .jd-decision-option.is-selected .jd-decision-radio{border-color:var(--jd-rule-navy,#1e2a52);border-width:6px}
+      .jd-decision-option-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+      .jd-decision-option-copy strong{font-size:11px;color:var(--jd-text);overflow-wrap:anywhere}
+      .jd-decision-option-copy small{font-size:9.5px;color:var(--jd-muted);line-height:1.5;overflow-wrap:anywhere}
+      .jd-decision-custom{display:flex;flex-direction:column;gap:5px}
+      .jd-decision-custom-label{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--jd-muted)}
+      .jd-decision-custom input{border:1px solid var(--jd-border);background:var(--jd-soft);border-radius:11px;padding:9px 11px;font-size:12px;color:var(--jd-text);min-width:0}
+      .jd-decision-custom input::placeholder{color:var(--jd-muted)}
+      .jd-decision-custom input:focus{outline:2px solid var(--jd-rule-navy,#1e2a52);outline-offset:1px;background:var(--jd-card)}
+      .jd-decision-actions{display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--jd-border);padding-top:10px}
+      .jd-decision-skip{border:1px solid var(--jd-border);background:transparent;color:var(--jd-muted);border-radius:10px;padding:8px 14px;font-size:11px;font-weight:600;cursor:pointer}
+      .jd-decision-skip:hover{color:var(--jd-text);background:var(--jd-soft)}
+      .jd-decision-submit{border:none;background:var(--jd-rule-navy,#1e2a52);color:#fdfaf3;border-radius:10px;padding:8px 16px;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:opacity .15s ease}
+      .jd-decision-submit:hover{opacity:.92}
+      .jd-decision-submit:disabled{opacity:.4;cursor:not-allowed}
+      @media(prefers-reduced-motion:reduce){.jd-decision-option,.jd-decision-radio,.jd-decision-submit{transition:none}}
       .jd-viz-options{display:flex;flex-wrap:wrap;gap:7px}
       .jd-viz-option{border:1px solid var(--jd-border);background:var(--jd-card);border-radius:9px;padding:8px 10px;font-size:10px;color:var(--jd-text);cursor:pointer}
       .jd-viz-option:hover{border-color:var(--jd-border);background:var(--jd-soft)}
@@ -123,7 +235,7 @@ export function JDVisualWorkspace({ ui, onAnswer, onTaskToggle, taskRecords, tas
         <div className="jd-viz-flow">{list(block.steps, 24).map((step, i) => <div className="jd-viz-node" key={String(step?.id || i)}><div style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}><strong>{text(step?.title, "Workflow step")}</strong><Status value={step?.status}/></div>{step?.description && <small>{text(step.description)}</small>}{step?.owner && <small>Owner: {text(step.owner)}</small>}</div>)}</div>
       </Panel>;
       if (block.type === "question") return <Panel key={key} title={text(block.title, "Decision required")} icon={MessageSquare}>
-        <div className="jd-viz-question"><p>{text(block.prompt, "JD needs a decision before continuing.")}</p><div className="jd-viz-options">{list(block.options, 8).map((option, i) => <button className="jd-viz-option" type="button" key={i} onClick={() => onAnswer?.(text(option?.value, text(option?.label))) }>{text(option?.label, "Choose option")}</button>)}</div></div>
+        <DecisionCard block={block} onAnswer={onAnswer} />
       </Panel>;
       if (block.type === "timeline") return <Panel collapsible key={key} title="Activity details" icon={Activity}>
         <div className="jd-viz-timeline">{!list(block.events, 30).length&&<p className="jd-viz-empty">No activity details were included in this snapshot.</p>}{list(block.events, 30).map((event, i) => <div className="jd-viz-event" key={i}><span>{event?.status === "completed" ? <CheckCircle2 size={14}/> : event?.status === "failed" ? <AlertCircle size={14}/> : event?.status === "running" ? <Activity size={14}/> : <Clock3 size={14}/>}</span><div><strong>{text(event?.title, "Activity")}</strong>{event?.detail && <small>{text(event.detail)}</small>}</div><Status value={event?.status}/></div>)}</div>

@@ -1,7 +1,7 @@
 {
   "name": "james-denning",
   "version": "1.0.0",
-  "description": "JAMES-DENNING — Organization Operations Workspace",
+  "description": "JAMES-DENNING \u2014 Organization Operations Workspace",
   "private": true,
   "scripts": {
     "dev": "vite",
@@ -54,7 +54,8 @@
     "test:discovery": "node --experimental-strip-types --test scripts/test-discovery-autonomy.mjs",
     "test:auto-release": "node --test scripts/test-auto-release.mjs",
     "test:workforce-control-centre": "node --experimental-strip-types --test scripts/test-workforce-control-centre.mjs scripts/test-workforce-team-budgets.mjs",
-    "test:agent-recommendations": "node --test scripts/test-agent-recommendations.mjs"
+    "test:agent-recommendations": "node --test scripts/test-agent-recommendations.mjs",
+    "test:businesses": "node --test scripts/test-businesses-hub.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",

@@ -15,8 +15,9 @@ import cssLanguage from "highlight.js/lib/languages/css";
 for (const [name,language] of Object.entries({javascript,typescript,python,json:jsonLanguage,sql,bash,html:xml,css:cssLanguage})) hljs.registerLanguage(name,language);
 import {ComposerTools} from "./ComposerTools.jsx";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square } from "lucide-react";
+import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, Mic } from "lucide-react";
 import { EXECUTION_MODES } from "../shell/shell-state.mjs";
+import { ModeSheet } from "../shell/ModeSheet.jsx";
 import "../styles/reference-design.css";
 import { supabase } from "../supabaseClient.js";
 import { JDVisualWorkspace } from "./JDVisualWorkspace.jsx";
@@ -184,6 +185,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const [draft, setDraft] = useState(initialDraft || "");
   const [responseStyle, setResponseStyle] = useState("balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
+  const [showModeSheet, setShowModeSheet] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
@@ -225,6 +227,45 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const activeJobCount = messages.filter((item) => item.role === "assistant" && !item.pollUnavailable && item.jobId && ["queued", "running", "retry_wait", "planning"].includes(item.jobStatus || item.run?.status)).length;
   const backgroundWorking = activeJobCount > 0;
   const isWorking = sending || backgroundWorking;
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
+  const speechRecognitionSupported = typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const stopDictation = useCallback(() => {
+    try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
+    recognitionRef.current = null;
+    setListening(false);
+  }, []);
+  const toggleDictation = useCallback(() => {
+    if (!speechRecognitionSupported || isWorking) return;
+    if (listening) { stopDictation(); return; }
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new Ctor();
+    recognition.lang = (typeof navigator !== "undefined" && navigator.language) || "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((result) => result?.[0]?.transcript || "").join(" ").replace(/\s+/g, " ").trim();
+      if (transcript) setDraft((current) => (current.trim() ? current.replace(/\s+$/, "") + " " : "") + transcript);
+    };
+    recognition.onerror = (event) => {
+      const reason = event?.error || "unknown";
+      setError(reason === "not-allowed" || reason === "service-not-allowed"
+        ? "Microphone access was blocked. Allow microphone permission in this browser to dictate."
+        : `Voice dictation ended (${String(reason).replaceAll("_", " ")}).`);
+      stopDictation();
+    };
+    recognition.onend = () => { recognitionRef.current = null; setListening(false); };
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setListening(false);
+      setError("Voice dictation could not start in this browser.");
+    }
+  }, [speechRecognitionSupported, isWorking, listening, stopDictation]);
+  useEffect(() => () => { try { recognitionRef.current?.stop(); } catch { /* unmount cleanup */ } }, []);
   const visibleRequestCount = activeSends + activeJobCount;
   const waitingForAnswer=item=>!item.streaming&&validateResponse(item.response)?.blocks.some(b=>["choice","form"].includes(b.type)&&!messages.some(m=>m.role==="user"&&m.interaction?.messageId===item.id&&m.interaction?.blockId===b.id));
 
@@ -550,10 +591,11 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         .jd-status{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--jd-muted);flex-shrink:0;white-space:nowrap}
         .jd-dot{width:7px;height:7px;border-radius:50%;background:var(--jd-muted)}
         .jd-scroll{flex:1;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;align-items:center;padding:12px 20px}
-        .jd-welcome{width:min(760px,100%);margin:auto 0;display:flex;flex-direction:column;align-items:center;padding:20px 0 28px}
+        .jd-welcome{width:min(760px,100%);margin:auto 0;display:flex;flex-direction:column;align-items:center;padding:20px 0 28px;position:relative}
+        .jd-welcome-art{position:absolute;right:-4%;bottom:-18px;width:min(420px,72vw);opacity:.14;pointer-events:none;user-select:none;z-index:0}.jd-welcome>*:not(.jd-welcome-art){position:relative;z-index:1}
         .jd-spark{width:42px;height:42px;border-radius:14px;background:var(--jd-text);color:var(--jd-card);display:grid;place-items:center;margin-bottom:20px}
-        .jd-heading{font-size:clamp(27px,3.6vw,39px);font-weight:520;letter-spacing:-1.2px;margin:0 0 9px;text-align:center;color:var(--jd-text);line-height:1.18}.jd-script{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:400;letter-spacing:-.8px;color:var(--jd-text-soft)}.jd-welcome-mark{width:42px;height:42px;border:1px solid var(--jd-border);border-radius:13px;background:color-mix(in srgb,var(--jd-card) 78%,transparent);color:var(--jd-text);display:grid;place-items:center;font-family:Georgia,serif;font-size:14px;letter-spacing:-1px;margin-bottom:22px;box-shadow:0 5px 18px rgba(22,26,32,.035)}
-        .jd-subtitle{font-family:Georgia,"Times New Roman",serif;font-size:16px;line-height:1.6;color:var(--jd-text-soft);text-align:center;margin:0 0 8px}.jd-welcome-description{font-size:12px;line-height:1.7;color:var(--jd-muted);text-align:center;max-width:420px;margin:0}
+        .jd-heading{font-size:clamp(27px,3.6vw,39px);font-weight:520;letter-spacing:-1.2px;margin:0 0 9px;text-align:center;color:var(--jd-text);line-height:1.18}.jd-script{font-family:var(--jd-font-display,Georgia,"Times New Roman",serif);font-style:italic;font-weight:400;letter-spacing:-.8px;color:var(--jd-text-soft)}.jd-welcome-mark{width:42px;height:42px;border:1px solid var(--jd-border);border-radius:13px;background:color-mix(in srgb,var(--jd-card) 78%,transparent);color:var(--jd-text);display:grid;place-items:center;font-family:var(--jd-font-display,Georgia,serif);font-size:14px;letter-spacing:-1px;margin-bottom:22px;box-shadow:0 5px 18px rgba(22,26,32,.035)}
+        .jd-subtitle{font-family:var(--jd-font-display,Georgia,"Times New Roman",serif);font-size:16px;line-height:1.6;color:var(--jd-text-soft);text-align:center;margin:0 0 8px}.jd-welcome-description{font-family:var(--jd-font-body,Georgia,serif);font-size:12.5px;line-height:1.7;color:var(--jd-muted);text-align:center;max-width:420px;margin:0}
         .jd-actions{width:min(690px,100%);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
         .jd-action{border:1px solid var(--jd-border);background:var(--jd-card);border-radius:12px;padding:13px 12px;display:flex;align-items:center;gap:10px;text-align:left;min-height:59px;cursor:pointer;color:var(--jd-text-soft)}
         .jd-action:hover{border-color:var(--jd-muted);box-shadow:0 3px 12px rgba(20,24,30,.045)}
@@ -661,6 +703,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         </div><div className="jd-scroll">
           {historyCursor&&<button className="jd-load-earlier" type="button" disabled={earlierLoading||sending} onClick={()=>loadConversation(conversationId,historyCursor)}>{earlierLoading?"Loading earlier messages…":"Load earlier messages"}</button>}
           {messages.length===0 ? <div className="jd-welcome">
+            <img className="jd-welcome-art" src="/design/paris-skyline.webp" alt="" aria-hidden="true" />
             <h1 className="jd-heading"><span className="jd-script">{greeting}{firstName ? "," : ""}</span>{firstName ? ` ${firstName}` : ""}.</h1>
             <p className="jd-subtitle">{project ? project.name : "What would you like to build or run today?"}</p>
             <p className="jd-welcome-description">{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Start a conversation, launch a business initiative, or build a software project."}</p>
@@ -758,12 +801,14 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
           <div className="jd-compose">
             <ComposerTools draft={draft} setDraft={setDraft} onSend={()=>send()} isWorking={isWorking} role={user?.role} actions={[]}
               toolbarExtra={
-                <div className="jd-exec-modes" role="group" aria-label="Execution mode">
-                  {EXECUTION_MODES.map((m)=><button key={m.id} type="button" title={m.hint} className={executionMode===m.id?"is-active":""} aria-pressed={executionMode===m.id} onClick={()=>setExecutionMode(m.id)}>{m.label}</button>)}
-                </div>
+                <button type="button" className="jd-exec-modes--trigger" aria-haspopup="dialog" aria-label={`Execution mode: ${EXECUTION_MODES.find((m) => m.id === executionMode)?.label || executionMode}. Change mode`} title={EXECUTION_MODES.find((m) => m.id === executionMode)?.hint || "Execution mode"} onClick={() => setShowModeSheet(true)}>
+                  <span className="jd-mode-trigger-dot" aria-hidden="true" />
+                  {EXECUTION_MODES.find((m) => m.id === executionMode)?.label || executionMode}
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
               }
               onNavigate={view=>{setShowConnectors(view==="connectors");setShowReview(view==="review");setShowRuns(view==="runs");setShowWorkforce(view==="workforce");setShowUsage(false);setShowDepartments(false);}}>
-              <div style={{display:"flex",alignItems:"center",gap:7}}>{isWorking && draft.trim() && <button className="jd-pause" type="button" disabled={queuePaused} onClick={()=>send()}>Send alongside</button>}<button className="jd-send" type="button" disabled={isWorking ? false : (!draft.trim() || queuePaused)} onClick={()=>isWorking ? setQueuePaused(value=>!value) : send()} aria-label={isWorking ? (queuePaused ? "Resume new requests" : "Pause new requests") : "Send message"}>{isWorking ? (queuePaused ? <Play size={15}/> : <Pause size={15}/>) : <Send size={17}/>}</button></div>
+              <div style={{display:"flex",alignItems:"center",gap:7}}>{speechRecognitionSupported && <button className={"jd-mic"+(listening?" is-listening":"")} type="button" aria-pressed={listening} aria-label={listening?"Stop dictation":"Dictate prompt with microphone"} title={listening?"Stop dictation":"Dictate with microphone"} disabled={isWorking} onClick={toggleDictation}><Mic size={16} aria-hidden="true"/></button>}{isWorking && draft.trim() && <button className="jd-pause" type="button" disabled={queuePaused} onClick={()=>send()}>Send alongside</button>}<button className="jd-send" type="button" disabled={isWorking ? false : (!draft.trim() || queuePaused)} onClick={()=>isWorking ? setQueuePaused(value=>!value) : send()} aria-label={isWorking ? (queuePaused ? "Resume new requests" : "Pause new requests") : "Send message"}>{isWorking ? (queuePaused ? <Play size={15}/> : <Pause size={15}/>) : <Send size={17}/>}</button></div>
             </ComposerTools>
           </div>
           <div className="jd-composer-footer-row">
@@ -777,6 +822,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         </div>
       </section>)}
       <Suspense fallback={null}>
+        <ModeSheet open={showModeSheet} value={executionMode} onSelect={setExecutionMode} onClose={()=>setShowModeSheet(false)}/>
         {showRuns && <div className="jd-tool-overlay" role="dialog" aria-modal="true" aria-label="Automation runs"><RunMonitor onClose={()=>{setShowRuns(false);onReturnHome?.();}}/></div>}
         {showWorkforce && <div className="jd-tool-overlay" role="dialog" aria-modal="true" aria-label="Workforce control centre"><WorkforceControlCentre onClose={()=>{setShowWorkforce(false);onReturnHome?.();}} onHireRequest={(message)=>{setShowWorkforce(false);onReturnHome?.(); setDraft(message);}}/></div>}
         {showUsage && <div className="jd-tool-overlay" role="dialog" aria-modal="true" aria-label="AI usage"><AgentUsage onClose={()=>{setShowUsage(false);onReturnHome?.();}}/></div>}
