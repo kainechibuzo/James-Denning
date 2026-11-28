@@ -15,8 +15,9 @@ import cssLanguage from "highlight.js/lib/languages/css";
 for (const [name,language] of Object.entries({javascript,typescript,python,json:jsonLanguage,sql,bash,html:xml,css:cssLanguage})) hljs.registerLanguage(name,language);
 import {ComposerTools} from "./ComposerTools.jsx";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic } from "lucide-react";
+import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic, Paperclip, X as XIcon, FileText, FileImage, FileSpreadsheet, FileArchive, File } from "lucide-react";
 import { EXECUTION_MODES } from "../shell/shell-state.mjs";
+import { validateAttachmentFile, attachmentKind, formatBytes, buildAttachmentIds, attachmentsBlocking, isBackendUnavailableError, MAX_ATTACHMENTS, ATTACHMENTS_BACKEND_NOTE } from "./chat-attachments.mjs";
 import { ModeSheet } from "../shell/ModeSheet.jsx";
 import "../styles/reference-design.css";
 import { supabase } from "../supabaseClient.js";
@@ -266,6 +267,54 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     }
   }, [speechRecognitionSupported, isWorking, listening, stopDictation]);
   useEffect(() => () => { try { recognitionRef.current?.stop(); } catch { /* unmount cleanup */ } }, []);
+  const [attachments, setAttachments] = useState([]);
+  const attachmentInputRef = useRef(null);
+
+  const removeAttachment = useCallback((id) => setAttachments((list) => list.filter((item) => item.id !== id)), []);
+  const markAttachment = useCallback((id, patch) => setAttachments((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item))), []);
+
+  const uploadAttachment = useCallback(async (file) => {
+    const localId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : newRequestId();
+    const validation = validateAttachmentFile({ name: file.name, size: file.size, type: file.type });
+    if (!validation.ok) {
+      setAttachments((list) => [...list, { id: localId, name: file.name, size: file.size, mimeType: file.type || "", kind: "file", status: "error", error: validation.reason }]);
+      return;
+    }
+    setAttachments((list) => [...list, { id: localId, name: file.name, size: file.size, mimeType: file.type || "", kind: validation.kind, status: "uploading" }]);
+    try {
+      const prepare = await supabase.functions.invoke("jd-automation", { body: { action: "chat.attachment.prepare", fileName: file.name, mimeType: file.type || "application/octet-stream", byteSize: file.size } });
+      const ready = prepare?.data;
+      if (prepare?.error || ready?.error || !ready?.bucket || !ready?.path || !ready?.token) {
+        const reason = ready?.error || prepare?.error?.message || "";
+        const unavailable = isBackendUnavailableError(prepare?.error) || isBackendUnavailableError(reason) || isBackendUnavailableError(prepare?.data);
+        markAttachment(localId, { status: "error", error: unavailable ? ATTACHMENTS_BACKEND_NOTE : (reason || "The attachment couldn't be prepared for upload.") });
+        return;
+      }
+      const { error: uploadError } = await supabase.storage.from(ready.bucket).uploadToSignedUrl(ready.path, ready.token, file, { contentType: file.type || "application/octet-stream", upsert: false });
+      if (uploadError) { markAttachment(localId, { status: "error", error: "Upload failed. Check your connection and retry." }); return; }
+      const confirmed = await supabase.functions.invoke("jd-automation", { body: { action: "chat.attachment.confirm", path: ready.path, fileName: file.name, mimeType: file.type || "application/octet-stream", byteSize: file.size } });
+      const cdata = confirmed?.data;
+      const attachmentId = cdata?.attachment?.id || cdata?.attachmentId;
+      if (confirmed?.error || cdata?.error || !attachmentId) {
+        const unavailable = isBackendUnavailableError(confirmed?.error) || isBackendUnavailableError(cdata?.error);
+        markAttachment(localId, { status: "error", error: unavailable ? ATTACHMENTS_BACKEND_NOTE : (cdata?.error || "The attachment couldn't be confirmed.") });
+        return;
+      }
+      markAttachment(localId, { status: "ready", attachmentId });
+    } catch (err) {
+      markAttachment(localId, { status: "error", error: isBackendUnavailableError(err) ? ATTACHMENTS_BACKEND_NOTE : "The attachment couldn't be uploaded. Please retry." });
+    }
+  }, [markAttachment]);
+
+  const handleFilesSelected = useCallback((event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (!files.length) return;
+    const room = Math.max(0, MAX_ATTACHMENTS - attachments.length);
+    for (const file of files.slice(0, room)) void uploadAttachment(file);
+  }, [uploadAttachment, attachments.length]);
+
+  const attachmentIcons = { image: FileImage, pdf: FileText, sheet: FileSpreadsheet, doc: FileText, text: FileText, archive: FileArchive, file: File };
   const visibleRequestCount = activeSends + activeJobCount;
   const waitingForAnswer=item=>!item.streaming&&validateResponse(item.response)?.blocks.some(b=>["choice","form"].includes(b.type)&&!messages.some(m=>m.role==="user"&&m.interaction?.messageId===item.id&&m.interaction?.blockId===b.id));
   const currentConversationIndex = conversationId ? conversations.findIndex((item) => item.id === conversationId) : -1;
@@ -401,6 +450,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   }, [pendingJobKey]);
 
   const send = async (override, targetConversationId = null, interaction = null, requestId = null, agentApprovalId = null) => {
+    const confirmedAttachmentIds = buildAttachmentIds(attachments);
     const message = (override ?? draft).trim();
     if (!message || queuePaused) return false;
     const storageKey=pendingKey(message,targetConversationId||conversationIdRef.current);
@@ -427,11 +477,12 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         conversationCreationRef.current.unlock = unlock;
       }
       const { data, error: invokeError } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "submit", message, responseStyle, executionMode, ...(project?.id ? { projectId: project.id } : {}), conversationId: requestConversationId || conversationIdRef.current || conversationId, idempotencyKey, ...(interaction?{interaction}:{}), ...(agentApprovalId?{agentApprovalId}:{}) },
+        body: { action: "submit", message, responseStyle, executionMode, ...(project?.id ? { projectId: project.id } : {}), conversationId: requestConversationId || conversationIdRef.current || conversationId, idempotencyKey, ...(interaction?{interaction}:{}), ...(agentApprovalId?{agentApprovalId}:{}), ...(confirmedAttachmentIds.length ? { attachmentIds: confirmedAttachmentIds } : {}) },
       });
       if (invokeError) throw invokeError;
       if (!data || data.error) throw new Error(data?.error||"JD returned an empty response.");
       if(!visible())return true;
+      setAttachments([]);
       if (data.conversationId) { conversationIdRef.current = data.conversationId; setConversationId(data.conversationId);rememberConversation(data.conversationId); }
       if (conversationCreationRef.current?.unlock) { conversationCreationRef.current.unlock(); conversationCreationRef.current = null; }
       const { data: historyData } = await supabase.functions.invoke("jd-automation", { body: { action: "history.list", ...(project?.id ? { projectId: project.id } : {}) } });
@@ -810,7 +861,32 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         <div className="jd-compose-wrap">
           {error&&<div className="jd-error">{error}</div>}
           <div className="jd-compose">
+            {attachments.length > 0 && (
+              <ul className="jd-attachment-chips" aria-label="Attachments">
+                {attachments.map((item) => {
+                  const AttachmentIcon = attachmentIcons[item.kind] || attachmentIcons.file;
+                  return (
+                    <li key={item.id} className={`jd-attachment-chip is-${item.status}`}>
+                      <AttachmentIcon size={15} aria-hidden="true" />
+                      <span className="jd-attachment-chip-copy">
+                        <strong title={item.name}>{item.name.length > 42 ? item.name.slice(0, 40) + "…" : item.name}</strong>
+                        <small>{formatBytes(item.size)}{item.status === "uploading" ? " · Uploading…" : item.status === "error" ? ` · ${item.error}` : ""}</small>
+                      </span>
+                      <button type="button" className="jd-attachment-chip-remove" aria-label={`Remove ${item.name}`} onClick={() => removeAttachment(item.id)}><XIcon size={13} /></button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             <ComposerTools draft={draft} setDraft={setDraft} onSend={()=>send()} isWorking={isWorking} role={user?.role} actions={[]}
+              attachControl={(
+                <>
+                  <input ref={attachmentInputRef} type="file" hidden multiple aria-hidden="true" tabIndex={-1}
+                    accept="image/*,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.ppt,.pptx,.odp,.zip,.tar,.gz"
+                    onChange={handleFilesSelected} />
+                  <button type="button" className="jd-add-tool" aria-label="Attach files" title="Attach files" onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button>
+                </>
+              )}
               toolbarExtra={
                 <button type="button" className="jd-exec-modes--trigger" aria-haspopup="dialog" aria-label={`Execution mode: ${EXECUTION_MODES.find((m) => m.id === executionMode)?.label || executionMode}. Change mode`} title={EXECUTION_MODES.find((m) => m.id === executionMode)?.hint || "Execution mode"} onClick={() => setShowModeSheet(true)}>
                   <span className="jd-mode-trigger-dot" aria-hidden="true" />
@@ -819,7 +895,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                 </button>
               }
               onNavigate={view=>{setShowConnectors(view==="connectors");setShowReview(view==="review");setShowRuns(view==="runs");setShowWorkforce(view==="workforce");setShowUsage(false);setShowDepartments(false);}}>
-              <div style={{display:"flex",alignItems:"center",gap:7}}>{speechRecognitionSupported && <button className={"jd-mic"+(listening?" is-listening":"")} type="button" aria-pressed={listening} aria-label={listening?"Stop dictation":"Dictate prompt with microphone"} title={listening?"Stop dictation":"Dictate with microphone"} disabled={isWorking} onClick={toggleDictation}><Mic size={16} aria-hidden="true"/></button>}{isWorking && draft.trim() && <button className="jd-pause" type="button" disabled={queuePaused} onClick={()=>send()}>Send alongside</button>}<button className="jd-send" type="button" disabled={isWorking ? false : (!draft.trim() || queuePaused)} onClick={()=>isWorking ? setQueuePaused(value=>!value) : send()} aria-label={isWorking ? (queuePaused ? "Resume new requests" : "Pause new requests") : "Send message"}>{isWorking ? (queuePaused ? <Play size={15}/> : <Pause size={15}/>) : <Send size={17}/>}</button></div>
+              <div style={{display:"flex",alignItems:"center",gap:7}}>{speechRecognitionSupported && <button className={"jd-mic"+(listening?" is-listening":"")} type="button" aria-pressed={listening} aria-label={listening?"Stop dictation":"Dictate prompt with microphone"} title={listening?"Stop dictation":"Dictate with microphone"} disabled={isWorking} onClick={toggleDictation}><Mic size={16} aria-hidden="true"/></button>}{isWorking && draft.trim() && <button className="jd-pause" type="button" disabled={queuePaused} onClick={()=>send()}>Send alongside</button>}<button className="jd-send" type="button" disabled={isWorking ? false : (!draft.trim() || queuePaused || attachmentsBlocking(attachments))} title={attachmentsBlocking(attachments) ? "Wait for uploads to finish, or remove failed attachments, to send" : undefined} onClick={()=>isWorking ? setQueuePaused(value=>!value) : send()} aria-label={isWorking ? (queuePaused ? "Resume new requests" : "Pause new requests") : "Send message"}>{isWorking ? (queuePaused ? <Play size={15}/> : <Pause size={15}/>) : <Send size={17}/>}</button></div>
             </ComposerTools>
           </div>
           <div className="jd-composer-footer-row">

@@ -60,11 +60,16 @@ async function stageModule(absPath) {
 }
 
 await stageModule(resolve("src/shell/BusinessesHub.jsx"));
-const { BusinessesHub, buildBusinessRows, businessInitials, formatBusinessDate } = await import(pathToFileURL(resolve(temp, "src/shell/BusinessesHub.mjs")).href);
+await stageModule(resolve("src/contexts/confirm.jsx"));
+const { BusinessesHub, buildBusinessRows, businessInitials, formatBusinessDate, BUSINESSES_BACKEND_NOTE } = await import(pathToFileURL(resolve(temp, "src/shell/BusinessesHub.mjs")).href);
+const { ConfirmProvider } = await import(pathToFileURL(resolve(temp, "src/contexts/confirm.mjs")).href);
 
 const BLUEPRINTS = [
   { id: "bp-1", title: "NaijaHaul", industry: "Logistics", status: "provisioned", created_at: "2026-11-15T09:00:00.000Z" },
   { id: "bp-2", title: "Nexus Technologies Nigeria", industry: "Technology", status: "draft", created_at: "2026-11-24T09:00:00.000Z" },
+];
+const SERVER_BUSINESSES = [
+  { id: "biz-1", name: "James Beats Records", industry: "Music", status: "active", owner_name: "Ada Lovelace", description: "Independent label", created_at: "2026-11-20T09:00:00.000Z" },
 ];
 
 function setupDom() {
@@ -88,6 +93,21 @@ function setupDom() {
   };
 }
 
+const ORG = { id: "org-1", name: "Personal", created_at: "2026-01-01T00:00:00.000Z" };
+
+function renderHub(env, props = {}, { withConfirm = false } = {}) {
+  const hub = React.createElement(BusinessesHub, {
+    user: { name: "Ada Lovelace", role: "admin" },
+    organisation: ORG,
+    canManageBusinesses: true,
+    onOpenWorkspace: () => {},
+    ...props,
+  });
+  return withConfirm ? React.createElement(ConfirmProvider, null, hub) : hub;
+}
+
+const actionsOf = (calls) => calls.map(([, options]) => options?.body?.action);
+
 test("pure helpers: initials, date formatting, row building", () => {
   assert.equal(businessInitials("NaijaHaul"), "N");
   assert.equal(businessInitials("Nexus Technologies Nigeria"), "NT");
@@ -99,47 +119,39 @@ test("pure helpers: initials, date formatting, row building", () => {
   const rows = buildBusinessRows({
     organisation: { id: "org-1", name: "Personal", created_at: "2026-01-01T00:00:00.000Z" },
     blueprints: BLUEPRINTS,
+    businesses: SERVER_BUSINESSES,
     userName: "Ada Lovelace",
   });
   assert.equal(rows[0].kind, "current");
   assert.equal(rows[0].name, "Personal");
   assert.equal(rows[0].owner, "Ada Lovelace");
   assert.equal(rows.filter((row) => row.kind === "blueprint").length, 2);
-  // No invented rows beyond the current org + real blueprints
-  assert.equal(rows.length, 3);
+  assert.equal(rows.filter((row) => row.kind === "business").length, 1);
+  // No invented rows beyond current org + real blueprints + real server businesses
+  assert.equal(rows.length, 4);
 });
 
-test("renders current organisation and real blueprints; pins persist; menu opens", async () => {
+test("renders current organisation, blueprints and server businesses; pins persist; menu opens", async () => {
   const invokeCalls = [];
   globalThis.__jdInvokeImpl = async (fn, options) => {
     invokeCalls.push([fn, options]);
     assert.equal(fn, "jd-automation");
-    assert.equal(options.body.action, "organisation.blueprints.list");
-    return { data: { blueprints: BLUEPRINTS }, error: null };
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: SERVER_BUSINESSES }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
   };
   const env = setupDom();
   try {
     await act(async () => {
-      env.root.render(
-        React.createElement(BusinessesHub, {
-          user: { name: "Ada Lovelace", role: "admin" },
-          organisation: { id: "org-1", name: "Personal", created_at: "2026-01-01T00:00:00.000Z" },
-          canManageBusinesses: true,
-          onOpenWorkspace: () => {},
-          onNewBusiness: () => {},
-        })
-      );
+      env.root.render(renderHub(env));
     });
-    // Current org renders
     assert.match(env.container.textContent, /Personal/);
     assert.match(env.container.textContent, /Ada Lovelace/);
-    // Blueprints from the live service render
     assert.match(env.container.textContent, /NaijaHaul/);
     assert.match(env.container.textContent, /Nexus Technologies Nigeria/);
-    assert.equal(invokeCalls.length, 1);
-    // Admin sees the New business action
+    assert.match(env.container.textContent, /James Beats Records/);
+    assert.deepEqual(new Set(actionsOf(invokeCalls)), new Set(["organisation.blueprints.list", "businesses.list"]));
     assert.ok([...env.container.querySelectorAll("button")].some((b) => /New business/.test(b.textContent)));
-    // Pin the blueprint row via its overflow menu
     const menuButtons = [...env.container.querySelectorAll("button")].filter((b) => /More options for NaijaHaul/.test(b.getAttribute("aria-label") || ""));
     assert.equal(menuButtons.length, 1);
     await act(async () => { Simulate.click(menuButtons[0]); });
@@ -153,7 +165,131 @@ test("renders current organisation and real blueprints; pins persist; menu opens
   }
 });
 
-test("non-privileged member sees the directory read-only, with no blueprint fetch and no New business action", async () => {
+test("businesses.list unavailable shows an honest notice instead of fake data", async () => {
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    return { data: null, error: { message: "Unknown action: businesses.list" } };
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    assert.match(env.container.textContent, /pending businesses migration/i);
+    assert.match(env.container.textContent, /Personal/);
+    assert.doesNotMatch(env.container.textContent, /James Beats Records/);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("create business: modal posts businesses.create and the new row renders", async () => {
+  const invokeCalls = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    invokeCalls.push([fn, options]);
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: [] }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: [] }, error: null };
+    if (options.body.action === "businesses.create") {
+      return { data: { business: { id: "biz-new", name: options.body.name, industry: options.body.industry, description: options.body.description, status: "active", owner_name: "Ada Lovelace", created_at: "2026-11-28T09:00:00.000Z" } }, error: null };
+    }
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    const newBtn = [...env.container.querySelectorAll("button")].find((b) => /New business/.test(b.textContent));
+    await act(async () => { Simulate.click(newBtn); });
+    const form = env.container.querySelector("form[role='dialog'], form.jd-sheet");
+    assert.ok(form, "create dialog opened");
+    const nameInput = form.querySelector("input[placeholder*='James Beats']");
+    nameInput.value = "Skyline Logistics";
+    await act(async () => { Simulate.change(nameInput); });
+    await act(async () => { Simulate.submit(form); });
+    assert.match(env.container.textContent, /Skyline Logistics/);
+    assert.ok(actionsOf(invokeCalls).includes("businesses.create"));
+    const createCall = invokeCalls.find(([, options]) => options.body.action === "businesses.create")[1];
+    assert.equal(createCall.body.name, "Skyline Logistics");
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("delete business: type-to-confirm gates businesses.delete; row removed after success", async () => {
+  const invokeCalls = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    invokeCalls.push([fn, options]);
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: [] }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: SERVER_BUSINESSES }, error: null };
+    if (options.body.action === "businesses.delete") return { data: { ok: true }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env, {}, { withConfirm: true }));
+    });
+    assert.match(env.container.textContent, /James Beats Records/);
+    const menuBtn = [...env.container.querySelectorAll("button")].find((b) => /More options for James Beats Records/.test(b.getAttribute("aria-label") || ""));
+    await act(async () => { Simulate.click(menuBtn); });
+    const deleteItem = [...env.container.querySelectorAll("[role='menuitem']")].find((b) => /Delete business/.test(b.textContent));
+    assert.ok(deleteItem, "delete action offered to manager");
+    await act(async () => { Simulate.click(deleteItem); });
+    // Type-to-confirm dialog appears; confirm stays disabled until the name matches
+    const dialog = env.container.querySelector("[role='dialog'][aria-label='Delete business']");
+    assert.ok(dialog, "confirm dialog opened");
+    const typedInput = dialog.querySelector("input");
+    const confirmBtn = [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Delete");
+    assert.equal(confirmBtn.disabled, true);
+    typedInput.value = "James Beats Records";
+    await act(async () => { Simulate.change(typedInput); });
+    assert.equal(confirmBtn.disabled, false);
+    await act(async () => { Simulate.click(confirmBtn); });
+    assert.ok(actionsOf(invokeCalls).includes("businesses.delete"));
+    const deleteCall = invokeCalls.find(([, options]) => options.body.action === "businesses.delete")[1];
+    assert.equal(deleteCall.body.businessId, "biz-1");
+    assert.doesNotMatch(env.container.textContent, /James Beats Records/);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("archive business: businesses.update flips status to archived", async () => {
+  const invokeCalls = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    invokeCalls.push([fn, options]);
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: [] }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: SERVER_BUSINESSES }, error: null };
+    if (options.body.action === "businesses.update") {
+      return { data: { business: { ...SERVER_BUSINESSES[0], status: options.body.status } }, error: null };
+    }
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    const menuBtn = [...env.container.querySelectorAll("button")].find((b) => /More options for James Beats Records/.test(b.getAttribute("aria-label") || ""));
+    await act(async () => { Simulate.click(menuBtn); });
+    const archiveItem = [...env.container.querySelectorAll("[role='menuitem']")].find((b) => /Archive business/.test(b.textContent));
+    assert.ok(archiveItem, "archive action offered to manager");
+    await act(async () => { Simulate.click(archiveItem); });
+    const updateCall = invokeCalls.find(([, options]) => options.body.action === "businesses.update");
+    assert.ok(updateCall, "businesses.update invoked");
+    assert.equal(updateCall[1].body.status, "archived");
+    assert.equal(updateCall[1].body.businessId, "biz-1");
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("non-privileged member sees the directory read-only, with no backend fetch and no mutating actions", async () => {
   let invokeCalls = 0;
   globalThis.__jdInvokeImpl = async () => { invokeCalls += 1; return { data: {}, error: null }; };
   const env = setupDom();
@@ -162,7 +298,7 @@ test("non-privileged member sees the directory read-only, with no blueprint fetc
       env.root.render(
         React.createElement(BusinessesHub, {
           user: { name: "Grace Hopper", role: "staff" },
-          organisation: { id: "org-1", name: "Personal", created_at: "2026-01-01T00:00:00.000Z" },
+          organisation: ORG,
           canManageBusinesses: false,
         })
       );
@@ -177,17 +313,14 @@ test("non-privileged member sees the directory read-only, with no blueprint fetc
 });
 
 test("blueprint service failure shows an honest error and still lists the current organisation", async () => {
-  globalThis.__jdInvokeImpl = async () => ({ data: null, error: { message: "denied" } });
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: null, error: { message: "denied" } };
+    return { data: { businesses: [] }, error: null };
+  };
   const env = setupDom();
   try {
     await act(async () => {
-      env.root.render(
-        React.createElement(BusinessesHub, {
-          user: { name: "Ada Lovelace", role: "admin" },
-          organisation: { id: "org-1", name: "Personal" },
-          canManageBusinesses: true,
-        })
-      );
+      env.root.render(renderHub(env));
     });
     assert.match(env.container.textContent, /could not be loaded/i);
     assert.match(env.container.textContent, /Personal/);
@@ -198,17 +331,14 @@ test("blueprint service failure shows an honest error and still lists the curren
 });
 
 test("search filters rows and clearing restores them", async () => {
-  globalThis.__jdInvokeImpl = async () => ({ data: { blueprints: BLUEPRINTS }, error: null });
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    return { data: { businesses: [] }, error: null };
+  };
   const env = setupDom();
   try {
     await act(async () => {
-      env.root.render(
-        React.createElement(BusinessesHub, {
-          user: { name: "Ada Lovelace", role: "admin" },
-          organisation: { id: "org-1", name: "Personal" },
-          canManageBusinesses: true,
-        })
-      );
+      env.root.render(renderHub(env));
     });
     const searchToggle = [...env.container.querySelectorAll("button")].find((b) => /search businesses/i.test(b.getAttribute("aria-label") || ""));
     await act(async () => { Simulate.click(searchToggle); });
@@ -223,3 +353,5 @@ test("search filters rows and clearing restores them", async () => {
     delete globalThis.__jdInvokeImpl;
   }
 });
+
+assert.ok(BUSINESSES_BACKEND_NOTE.length > 0);

@@ -1536,3 +1536,60 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 .jd-conversation-nav { display: inline-flex; align-items: center; gap: 4px; }
 .jd-history-trigger:disabled { opacity: 0.32; cursor: default; }
 .jd-history-trigger:disabled:hover { background: transparent; }
+
+/* ── Composer attachment chips ─────────────────────────────────────────────── */
+.jd-attachment-chips {
+  list-style: none; margin: 0 0 8px; padding: 0;
+  display: flex; gap: 8px; overflow-x: auto; max-width: 100%;
+  scrollbar-width: thin;
+}
+.jd-attachment-chip {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
+  max-width: 300px;
+  padding: 6px 8px 6px 9px; border-radius: 12px;
+  background: var(--jd-paper-sunk, #ece3d2);
+  border: 1px solid var(--jd-hairline, rgba(34, 37, 43, 0.14));
+  color: var(--jd-ink, #22252b);
+  animation: jd-dock-rise 0.25s ease;
+}
+.jd-attachment-chip.is-error {
+  background: rgba(200, 55, 45, 0.07);
+  border-color: rgba(200, 55, 45, 0.4);
+}
+.jd-attachment-chip-copy { display: flex; flex-direction: column; min-width: 0; }
+.jd-attachment-chip-copy strong {
+  font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 210px;
+}
+.jd-attachment-chip-copy small {
+  font-size: 10px; color: var(--jd-ink-muted, #6b6459);
+  max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.jd-attachment-chip.is-error .jd-attachment-chip-copy small { color: var(--jd-rule-red, #c8372d); }
+.jd-attachment-chip-remove {
+  border: none; background: transparent; color: inherit; cursor: pointer;
+  width: 26px; height: 26px; border-radius: 8px; flex: 0 0 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.jd-attachment-chip-remove:hover { background: rgba(34, 37, 43, 0.12); }
+.jd-attachment-chip-remove:focus-visible { outline: 2px solid var(--jd-rule-navy, #1e2a52); outline-offset: 1px; }
+
+/* Businesses backend notice + danger menu item */
+.jd-businesses-notice {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 14px; padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(200, 55, 45, 0.28);
+  background: rgba(200, 55, 45, 0.06);
+  color: var(--jd-ink-soft, #4a463d);
+  font-size: 12px; line-height: 1.5;
+  position: relative; z-index: 1;
+}
+.jd-businesses-notice svg { flex: 0 0 auto; color: var(--jd-rule-red, #c8372d); }
+.jd-businesses-notice-action {
+  border: 1px solid rgba(34, 37, 43, 0.2); background: var(--jd-paper-raised, #fcfaf5);
+  border-radius: 8px; padding: 4px 10px; font-size: 11.5px; font-weight: 600;
+  cursor: pointer; color: var(--jd-ink, #22252b); flex: 0 0 auto;
+}
+.jd-businesses-notice-action:hover { background: var(--jd-paper-deep, #ece3d2); }
+.jd-business-menu .is-danger { color: var(--jd-rule-red, #c8372d); }
+.jd-business-menu .is-danger:hover { background: rgba(200, 55, 45, 0.08); }

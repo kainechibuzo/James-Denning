@@ -1957,7 +1957,6 @@ function AppInner(){
                 canManageBusinesses={["owner","admin"].includes(role)}
                 onOpenWorkspace={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:"chat"});setPage("jd-chat");}}
                 onOpenBlueprint={()=>setPage("jd-operations")}
-                onNewBusiness={()=>setPage("org-create")}
                 onOpenSettings={canAccess("settings")?()=>setPage("settings"):undefined}
                 onOpenBilling={canAccess("billing")?()=>setPage("billing"):undefined}
                 onSwitchOrganisation={()=>setShowWorkspaceSwitch(true)}
