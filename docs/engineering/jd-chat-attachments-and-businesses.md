@@ -100,5 +100,5 @@ RLS must enforce organisation isolation; service role performs the writes after 
 
 ## Verification
 
-- JSDOM suites: `npm run test:chat-attachments` (7/7), `npm run test:businesses` (9/9, includes create/archive/delete flows via mocked `invoke`).
+- JSDOM suites: `npm run test:chat-attachments` (7/7), `npm run test:businesses` (9/9, includes create/archive/delete flows via mocked `invoke`), `npm run test:projects-hub` (4/4, rename flow).
 - These tests mock the edge function; they prove UI wiring only, not the backend contract. End-to-end verification happens after the owner applies the migrations.

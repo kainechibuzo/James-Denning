@@ -1480,6 +1480,26 @@ function AppInner(){
     }
   };
 
+  const renameProject = async (project, { name, description }) => {
+    const trimmedName = String(name || "").trim();
+    if (trimmedName.length < 2) return { ok: false, error: "Project name must be at least 2 characters" };
+    try {
+      const { data, error } = await supabase.functions.invoke("jd-automation", {
+        body: { action: "projects.update", projectId: project.id, name: trimmedName, description: String(description || "").trim() },
+      });
+      if (error || data?.error || !data?.project) {
+        const detail = data?.error || error?.message || "Projects backend unavailable";
+        return { ok: false, error: detail.includes("jd_projects") || detail.includes("does not exist") ? "The projects backend isn't enabled on this server yet — ask your assistant to apply the pending jd_projects migration." : detail };
+      }
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? data.project : p)));
+      if (activeProject?.id === project.id) setActiveProject(data.project);
+      notify("Project updated", "success");
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || "Could not rename project" };
+    }
+  };
+
   const toggleProjectPublish = async (project) => {
     const nextStatus = project.status === "published" ? "active" : "published";
     try {
@@ -1905,6 +1925,7 @@ function AppInner(){
                   onNewProject={()=>{setCreateProjectError("");setShowNewProject(true);}}
                   onTogglePin={toggleProjectPin}
                   onArchiveProject={toggleProjectArchive}
+                  onRenameProject={renameProject}
                 />
               </Suspense>
             ) : (rootTab==="chats" && !(assistantRequest?.view && assistantRequest.view !== "chat")) ? (
