@@ -8,13 +8,14 @@ const actorId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const schoolId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const profile = { id: actorId, school_id: schoolId, role: "manager", full_name: "Test Manager" };
 function mockAdmin(results = {}) {
-  const queues = new Map(Object.entries(results).map(([key, value]) => [key, Array.isArray(value) ? [...value] : [value]]));
+  const queues = new Map(Object.entries(results).map(([key, value]) => [key, value && value.__sequence ? [...value.__sequence] : [value]]));
   const calls = [];
   return {
     calls,
     from(table) {
       const queue = queues.get(table) || [];
-      const result = queue.length ? queue.shift() : null;
+      const rawResult = queue.length ? queue.shift() : null;
+      const result = rawResult && Object.prototype.hasOwnProperty.call(rawResult, "__data") ? rawResult.__data : rawResult;
       const q = {
         select(value) { calls.push([table, "select", value]); return this; },
         insert(value) { calls.push([table, "insert", value]); return this; },
@@ -47,7 +48,7 @@ test("project create persists workspace and creator scope", async () => {
 });
 
 test("project list is scoped to the authenticated workspace", async () => {
-  const admin = mockAdmin({ jd_projects: [{ id: "p1", name: "Workspace project" }] });
+  const admin = mockAdmin({ jd_projects: { __data: [{ id: "p1", name: "Workspace project" }] } });
   const response = await handleProjects({ payload: { action: "projects.list" }, admin, profile, actorId, json });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).projects.length, 1);
@@ -57,7 +58,7 @@ test("project list is scoped to the authenticated workspace", async () => {
 test("project update checks ownership and writes only inside the workspace", async () => {
   const existing = { id: "p1", school_id: schoolId, created_by: actorId, name: "Old name", status: "active" };
   const updated = { ...existing, name: "New name" };
-  const admin = mockAdmin({ jd_projects: [existing, updated], jd_audit_events: null });
+  const admin = mockAdmin({ jd_projects: { __sequence: [existing, updated] }, jd_audit_events: null });
   const response = await handleProjects({ payload: { action: "projects.update", projectId: "p1", name: "New name" }, admin, profile, actorId, json });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).project.name, "New name");
@@ -79,7 +80,7 @@ test("business create and list use the authenticated workspace scope", async () 
   const insert = createAdmin.calls.find(c => c[0] === "jd_businesses" && c[1] === "insert");
   assert.equal(insert[2].school_id, schoolId);
 
-  const listAdmin = mockAdmin({ jd_businesses: [created] });
+  const listAdmin = mockAdmin({ jd_businesses: { __data: [created] } });
   const listResponse = await handleBusinesses({ payload: { action: "businesses.list" }, admin: listAdmin, profile, actorId, json });
   assert.equal(listResponse.status, 200);
   assert.equal((await listResponse.json()).businesses.length, 1);
