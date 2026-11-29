@@ -51,6 +51,16 @@ The following SQL files were already represented in production history under a d
 - `20261125090000_jd_run_discovery_link.sql` → `20261123141255_jd_run_discovery_link.sql`
 - `20261125110000_jd_finish_error_details.sql` → `20261124184202_jd_finish_error_details.sql`
 
+
+## Recent filename reconciliation (2026-11-29)
+
+Two local filenames were corrected to match versions already recorded in production; SQL bytes were preserved:
+
+- 20261128120000_jd_projects_and_modes.sql → 20261129145733_jd_projects_and_modes.sql
+- 20261127230000_jd_admin_intelligence_snapshot.sql → 20261128101041_jd_admin_intelligence_snapshot.sql
+
+The attachment migration 20261129233000_jd_chat_attachments.sql remains in supabase/migrations_pending/ pending isolated rehearsal and explicit release approval. It has not been applied to production.
+
 ## Rehearsed & applied migrations (2026-11-26)
 
 All 8 previously isolated files in `supabase/migrations_pending/` were audited against live production column/constraint/policy contracts, rehearsed in isolated PGlite (forward → rollback → re-apply), applied to `thklwiybjuhrjqrrxyid` (or correlated where byte-identical), and moved into `supabase/migrations/` under their exact recorded `schema_migrations` version prefixes:
