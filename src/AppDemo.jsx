@@ -1589,7 +1589,7 @@ function AppInner(){
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isDesktopNav]);
-  const showRootDock = ((page === "jd-chat" && !activeProject && !chatSubviewOpen && !(assistantRequest?.view && assistantRequest.view !== "chat")) || (page === "businesses" && !activeBusiness));
+  const showRootDock = ((page === "jd-chat" && !activeProject && !chatSubviewOpen && ["home","chats"].includes(rootTab) && !(assistantRequest?.view && assistantRequest.view !== "chat")) || (page === "businesses" && !activeBusiness));
   const navPersistent = isDesktopNav && !desktopNavCollapsed;
 
   return(
@@ -1997,7 +1997,7 @@ function AppInner(){
                 onBack={()=>setActiveBusiness(null)}
                 onOpenProject={(project)=>openProject(project,"chat")}
                 onCreateProject={(businessId)=>{setCreateProjectError("");setProjectDraft("");setNewProjectBusinessId(businessId||null);setShowNewProject(true);}}
-                onOpenChats={()=>setPage("jd-chat")}
+                onOpenChats={()=>{setPage("jd-chat");setRootTab("chats");}}
               />
             </Suspense>
           )}
