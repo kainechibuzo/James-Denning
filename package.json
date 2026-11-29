@@ -57,6 +57,7 @@
     "test:agent-recommendations": "node --test scripts/test-agent-recommendations.mjs",
     "test:businesses": "node --test scripts/test-businesses-hub.mjs",
     "test:chat-attachments": "node --test scripts/test-chat-attachments.mjs",
+    "test:jd-edge-contract": "node --experimental-strip-types --test scripts/test-jd-edge-deployment-contract.mjs",
     "test:projects-hub": "node --test scripts/test-projects-hub.mjs",
     "test:mode-sheet": "node --test scripts/test-mode-sheet.mjs"
   },
