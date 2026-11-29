@@ -182,7 +182,7 @@ function friendlyActivityLabel(name) {
   return key.replace(/[_\\.]+/g, " ").replace(/\\b\\w/g, character => character.toUpperCase());
 }
 
-export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
   const [draft, setDraft] = useState(initialDraft || "");
   const [responseStyle, setResponseStyle] = useState("balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
@@ -213,7 +213,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const sending = activeSends > 0;
   const submissions=useRef(new Set());
   const agentProposalRequests=useRef(new Map());
-  const resumeKey=JSON.stringify([organizationId,user?._authUserId||user?.id,project?.id||"root"]);
+  const resumeKey=JSON.stringify([organizationId,user?._authUserId||user?.id,project?.id||(businessId?"business:"+businessId:"root")]);
   const pendingKey=(message,id)=>"jd:request:"+resumeKey+":"+(id||"new")+":"+message;
   const rememberConversation=id=>{try{if(id)sessionStorage.setItem("jd:active:"+resumeKey,id);else sessionStorage.removeItem("jd:active:"+resumeKey);}catch{}};
   const [error, setError] = useState("");
@@ -329,13 +329,13 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     const version=++historySequence.current;
     setHistoryLoading(true);setHistoryError("");
     try {
-      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"history.list",...(project?.id?{projectId:project.id}:{})}});
+      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"history.list",...(project?.id?{projectId:project.id}:{}),...(businessId?{businessId}:{})}});
       if(error||data?.error||!Array.isArray(data?.conversations))throw Error("history unavailable");
       if(historyAlive.current&&historySequence.current===version)setConversations(data.conversations.filter(chat=>chat&&typeof chat.id==="string"));
     } catch {
       if(historyAlive.current&&historySequence.current===version){setConversations([]);setHistoryError("Conversation history could not be loaded. Please refresh to try again.");}
     } finally {if(historyAlive.current&&historySequence.current===version)setHistoryLoading(false);}
-  },[project?.id]);
+  },[project?.id, businessId]);
   useEffect(()=>{historyAlive.current=true;void loadHistory();return()=>{historyAlive.current=false;historySequence.current++;conversationSequence.current++;};},[loadHistory]);
 
   const loadConversation = async (id, before = null) => {
@@ -477,7 +477,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         conversationCreationRef.current.unlock = unlock;
       }
       const { data, error: invokeError } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "submit", message, responseStyle, executionMode, ...(project?.id ? { projectId: project.id } : {}), conversationId: requestConversationId || conversationIdRef.current || conversationId, idempotencyKey, ...(interaction?{interaction}:{}), ...(agentApprovalId?{agentApprovalId}:{}), ...(confirmedAttachmentIds.length ? { attachmentIds: confirmedAttachmentIds } : {}) },
+        body: { action: "submit", message, responseStyle, executionMode, ...(project?.id ? { projectId: project.id } : {}), ...(businessId ? { businessId } : {}), conversationId: requestConversationId || conversationIdRef.current || conversationId, idempotencyKey, ...(interaction?{interaction}:{}), ...(agentApprovalId?{agentApprovalId}:{}), ...(confirmedAttachmentIds.length ? { attachmentIds: confirmedAttachmentIds } : {}) },
       });
       if (invokeError) throw invokeError;
       if (!data || data.error) throw new Error(data?.error||"JD returned an empty response.");
@@ -485,7 +485,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
       setAttachments([]);
       if (data.conversationId) { conversationIdRef.current = data.conversationId; setConversationId(data.conversationId);rememberConversation(data.conversationId); }
       if (conversationCreationRef.current?.unlock) { conversationCreationRef.current.unlock(); conversationCreationRef.current = null; }
-      const { data: historyData } = await supabase.functions.invoke("jd-automation", { body: { action: "history.list", ...(project?.id ? { projectId: project.id } : {}) } });
+      const { data: historyData } = await supabase.functions.invoke("jd-automation", { body: { action: "history.list", ...(project?.id ? { projectId: project.id } : {}), ...(businessId ? { businessId } : {}) } });
       if (historyData?.conversations) setConversations(historyData.conversations);
       const queued = data.queued === true && Boolean(data.job?.id);
       if(!visible())return true;

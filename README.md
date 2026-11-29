@@ -14,6 +14,7 @@ Built as a React single-page application backed by Supabase.
 - [Master execution checklist](docs/JD_MASTER_EXECUTION_CHECKLIST.md) — eight phases, delivery order, evidence gates and the acceptance scorecard.
 - [Reconciled checklist status](docs/JD_CHECKLIST_STATUS.md) — every item mapped to code/evidence, gaps and next actions.
 - [Business foundation](documentation/JD_BUSINESS_FOUNDATION.md) — versioned Business DNA, SaaS definitions, draft workforce and billing policy.
+- [Business portfolio](documentation/JD_BUSINESS_PORTFOLIO.md) — per-business workspaces: scoped chats, initiatives, memory and settings. Migration pending; degrades honestly until applied.
 - [Employee usage ledger](documentation/JD_EMPLOYEE_USAGE_LEDGER.md) — shadow budgets and usage events.
 - [Versioned agent registry](documentation/JD_AGENT_REGISTRY.md) — customisable specialist definitions, immutable evaluation evidence and independent tenant-private publication review. Contract checks are not operational employee evaluations.
 - [Agent execution engine](documentation/JD_AGENT_EXECUTION_ENGINE.md) — JD deploys specialist agents on bounded read-only assignments, the Agent Factory proposes new specialists, and per-agent execution authority is granted/revoked through independent registry review. Release-gated; not yet deployed.
@@ -68,6 +69,7 @@ before broadening the workforce or enabling additional autonomy.
 |---|---|---|
 | JD chat | `jd-chat` | Conversation-first workspace, visual blocks, JD Connect tools |
 | Operations | `jd-operations` | Departments, tasks, workflows, schedules, business platform |
+| Businesses | `businesses` | Registered businesses with per-business workspaces (threads, memory, settings) |
 | Hiring | `hiring` | Roles, public careers pages, applications |
 | Mail logs | `mail-logs` | Outbound email history |
 | Notifications | `notifications` | Event alerts and digests |

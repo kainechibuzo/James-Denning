@@ -39,6 +39,11 @@ const automation={
  'workflow.draft.list':{workflows:[]},'workflows.list':{workflows:[]},'workflow.list':{workflows:[]},'operations.schedule.list':{schedules:[]},'operations.assignment.member.list':{members:[]},
  'execution.monitor.list':{runs:[],jobs:[],steps:[]},'runs.list':{runs:[]},'usage.summary':{summary:null},'organisation.departments.list':{departments:[]},
  'foundation.list':{documents:[]},'foundation.research.status':{configured:false,releaseEnabled:false,lastSuccessfulTest:null,attempts:[]},'registry.list':{definitions:[]},
+ 'businesses.list':{businesses:[]},'businesses.create':{business:{id:'synthetic-business',name:'Synthetic business',status:'active'}},
+ 'businesses.update':{business:{id:'synthetic-business',name:'Synthetic business',status:'active'}},'businesses.delete':{deleted:true},
+ 'businesses.settings.update':{settings:{defaultMode:'plan',responseStyle:'balanced',approvalMode:'standard',memoryEnabled:true}},
+ 'businesses.memory.list':{memories:[]},'businesses.memory.save':{memory:{id:'synthetic-memory',content:'Synthetic saved fact.',category:'business_context',confidence:'confirmed'}},
+ 'businesses.memory.forget':{forgotten:true},
 };
 const business={overview:{counts:{},pipeline_by_currency:[],revenue_won_by_currency:[],approved_expenses_by_currency:[],weighted_pipeline_by_currency:[],renewals:[],data_notice:'Synthetic empty records, not live metrics.'},list:{items:[]},'health.scorecard':{},'performance.predict':{},'cashflow.analytics':{transactions:[]},'cashflow.reconciliation.list':{rows:[]},'sla.policy.list':{policies:[]},'revenue.analytics':{},'budget.analytics':{budgets:[]},'kpi.trends':{months:[],movement:{},series:{new_opportunities:[],won_opportunities_created:[],resolved_support_cases:[],new_customers:[]},limitations:['Synthetic empty KPI fixture.']},'integration.catalog':{integrations:[],service_checks:[],service_alerts:[]}};
 export const supabase={

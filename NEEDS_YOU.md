@@ -188,3 +188,16 @@ The repository owner instructed direct deployment to the connected project rathe
 - Dependency vulnerabilities previously reported as 3 critical, 18 high, 7 moderate and 1 low are RESOLVED on branch arena/e6cc942c-james-denning (2026-11-12): npm audit now reports 0 vulnerabilities. The npm `xlsx` package was removed (unpatched SheetJS advisories) and the statement import was migrated to a lazy-loaded ExcelJS/CSV parser that explicitly rejects legacy .xls files. Vite was upgraded 5 → 8.3.8 and sharp/@capacitor/assets/@vitejs/plugin-react/uuid were updated; `npm run verify:web` passes. CI should be re-run on the branch before merge; the production build still pins whatever master contains until it merges.
 
 Do not claim OAuth, OCR, email/SMS, live monitoring, Paystack sync or tenant-isolation E2E as fully verified until the required credentials and authenticated tests pass.
+
+## Business portfolio migration (not applied)
+
+`supabase/migrations/20261129100000_jd_business_portfolio.sql` creates the `jd_businesses` registry and the
+`business_id` scoping used by the elevated Businesses experience (per-business workspaces, scoped chats,
+initiatives, memory and settings). It is committed but **not applied to any environment**. To enable the
+experience:
+
+1. Review the migration, apply it (staging first), then redeploy the `jd-automation` edge function.
+2. Until then, the UI degrades honestly: the Businesses directory shows a notice and the workspace shows a
+   "backend not applied" state; no business-scoped data is written.
+3. After applying, verify on staging: open a business, create a chat inside it, create an initiative bound to
+   it, save and forget a business memory fact, and check the agent answers with business scope.

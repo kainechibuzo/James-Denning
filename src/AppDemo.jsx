@@ -29,6 +29,7 @@ const ProjectsHub = lazyPage(() => import("./shell/ProjectsHub.jsx"), "ProjectsH
 const NewProjectModal = lazyPage(() => import("./shell/ProjectsHub.jsx"), "NewProjectModal");
 const ChatsHub = lazyPage(() => import("./shell/ChatsHub.jsx"), "ChatsHub");
 const BusinessesHub = lazyPage(() => import("./shell/BusinessesHub.jsx"), "BusinessesHub");
+const BusinessWorkspace = lazyPage(() => import("./shell/BusinessWorkspace.jsx"), "BusinessWorkspace");
 const ProjectInspectorSheet = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectInspectorSheet");
 const ProjectPreviewPane = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectPreviewPane");
 const ProjectBottomBar = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectBottomBar");
@@ -1163,6 +1164,7 @@ function AppInner(){
   const [projectMode,setProjectMode] = useState("execute");
   const [projectConversationId,setProjectConversationId] = useState(null);
   const [rootConversationId,setRootConversationId] = useState(null);
+  const [activeBusiness,setActiveBusiness] = useState(null);
   const [projects,setProjects] = useState([]);
   const [projectsLoading,setProjectsLoading] = useState(false);
   const [projectsError,setProjectsError] = useState("");
@@ -1177,6 +1179,8 @@ function AppInner(){
   const [showAccountSheet,setShowAccountSheet] = useState(false);
   const [showProjectInspector,setShowProjectInspector] = useState(false);
   const [showNewProject,setShowNewProject] = useState(false);
+  const [newProjectBusinessId,setNewProjectBusinessId] = useState(null);
+  const [businessNames,setBusinessNames] = useState({});
   const [creatingProject,setCreatingProject] = useState(false);
   const [createProjectError,setCreateProjectError] = useState("");
   const [usageSummary,setUsageSummary] = useState(null);
@@ -1369,6 +1373,14 @@ function AppInner(){
       const { data, error } = await supabase.functions.invoke("jd-automation", { body: { action: "projects.list" } });
       if (error || data?.error || !Array.isArray(data?.projects)) throw new Error(data?.error || "Projects could not be loaded");
       setProjects(data.projects);
+      supabase.functions.invoke("jd-automation", { body: { action: "businesses.list" } })
+        .then(({ data, error }) => {
+          if (error || !Array.isArray(data?.businesses)) return;
+          const map = {};
+          for (const business of data.businesses) if (business?.id) map[business.id] = business.name || "Business";
+          setBusinessNames(map);
+        })
+        .catch(() => {});
     } catch {
       setProjectsError("Projects could not be loaded right now. Retry when your workspace connection is ready.");
     } finally {
@@ -1438,11 +1450,12 @@ function AppInner(){
     setCreateProjectError("");
     try {
       const { data, error } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "projects.create", name, description, kind, initialMode },
+        body: { action: "projects.create", name, description, kind, initialMode, ...(newProjectBusinessId ? { businessId: newProjectBusinessId } : {}) },
       });
       if (error || data?.error || !data?.project) throw new Error(data?.error || "Could not create project");
       setProjects((prev) => [data.project, ...prev]);
       setShowNewProject(false);
+      setNewProjectBusinessId(null);
       openProject(data.project, "chat");
       notify(`Created "${data.project.name}"`, "success");
     } catch (err) {
@@ -1689,7 +1702,7 @@ function AppInner(){
                 <h2 className="jd-drawer-heading">Businesses</h2>
                 <button className={"jd-drawer-item"+(page==="businesses"?" is-selected":"")} type="button"
                   aria-label="Businesses" aria-current={page==="businesses"?"page":undefined} data-tour="nav-businesses"
-                  onClick={()=>{setActiveProject(null);setPage("businesses");setSidebarSearch("");closeSideOnMobile();}}>
+                  onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("businesses");setSidebarSearch("");closeSideOnMobile();}}>
                   <Building2 size={20} aria-hidden="true" style={{flexShrink:0}}/>
                   <span>Businesses</span>
                 </button>
@@ -1921,6 +1934,7 @@ function AppInner(){
               <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading projects...</div></div>}>
                 <ProjectsHub
                   projects={projects}
+                  businessNames={businessNames}
                   loading={projectsLoading}
                   error={projectsError}
                   canCreate={["owner","admin","manager"].includes(role)}
@@ -1974,9 +1988,23 @@ function AppInner(){
               />
             )
           ) : <AccessDenied/>)}
-          {page==="businesses" && (
+          {page==="businesses" && activeBusiness && (
+            <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading business...</div></div>}>
+              <BusinessWorkspace
+                business={activeBusiness}
+                user={user}
+                notify={notify}
+                onBack={()=>setActiveBusiness(null)}
+                onOpenProject={(project)=>openProject(project,"chat")}
+                onCreateProject={(businessId)=>{setCreateProjectError("");setProjectDraft("");setNewProjectBusinessId(businessId||null);setShowNewProject(true);}}
+                onOpenChats={()=>setPage("jd-chat")}
+              />
+            </Suspense>
+          )}
+          {page==="businesses" && !activeBusiness && (
             <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading businesses...</div></div>}>
               <BusinessesHub
+                onOpenBusiness={(business)=>{setActiveBusiness(business);}}
                 user={user}
                 organisation={{id:selectedSchool?.id, name:_sidebarSchoolName||selectedSchool?.name, created_at:selectedSchool?.created_at}}
                 canManageBusinesses={["owner","admin"].includes(role)}
@@ -2079,7 +2107,7 @@ function AppInner(){
             busy={creatingProject}
             error={createProjectError}
             initialPrompt={projectDraft}
-            onClose={()=>setShowNewProject(false)}
+            onClose={()=>{setShowNewProject(false);setNewProjectBusinessId(null);}}
             onCreate={createProject}
           />
         )}

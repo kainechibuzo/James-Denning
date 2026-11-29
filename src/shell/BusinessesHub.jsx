@@ -230,6 +230,7 @@ export function BusinessesHub({
   organisation,
   canManageBusinesses = false,
   onOpenWorkspace,
+  onOpenBusiness,
   onOpenBlueprint,
   onOpenSettings,
   onOpenBilling,
@@ -335,9 +336,11 @@ export function BusinessesHub({
 
   const openRow = useCallback((row) => {
     if (row.kind === "current") onOpenWorkspace?.();
-    else if (row.kind === "business") setFormState({ mode: "edit", row });
-    else onOpenBlueprint?.(row);
-  }, [onOpenWorkspace, onOpenBlueprint]);
+    else if (row.kind === "business") {
+      if (onOpenBusiness) onOpenBusiness(row.raw || { id: String(row.id).replace(/^business:/, ""), name: row.name, industry: row.industry, status: row.status, description: row.description, settings: row.settings });
+      else setFormState({ mode: "edit", row });
+    } else onOpenBlueprint?.(row);
+  }, [onOpenWorkspace, onOpenBusiness, onOpenBlueprint]);
 
   const submitBusinessForm = useCallback(async ({ name, industry, description }) => {
     setFormBusy(true);
@@ -511,7 +514,7 @@ export function BusinessesHub({
               const date = formatBusinessDate(row.date);
               const meta = [row.owner, date, row.industry].filter(Boolean).join(" · ");
               const menuOpen = menuFor === row.id;
-              const openLabel = row.kind === "current" ? "Open workspace" : row.kind === "business" ? "Edit" : "View blueprint";
+              const openLabel = row.kind === "current" ? "Open workspace" : row.kind === "business" ? "Open workspace" : "View blueprint";
               return (
                 <li key={row.id} className="jd-business-row">
                   <span className={`jd-business-tile${row.kind === "current" || pinned ? " is-navy" : ""}`} aria-hidden="true">
