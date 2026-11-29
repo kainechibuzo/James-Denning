@@ -143,13 +143,24 @@ try{
     // The navigation drawer is an on-demand overlay across both mobile and desktop;
     // the floating Home · Projects · Chats dock serves as primary navigation.
     const navToggle=page.locator('[data-tour="workspace-menu"]');
-    if(await navToggle.getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');
-    assert.equal(await navToggle.getAttribute('aria-expanded'),'false','drawer is closed by default');
-    await navToggle.click();
-    assert.equal(await navToggle.getAttribute('aria-expanded'),'true','drawer opens');
-    await page.keyboard.press('Escape');
-    assert.equal(await navToggle.getAttribute('aria-expanded'),'false','Escape closes the drawer');
-    assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-tour')==='workspace-menu'),true,'focus returns to the toggle');
+    if(width>=1024){
+     // Persistent desktop sidebar: visible by default, and neither the mobile
+     // drawer nor its Escape-to-close semantics apply. The header toggle and
+     // Cmd/Ctrl-K hide/show it.
+     assert.equal(await navToggle.getAttribute('aria-expanded'),'true','persistent sidebar is visible by default on desktop');
+     await navToggle.click();
+     assert.equal(await navToggle.getAttribute('aria-expanded'),'false','desktop toggle hides the sidebar');
+     await navToggle.click();
+     assert.equal(await navToggle.getAttribute('aria-expanded'),'true','desktop toggle shows the sidebar');
+    }else{
+     if(await navToggle.getAttribute('aria-expanded')==='true')await page.keyboard.press('Escape');
+     assert.equal(await navToggle.getAttribute('aria-expanded'),'false','drawer is closed by default');
+     await navToggle.click();
+     assert.equal(await navToggle.getAttribute('aria-expanded'),'true','drawer opens');
+     await page.keyboard.press('Escape');
+     assert.equal(await navToggle.getAttribute('aria-expanded'),'false','Escape closes the drawer');
+     assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('data-tour')==='workspace-menu'),true,'focus returns to the toggle');
+    }
     await page.getByRole('button',{name:'Switch to dark mode'}).click();
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
     await page.getByRole('button',{name:'Switch to light mode'}).click();
