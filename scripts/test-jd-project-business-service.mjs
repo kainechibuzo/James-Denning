@@ -37,18 +37,18 @@ function mockAdmin(results = {}) {
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 test("project create persists workspace and creator scope", async () => {
-  const created = { id: "p1", school_id: schoolId, created_by: actorId, name: "Website rebuild", status: "active" };
+  const created = { id: "11111111-1111-4111-8111-111111111111", school_id: schoolId, created_by: actorId, name: "Website rebuild", status: "active" };
   const admin = mockAdmin({ jd_projects: created, jd_audit_events: null });
   const response = await handleProjects({ payload: { action: "projects.create", name: "Website rebuild" }, admin, profile, actorId, json });
   assert.equal(response.status, 201);
-  assert.equal((await response.json()).project.id, "p1");
+  assert.equal((await response.json()).project.id, "11111111-1111-4111-8111-111111111111");
   const insert = admin.calls.find(c => c[0] === "jd_projects" && c[1] === "insert");
   assert.equal(insert[2].school_id, schoolId);
   assert.equal(insert[2].created_by, actorId);
 });
 
 test("project list is scoped to the authenticated workspace", async () => {
-  const admin = mockAdmin({ jd_projects: { __data: [{ id: "p1", name: "Workspace project" }] } });
+  const admin = mockAdmin({ jd_projects: { __data: [{ id: "11111111-1111-4111-8111-111111111111", name: "Workspace project" }] } });
   const response = await handleProjects({ payload: { action: "projects.list" }, admin, profile, actorId, json });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).projects.length, 1);
@@ -56,10 +56,10 @@ test("project list is scoped to the authenticated workspace", async () => {
 });
 
 test("project update checks ownership and writes only inside the workspace", async () => {
-  const existing = { id: "p1", school_id: schoolId, created_by: actorId, name: "Old name", status: "active" };
+  const existing = { id: "11111111-1111-4111-8111-111111111111", school_id: schoolId, created_by: actorId, name: "Old name", status: "active" };
   const updated = { ...existing, name: "New name" };
   const admin = mockAdmin({ jd_projects: { __sequence: [existing, updated] }, jd_audit_events: null });
-  const response = await handleProjects({ payload: { action: "projects.update", projectId: "p1", name: "New name" }, admin, profile, actorId, json });
+  const response = await handleProjects({ payload: { action: "projects.update", projectId: "11111111-1111-4111-8111-111111111111", name: "New name" }, admin, profile, actorId, json });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).project.name, "New name");
   assert.ok(admin.calls.some(c => c[0] === "jd_projects" && c[1] === "eq" && c[2] === "school_id" && c[3] === schoolId));
@@ -72,11 +72,11 @@ test("project linking is routed through the tenant-checking database RPC", () =>
 });
 
 test("business create and list use the authenticated workspace scope", async () => {
-  const created = { id: "b1", school_id: schoolId, created_by: actorId, name: "Test business", status: "active", settings: {} };
+  const created = { id: "22222222-2222-4222-8222-222222222222", school_id: schoolId, created_by: actorId, name: "Test business", status: "active", settings: {} };
   const createAdmin = mockAdmin({ jd_businesses: created, jd_audit_events: null });
   const createResponse = await handleBusinesses({ payload: { action: "businesses.create", name: "Test business" }, admin: createAdmin, profile, actorId, json });
   assert.equal(createResponse.status, 201);
-  assert.equal((await createResponse.json()).business.id, "b1");
+  assert.equal((await createResponse.json()).business.id, "22222222-2222-4222-8222-222222222222");
   const insert = createAdmin.calls.find(c => c[0] === "jd_businesses" && c[1] === "insert");
   assert.equal(insert[2].school_id, schoolId);
 
@@ -88,9 +88,9 @@ test("business create and list use the authenticated workspace scope", async () 
 });
 
 test("business archive uses the supported archived status", async () => {
-  const archived = { id: "b1", school_id: schoolId, name: "Test business", status: "archived", settings: {} };
+  const archived = { id: "22222222-2222-4222-8222-222222222222", school_id: schoolId, name: "Test business", status: "archived", settings: {} };
   const admin = mockAdmin({ jd_businesses: archived, jd_audit_events: null });
-  const response = await handleBusinesses({ payload: { action: "businesses.update", businessId: "b1", status: "archived" }, admin, profile, actorId, json });
+  const response = await handleBusinesses({ payload: { action: "businesses.update", businessId: "22222222-2222-4222-8222-222222222222", status: "archived" }, admin, profile, actorId, json });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).business.status, "archived");
   const update = admin.calls.find(c => c[0] === "jd_businesses" && c[1] === "update");
@@ -98,8 +98,8 @@ test("business archive uses the supported archived status", async () => {
 });
 
 test("business delete is tenant-scoped and returns a confirmed delete receipt", async () => {
-  const admin = mockAdmin({ jd_businesses: { id: "b1", name: "Test business" }, jd_audit_events: null });
-  const response = await handleBusinesses({ payload: { action: "businesses.delete", businessId: "b1" }, admin, profile, actorId, json });
+  const admin = mockAdmin({ jd_businesses: { id: "22222222-2222-4222-8222-222222222222", name: "Test business" }, jd_audit_events: null });
+  const response = await handleBusinesses({ payload: { action: "businesses.delete", businessId: "22222222-2222-4222-8222-222222222222" }, admin, profile, actorId, json });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).deleted, true);
   assert.ok(admin.calls.some(c => c[0] === "jd_businesses" && c[1] === "eq" && c[2] === "school_id" && c[3] === schoolId));
