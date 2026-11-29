@@ -472,7 +472,7 @@ test("ProjectWorkspace renders dual Preview modes, Inspector Sheet, and Chat/Pre
     assert.match(env.container.textContent, /Business Initiative/);
     assert.match(env.container.textContent, /Approve budget/);
     assert.match(env.container.textContent, /Operational Tasks \(1\/2 complete\)/);
-    assert.match(env.container.textContent, /Live Preview &amp; Brief|Live Preview & Brief/);
+    assert.match(env.container.textContent, /Live [Pp]review &amp; [Bb]rief|Live [Pp]review & [Bb]rief/);
 
     const splitBtn = [...env.container.querySelectorAll(".jd-pane-switch button")].find((el) => el.textContent.includes("Split"));
     assert.ok(splitBtn, "Desktop split tab renders when canSplit is true");

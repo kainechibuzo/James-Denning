@@ -1,0 +1,357 @@
+// JSDOM interaction suite for the Businesses directory (org-oriented, real data only).
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { pathToFileURL } from "node:url";
+import { transformWithOxc } from "vite";
+import { JSDOM } from "jsdom";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { Simulate } from "react-dom/test-utils";
+
+
+mkdirSync("node_modules/.cache", { recursive: true });
+const temp = mkdtempSync(`${process.cwd()}/node_modules/.cache/businesses-hub-`);
+after(() => rmSync(temp, { recursive: true, force: true }));
+
+const staged = new Set();
+async function stageModule(absPath) {
+  if (staged.has(absPath)) return;
+  staged.add(absPath);
+  const rel = absPath.slice(process.cwd().length + 1);
+  const mapExt = (p) => (p.endsWith(".json") ? p + ".mjs" : p.replace(/\.jsx$/, ".mjs"));
+  const outPath = resolve(temp, mapExt(rel));
+  mkdirSync(dirname(outPath), { recursive: true });
+  if (absPath.endsWith("supabaseClient.js")) {
+    writeFileSync(
+      outPath,
+      "export const supabase = { functions: { invoke: (...args) => globalThis.__jdInvokeImpl(...args) } };\n"
+    );
+    return;
+  }
+  if (absPath.endsWith(".json")) {
+    writeFileSync(outPath, `export default ${readFileSync(absPath, "utf8")};`);
+    return;
+  }
+  let source = readFileSync(absPath, "utf8");
+  source = source.replace(/^\s*import\s+['"][^'"]+\.css['"];?\s*$/gm, "");
+  const matches = [...source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)];
+  for (const [, spec] of matches) {
+    let target = resolve(dirname(absPath), spec);
+    if (!existsSync(target) && existsSync(target + ".jsx")) target += ".jsx";
+    if (!existsSync(target) && existsSync(target + ".mjs")) target += ".mjs";
+    if (!existsSync(target) && existsSync(target + ".js")) target += ".js";
+    if (!existsSync(target) && existsSync(target + ".json")) target += ".json";
+    if (existsSync(target) && target.startsWith(process.cwd())) {
+      await stageModule(target);
+      const targetRel = mapExt(target.slice(process.cwd().length + 1));
+      const targetOut = resolve(temp, targetRel);
+      source = source.replaceAll(`'${spec}'`, `'${pathToFileURL(targetOut).href}'`);
+      source = source.replaceAll(`"${spec}"`, `"${pathToFileURL(targetOut).href}"`);
+    }
+  }
+  if (absPath.endsWith(".jsx")) {
+    const transformed = await transformWithOxc(source, absPath, { jsx: { runtime: "classic" } });
+    writeFileSync(outPath, transformed.code);
+  } else {
+    writeFileSync(outPath, source);
+  }
+}
+
+await stageModule(resolve("src/shell/BusinessesHub.jsx"));
+await stageModule(resolve("src/contexts/confirm.jsx"));
+const { BusinessesHub, buildBusinessRows, businessInitials, formatBusinessDate, BUSINESSES_BACKEND_NOTE } = await import(pathToFileURL(resolve(temp, "src/shell/BusinessesHub.mjs")).href);
+const { ConfirmProvider } = await import(pathToFileURL(resolve(temp, "src/contexts/confirm.mjs")).href);
+
+const BLUEPRINTS = [
+  { id: "bp-1", title: "NaijaHaul", industry: "Logistics", status: "provisioned", created_at: "2026-11-15T09:00:00.000Z" },
+  { id: "bp-2", title: "Nexus Technologies Nigeria", industry: "Technology", status: "draft", created_at: "2026-11-24T09:00:00.000Z" },
+];
+const SERVER_BUSINESSES = [
+  { id: "biz-1", name: "James Beats Records", industry: "Music", status: "active", owner_name: "Ada Lovelace", description: "Independent label", created_at: "2026-11-20T09:00:00.000Z" },
+];
+
+function setupDom() {
+  const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "https://james-denning.test/businesses" });
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.Node = dom.window.Node;
+  globalThis.localStorage = dom.window.localStorage;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const container = dom.window.document.getElementById("root");
+  const root = createRoot(container);
+  return {
+    dom,
+    container,
+    root,
+    cleanup() {
+      act(() => root.unmount());
+      dom.window.close();
+    },
+  };
+}
+
+const ORG = { id: "org-1", name: "Personal", created_at: "2026-01-01T00:00:00.000Z" };
+
+function renderHub(env, props = {}, { withConfirm = false } = {}) {
+  const hub = React.createElement(BusinessesHub, {
+    user: { name: "Ada Lovelace", role: "admin" },
+    organisation: ORG,
+    canManageBusinesses: true,
+    onOpenWorkspace: () => {},
+    ...props,
+  });
+  return withConfirm ? React.createElement(ConfirmProvider, null, hub) : hub;
+}
+
+const actionsOf = (calls) => calls.map(([, options]) => options?.body?.action);
+
+test("pure helpers: initials, date formatting, row building", () => {
+  assert.equal(businessInitials("NaijaHaul"), "N");
+  assert.equal(businessInitials("Nexus Technologies Nigeria"), "NT");
+  assert.equal(businessInitials(""), "JD");
+  assert.equal(formatBusinessDate("2026-11-15T09:00:00.000Z").length > 0, true);
+  assert.equal(formatBusinessDate("not-a-date"), null);
+  assert.equal(formatBusinessDate(null), null);
+
+  const rows = buildBusinessRows({
+    organisation: { id: "org-1", name: "Personal", created_at: "2026-01-01T00:00:00.000Z" },
+    blueprints: BLUEPRINTS,
+    businesses: SERVER_BUSINESSES,
+    userName: "Ada Lovelace",
+  });
+  assert.equal(rows[0].kind, "current");
+  assert.equal(rows[0].name, "Personal");
+  assert.equal(rows[0].owner, "Ada Lovelace");
+  assert.equal(rows.filter((row) => row.kind === "blueprint").length, 2);
+  assert.equal(rows.filter((row) => row.kind === "business").length, 1);
+  // No invented rows beyond current org + real blueprints + real server businesses
+  assert.equal(rows.length, 4);
+});
+
+test("renders current organisation, blueprints and server businesses; pins persist; menu opens", async () => {
+  const invokeCalls = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    invokeCalls.push([fn, options]);
+    assert.equal(fn, "jd-automation");
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: SERVER_BUSINESSES }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    assert.match(env.container.textContent, /Personal/);
+    assert.match(env.container.textContent, /Ada Lovelace/);
+    assert.match(env.container.textContent, /NaijaHaul/);
+    assert.match(env.container.textContent, /Nexus Technologies Nigeria/);
+    assert.match(env.container.textContent, /James Beats Records/);
+    assert.deepEqual(new Set(actionsOf(invokeCalls)), new Set(["organisation.blueprints.list", "businesses.list"]));
+    assert.ok([...env.container.querySelectorAll("button")].some((b) => /New business/.test(b.textContent)));
+    const menuButtons = [...env.container.querySelectorAll("button")].filter((b) => /More options for NaijaHaul/.test(b.getAttribute("aria-label") || ""));
+    assert.equal(menuButtons.length, 1);
+    await act(async () => { Simulate.click(menuButtons[0]); });
+    const pinItem = [...env.container.querySelectorAll("[role='menuitem']")].find((b) => /Pin business/.test(b.textContent));
+    assert.ok(pinItem, "pin action is offered");
+    await act(async () => { Simulate.click(pinItem); });
+    assert.match(env.dom.window.localStorage.getItem("jd_businesses_pins_v1"), /blueprint:bp-1/);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("businesses.list unavailable shows an honest notice instead of fake data", async () => {
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    return { data: null, error: { message: "Unknown action: businesses.list" } };
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    assert.match(env.container.textContent, /pending businesses migration/i);
+    assert.match(env.container.textContent, /Personal/);
+    assert.doesNotMatch(env.container.textContent, /James Beats Records/);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("create business: modal posts businesses.create and the new row renders", async () => {
+  const invokeCalls = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    invokeCalls.push([fn, options]);
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: [] }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: [] }, error: null };
+    if (options.body.action === "businesses.create") {
+      return { data: { business: { id: "biz-new", name: options.body.name, industry: options.body.industry, description: options.body.description, status: "active", owner_name: "Ada Lovelace", created_at: "2026-11-28T09:00:00.000Z" } }, error: null };
+    }
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    const newBtn = [...env.container.querySelectorAll("button")].find((b) => /New business/.test(b.textContent));
+    await act(async () => { Simulate.click(newBtn); });
+    const form = env.container.querySelector("form[role='dialog'], form.jd-sheet");
+    assert.ok(form, "create dialog opened");
+    const nameInput = form.querySelector("input[placeholder*='James Beats']");
+    nameInput.value = "Skyline Logistics";
+    await act(async () => { Simulate.change(nameInput); });
+    await act(async () => { Simulate.submit(form); });
+    assert.match(env.container.textContent, /Skyline Logistics/);
+    assert.ok(actionsOf(invokeCalls).includes("businesses.create"));
+    const createCall = invokeCalls.find(([, options]) => options.body.action === "businesses.create")[1];
+    assert.equal(createCall.body.name, "Skyline Logistics");
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("delete business: type-to-confirm gates businesses.delete; row removed after success", async () => {
+  const invokeCalls = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    invokeCalls.push([fn, options]);
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: [] }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: SERVER_BUSINESSES }, error: null };
+    if (options.body.action === "businesses.delete") return { data: { ok: true }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env, {}, { withConfirm: true }));
+    });
+    assert.match(env.container.textContent, /James Beats Records/);
+    const menuBtn = [...env.container.querySelectorAll("button")].find((b) => /More options for James Beats Records/.test(b.getAttribute("aria-label") || ""));
+    await act(async () => { Simulate.click(menuBtn); });
+    const deleteItem = [...env.container.querySelectorAll("[role='menuitem']")].find((b) => /Delete business/.test(b.textContent));
+    assert.ok(deleteItem, "delete action offered to manager");
+    await act(async () => { Simulate.click(deleteItem); });
+    // Type-to-confirm dialog appears; confirm stays disabled until the name matches
+    const dialog = env.container.querySelector("[role='dialog'][aria-label='Delete business']");
+    assert.ok(dialog, "confirm dialog opened");
+    const typedInput = dialog.querySelector("input");
+    const confirmBtn = [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Delete");
+    assert.equal(confirmBtn.disabled, true);
+    typedInput.value = "James Beats Records";
+    await act(async () => { Simulate.change(typedInput); });
+    assert.equal(confirmBtn.disabled, false);
+    await act(async () => { Simulate.click(confirmBtn); });
+    assert.ok(actionsOf(invokeCalls).includes("businesses.delete"));
+    const deleteCall = invokeCalls.find(([, options]) => options.body.action === "businesses.delete")[1];
+    assert.equal(deleteCall.body.businessId, "biz-1");
+    assert.doesNotMatch(env.container.textContent, /James Beats Records/);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("archive business: businesses.update flips status to archived", async () => {
+  const invokeCalls = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    invokeCalls.push([fn, options]);
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: [] }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: SERVER_BUSINESSES }, error: null };
+    if (options.body.action === "businesses.update") {
+      return { data: { business: { ...SERVER_BUSINESSES[0], status: options.body.status } }, error: null };
+    }
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    const menuBtn = [...env.container.querySelectorAll("button")].find((b) => /More options for James Beats Records/.test(b.getAttribute("aria-label") || ""));
+    await act(async () => { Simulate.click(menuBtn); });
+    const archiveItem = [...env.container.querySelectorAll("[role='menuitem']")].find((b) => /Archive business/.test(b.textContent));
+    assert.ok(archiveItem, "archive action offered to manager");
+    await act(async () => { Simulate.click(archiveItem); });
+    const updateCall = invokeCalls.find(([, options]) => options.body.action === "businesses.update");
+    assert.ok(updateCall, "businesses.update invoked");
+    assert.equal(updateCall[1].body.status, "archived");
+    assert.equal(updateCall[1].body.businessId, "biz-1");
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("non-privileged member sees the directory read-only, with no backend fetch and no mutating actions", async () => {
+  let invokeCalls = 0;
+  globalThis.__jdInvokeImpl = async () => { invokeCalls += 1; return { data: {}, error: null }; };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(
+        React.createElement(BusinessesHub, {
+          user: { name: "Grace Hopper", role: "staff" },
+          organisation: ORG,
+          canManageBusinesses: false,
+        })
+      );
+    });
+    assert.match(env.container.textContent, /Personal/);
+    assert.equal(invokeCalls, 0);
+    assert.ok(![...env.container.querySelectorAll("button")].some((b) => /New business/.test(b.textContent)));
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("blueprint service failure shows an honest error and still lists the current organisation", async () => {
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: null, error: { message: "denied" } };
+    return { data: { businesses: [] }, error: null };
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    assert.match(env.container.textContent, /could not be loaded/i);
+    assert.match(env.container.textContent, /Personal/);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("search filters rows and clearing restores them", async () => {
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    return { data: { businesses: [] }, error: null };
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env));
+    });
+    const searchToggle = [...env.container.querySelectorAll("button")].find((b) => /search businesses/i.test(b.getAttribute("aria-label") || ""));
+    await act(async () => { Simulate.click(searchToggle); });
+    const input = env.container.querySelector("input[type='search']");
+    assert.ok(input);
+    input.value = "nexus";
+    await act(async () => { Simulate.change(input); });
+    assert.match(env.container.textContent, /Nexus Technologies Nigeria/);
+    assert.doesNotMatch(env.container.textContent, /NaijaHaul/);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+assert.ok(BUSINESSES_BACKEND_NOTE.length > 0);

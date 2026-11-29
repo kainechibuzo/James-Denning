@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Archive, Briefcase, Code2, Eye, FolderKanban, MoreHorizontal, Pin, Plus, RefreshCw, Search, Sparkles, X } from "lucide-react";
+import { Archive, Briefcase, Code2, Eye, FolderKanban, MoreHorizontal, Pencil, Pin, Plus, RefreshCw, Search, Sparkles, X } from "lucide-react";
 import { HeritageRule } from "../components/reference-brand.jsx";
 import { PROJECT_FILTERS, filterProjects } from "./shell-state.mjs";
 
@@ -100,6 +100,64 @@ export function NewProjectModal({ open, busy, error, initialPrompt = "", onClose
   );
 }
 
+export function RenameProjectModal({ project, busy = false, error = "", onClose, onSubmit }) {
+  const [name, setName] = useState(project?.name || "");
+  const [description, setDescription] = useState(project?.description || "");
+
+  useEffect(() => {
+    setName(project?.name || "");
+    setDescription(project?.description || "");
+    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [project, onClose]);
+
+  if (!project) return null;
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (name.trim().length < 2 || busy) return;
+    onSubmit?.({ name: name.trim(), description: description.trim() });
+  };
+
+  return (
+    <div className="jd-sheet-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
+      <form className="jd-sheet" role="dialog" aria-modal="true" aria-labelledby="jd-rename-project-title" onSubmit={submit}>
+        <div className="jd-sheet-head">
+          <div>
+            <p className="jd-hub-eyebrow" style={{ marginBottom: 2 }}>RENAME PROJECT</p>
+            <h2 className="jd-sheet-title" id="jd-rename-project-title">Edit project details</h2>
+          </div>
+          <button type="button" className="jd-icon-circle" aria-label="Close rename dialog" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <label style={{ display: "grid", gap: 6, fontSize: 12, fontWeight: 600 }}>
+          Project name
+          <input required minLength={2} maxLength={140} autoFocus value={name} onChange={(e) => setName(e.target.value)}
+            className="jd-sheet-field" />
+        </label>
+
+        <label style={{ display: "grid", gap: 6, fontSize: 12, fontWeight: 600 }}>
+          Brief or goal
+          <textarea rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)}
+            className="jd-sheet-field" style={{ resize: "vertical" }} />
+        </label>
+
+        {error && <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: 0, lineHeight: 1.5 }}>{error}</p>}
+
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <button type="button" className="jd-sheet-action-btn" onClick={onClose}>Cancel</button>
+          <button type="submit" className="jd-hub-primary-btn" disabled={busy || name.trim().length < 2}>
+            {busy ? "Saving…" : "Save changes"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function ProjectsHub({
   projects = [],
   loading = false,
@@ -110,12 +168,35 @@ export function ProjectsHub({
   onNewProject,
   onTogglePin,
   onArchiveProject,
+  onRenameProject,
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [menuId, setMenuId] = useState(null);
+  const [renameTarget, setRenameTarget] = useState(null);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState("");
 
   const visible = filterProjects(projects, { query, filter });
+
+  const submitRename = async (values) => {
+    if (!renameTarget) return;
+    setRenameBusy(true);
+    setRenameError("");
+    try {
+      const result = await onRenameProject?.(renameTarget, values);
+      if (result?.ok) {
+        setRenameTarget(null);
+        setRenameError("");
+      } else {
+        setRenameError(result?.error || "Could not rename project. The projects backend may not be applied yet.");
+      }
+    } catch (err) {
+      setRenameError(err?.message || "Could not rename project.");
+    } finally {
+      setRenameBusy(false);
+    }
+  };
 
   return (
     <section className="jd-hub" aria-labelledby="jd-projects-title">
@@ -219,6 +300,11 @@ export function ProjectsHub({
                       <button type="button" className="jd-sheet-row" onClick={() => { setMenuId(null); onTogglePin?.(project); }}>
                         <Pin size={14} /> {project.pinned ? "Unpin project" : "Pin project"}
                       </button>
+                      {onRenameProject && (
+                        <button type="button" className="jd-sheet-row" onClick={() => { setMenuId(null); setRenameError(""); setRenameTarget(project); }}>
+                          <Pencil size={14} /> Rename project
+                        </button>
+                      )}
                       <button type="button" className="jd-sheet-row" onClick={() => { setMenuId(null); onArchiveProject?.(project); }}>
                         <Archive size={14} /> {project.status === "archived" ? "Restore project" : "Archive project"}
                       </button>
@@ -230,6 +316,16 @@ export function ProjectsHub({
           </div>
         )}
       </div>
+
+      {renameTarget && (
+        <RenameProjectModal
+          project={renameTarget}
+          busy={renameBusy}
+          error={renameError}
+          onClose={() => { setRenameTarget(null); setRenameError(""); }}
+          onSubmit={submitRename}
+        />
+      )}
     </section>
   );
 }

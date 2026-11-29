@@ -74,45 +74,63 @@ export function buildProjectInspectorGroups({ role, canAccess = () => false, can
 
   const groups = [
     {
-      id: "workspace",
-      label: "Workspace",
+      id: "data",
+      label: "Data",
       items: [
-        { id: "preview", label: "Live Preview & Brief", icon: "eye", kind: "project-pane", visible: true },
-        { id: "jd-operations", label: "Tasks & Operations", icon: "activity", kind: "page", visible: canOpenOperations(role) && canAccess("jd-operations") },
-        { id: "departments", label: "Departments", icon: "building", kind: "assistant", visible: hasChat },
         { id: "admin-dashboard", label: "Analytics", icon: "layout-dashboard", kind: "page", visible: isAdmin && canAccess("admin-dashboard") },
+        { id: "admin-tools", label: "Database", icon: "database", kind: "page", visible: isAdmin },
       ],
     },
     {
-      id: "infrastructure",
-      label: "Data & Infrastructure",
-      items: [
-        { id: "admin-tools", label: "Database & Tools", icon: "database", kind: "page", visible: isAdmin },
-        { id: "mail-logs", label: "Emails & Logs", icon: "mail-logs", kind: "page", visible: isAdmin && canAccess("mail-logs") },
-        { id: "connectors", label: "Connectors", icon: "link", kind: "assistant", visible: hasChat },
-      ],
-    },
-    {
-      id: "people-ai",
-      label: "People & AI Workforce",
+      id: "intelligence",
+      label: "Intelligence",
       items: [
         { id: "workforce", label: "AI Workforce", icon: "users", kind: "assistant", visible: isOwnerOrAdmin && hasChat },
-        { id: "runs", label: "Automation Runs", icon: "play", kind: "assistant", visible: hasChat },
-        { id: "jd-skills", label: "Skills Catalog", icon: "package", kind: "page", visible: isAdmin },
-        { id: "hiring", label: "Users & Recruitment", icon: "user-check", kind: "page", visible: isAdmin && canAccess("hiring") },
-        { id: "permissions", label: "Permissions", icon: "shield", kind: "page", visible: isAdmin && canAccess("permissions") },
+        { id: "jd-skills", label: "Agent Skills", icon: "package", kind: "page", visible: isAdmin },
+        { id: "departments", label: "Departments", icon: "building", kind: "assistant", visible: hasChat },
       ],
     },
     {
-      id: "governance",
-      label: "Governance & Account",
+      id: "business-services",
+      label: "Business services",
       items: [
+        { id: "billing", label: "Payments", icon: "wallet", kind: "page", visible: isOwnerOrAdmin && canAccess("billing") },
+        { id: "mail-logs", label: "Emails", icon: "mail-logs", kind: "page", visible: isAdmin && canAccess("mail-logs") },
+      ],
+    },
+    {
+      id: "integrations",
+      label: "Integrations & discovery",
+      items: [
+        { id: "connectors", label: "Connectors", icon: "link", kind: "assistant", visible: hasChat },
+        { id: "audit-log", label: "Security", icon: "lock", kind: "page", visible: isAdmin && canAccess("audit-log") },
+      ],
+    },
+    {
+      id: "management",
+      label: "Management",
+      items: [
+        { id: "usage", label: "Usage", icon: "trending-up", kind: "assistant", visible: hasChat },
+        { id: "runs", label: "Automation runs", icon: "play", kind: "assistant", visible: hasChat },
+        { id: "jd-operations", label: "Tasks & Operations", icon: "activity", kind: "page", visible: canOpenOperations(role) && canAccess("jd-operations") },
         { id: "review", label: "Review Centre", icon: "check", kind: "assistant", visible: hasChat },
-        { id: "billing", label: "Payments & Billing", icon: "wallet", kind: "page", visible: isOwnerOrAdmin && canAccess("billing") },
-        { id: "usage", label: "AI Usage & Budget", icon: "trending-up", kind: "assistant", visible: hasChat },
-        { id: "audit-log", label: "Security & Audit", icon: "lock", kind: "page", visible: isAdmin && canAccess("audit-log") },
         { id: "settings", label: "Settings", icon: "settings", kind: "page", visible: isOwnerOrAdmin && canAccess("settings") },
-        { id: "history", label: "Chat History", icon: "history", kind: "assistant", visible: hasChat },
+      ],
+    },
+    {
+      id: "development",
+      label: "Development",
+      items: [
+        { id: "preview", label: "Live preview & brief", icon: "eye", kind: "project-pane", visible: true },
+        { id: "history", label: "History", icon: "history", kind: "assistant", visible: hasChat },
+      ],
+    },
+    {
+      id: "administration",
+      label: "Administration",
+      items: [
+        { id: "hiring", label: "Users & Recruitment", icon: "user-check", kind: "page", visible: isAdmin && canAccess("hiring") },
+        { id: "permissions", label: "Permissions", icon: "shield", kind: "page", visible: isAdmin && canAccess("permissions") },
       ],
     },
   ];
