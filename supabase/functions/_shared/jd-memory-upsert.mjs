@@ -6,6 +6,10 @@
 // switch to update. Falls back to the legacy school-wide path when the
 // business_id column has not been migrated yet, so the org-wide memory keeps
 // working before the migration is applied.
+/**
+ * @param {any} admin
+ * @param {{ schoolId: string, businessId?: string | null, memoryKey: string, category: string, content: string, confidence: string, createdBy: string, sourceConversationId?: string | null }} options
+ */
 export async function upsertJdBusinessMemory(admin, { schoolId, businessId = null, memoryKey, category, content, confidence, createdBy, sourceConversationId = null }) {
   const now = new Date().toISOString();
   const base = {
