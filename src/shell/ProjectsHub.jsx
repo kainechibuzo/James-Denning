@@ -235,10 +235,22 @@ export function ProjectsHub({
           </div>
         </div>
 
-        {error && <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: 0 }}>{error}</p>}
+        {/* Inline alert only when cached data is on screen; otherwise the error panel below owns the message. */}
+        {error && projects.length > 0 && <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: 0 }}>{error}</p>}
 
         {loading && !projects.length ? (
           <div className="jd-hub-empty"><p>Loading workspace projects...</p></div>
+        ) : error && !projects.length ? (
+          <div className="jd-hub-empty" role="alert">
+            <FolderKanban size={28} aria-hidden="true" />
+            <h2>Projects could not be loaded</h2>
+            <p>{error}</p>
+            {onRefresh && (
+              <button type="button" className="jd-hub-primary-btn" onClick={onRefresh} disabled={loading}>
+                <RefreshCw size={15} /> {loading ? "Retrying..." : "Retry"}
+              </button>
+            )}
+          </div>
         ) : !visible.length ? (
           <div className="jd-hub-empty">
             <FolderKanban size={28} />
