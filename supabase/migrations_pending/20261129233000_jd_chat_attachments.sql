@@ -15,7 +15,7 @@ create table if not exists public.jd_chat_attachments (
   status text not null default 'pending' check (status in ('pending','ready','failed')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  expires_at timestamptz not null default (now() + interval '1 hour')
+  expires_at timestamptz not null default (now() + interval '2 hours')
 );
 
 create index if not exists jd_chat_attachments_tenant_owner_idx
