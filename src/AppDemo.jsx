@@ -1,7 +1,7 @@
 import {assistantNavigation} from "./config/assistant-navigation.mjs";
 import {ownerNavigationScope,readOwnerNavigationPermissions} from "./auth/owner-navigation-permissions.mjs";
 import React, { lazy, Suspense, useId, useState, useEffect, useMemo, Component, useRef } from "react";
-import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, BriefcaseBusiness, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
 import ReactDOM from "react-dom";
 import { db, supabase } from "./supabaseClient.js";
 import { useInactivityTimeout } from "./useInactivityTimeout.js";
@@ -1589,7 +1589,7 @@ function AppInner(){
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isDesktopNav]);
-  const showRootDock = page === "jd-chat" && !activeProject && !chatSubviewOpen && !(assistantRequest?.view && assistantRequest.view !== "chat");
+  const showRootDock = ((page === "jd-chat" && !activeProject && !chatSubviewOpen && !(assistantRequest?.view && assistantRequest.view !== "chat")) || (page === "businesses" && !activeBusiness));
   const navPersistent = isDesktopNav && !desktopNavCollapsed;
 
   return(
@@ -2034,16 +2034,16 @@ function AppInner(){
         {showRootDock && (
           <nav className="jd-dock-wrap" aria-label="Primary workspace tabs">
             <div className="jd-dock">
-              <button type="button" className={`jd-dock-btn${rootTab==="home"?" is-active":""}`} aria-current={rootTab==="home"?"page":undefined}
-                onClick={()=>{setRootTab("home");setAssistantRequest(null);}}>
+              <button type="button" className={`jd-dock-btn${page==="jd-chat" && rootTab==="home"?" is-active":""}`} aria-current={page==="jd-chat" && rootTab==="home"?"page":undefined}
+                onClick={()=>{setPage("jd-chat");setRootTab("home");setActiveBusiness(null);setAssistantRequest(null);}}>
                 <Home size={15}/> Home
               </button>
-              <button type="button" className={`jd-dock-btn${rootTab==="projects"?" is-active":""}`} aria-current={rootTab==="projects"?"page":undefined}
-                onClick={()=>{setRootTab("projects");setAssistantRequest(null);}}>
-                <FolderKanban size={15}/> Projects
+              <button type="button" className={`jd-dock-btn${page==="businesses"?" is-active":""}`} aria-current={page==="businesses"?"page":undefined}
+                onClick={()=>{setPage("businesses");setRootTab("businesses");setActiveBusiness(null);setAssistantRequest(null);}}>
+                <BriefcaseBusiness size={15}/> Businesses
               </button>
-              <button type="button" className={`jd-dock-btn${rootTab==="chats"?" is-active":""}`} aria-current={rootTab==="chats"?"page":undefined}
-                onClick={()=>{setRootTab("chats");setAssistantRequest(null);}}>
+              <button type="button" className={`jd-dock-btn${page==="jd-chat" && rootTab==="chats"?" is-active":""}`} aria-current={page==="jd-chat" && rootTab==="chats"?"page":undefined}
+                onClick={()=>{setPage("jd-chat");setRootTab("chats");setActiveBusiness(null);setAssistantRequest(null);}}>
                 <MessageSquare size={15}/> Chats
               </button>
             </div>
