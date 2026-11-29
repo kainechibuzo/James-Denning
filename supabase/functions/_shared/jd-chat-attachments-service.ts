@@ -49,7 +49,7 @@ export async function handleChatAttachment({ payload, admin, profile, actorId, j
       await admin.from("jd_chat_attachments").delete().eq("school_id", profile.school_id).eq("created_by", actorId).eq("path", path);
       return jsonError(json, "Could not create a secure upload token", 503);
     }
-    return json({ bucket: BUCKET, path, token: data.token, attachmentId: id, expiresIn: 120 }, 200);
+    return json({ bucket: BUCKET, path, token: data.token, attachmentId: id, expiresIn: 7200 }, 200);
   }
 
   if (payload.action === "chat.attachment.confirm") {
