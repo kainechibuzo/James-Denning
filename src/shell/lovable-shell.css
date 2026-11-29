@@ -181,12 +181,15 @@
   .jd-dock-wrap { display: none; }
 }
 
-/* Keep scrollable content clear of the floating pill */
+/* Keep scrollable content clear of the floating pill. The compose-wrap rule uses
+   higher specificity than the generic .jd-shell-v2 .jd-conversation .jd-compose-wrap
+   rule below, which sets margin: 0 auto 8px !important and would otherwise win on
+   source order at equal specificity. */
 .jd-shell-has-dock .jd-hub {
   padding-bottom: 120px;
 }
 
-.jd-shell-has-dock .jd-workspace-chat .jd-compose-wrap {
+.jd-shell-v2.jd-shell-has-dock .jd-workspace-chat .jd-compose-wrap {
   margin-bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
 }
 

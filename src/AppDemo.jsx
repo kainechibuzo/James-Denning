@@ -1725,7 +1725,11 @@ function AppInner(){
                 </div>
               );
             }
-            // ── Child item: hidden when its department is collapsed ──
+            // ── Child item: department children render inside their group,
+            // and stay hidden while it is collapsed. They only render as
+            // top-level destinations while a navigation search is active
+            // (groups are hidden during search).
+            if(n.gid&&!navigationQuery.trim()) return null;
             if(n.gid&&groupCollapsed(n.gid)) return null;
             if(n.id==="jd-chat"&&assistantTools.length>0) return null;
             const active=page===n.id;
