@@ -1,4 +1,5 @@
 import { recordChatSubmission } from "../_shared/jd-chat-submission.mjs";
+import { handleChatAttachment } from "../_shared/jd-chat-attachments-service.ts";
 import { handleProjects } from "../_shared/jd-projects-service.ts";
 import { handleBusinesses } from "../_shared/jd-businesses-service.ts";
 import { upsertJdBusinessMemory } from "../_shared/jd-memory-upsert.mjs";
@@ -59,6 +60,7 @@ Deno.serve(async (req) => {
  if(typeof payload.action==="string"&&["discovery.","autonomy.","billing.","agent.proposal."].some(p=>payload.action.startsWith(p)))return handleDiscovery({payload,admin,actorId:authData.user.id,profile,json,enabled:Deno.env.get("JD_SKILLS_ENABLED")==="true"});
  if(typeof payload.action==="string"&&payload.action.startsWith("usage.")&&payload.action!=="usage.summary")return handleUsage({payload,admin,profile,actorId:authData.user.id,json,enabled:Deno.env.get("JD_USAGE_SHADOW_ENABLED")==="true"});
  if(typeof payload.action==="string"&&payload.action.startsWith("foundation."))return handleFoundation({payload,admin,profile,actorId:authData.user.id,json,researchEnabled:Deno.env.get("JD_RESEARCH_RELEASE_ENABLED")==="true",encryptionKey:getJdSecret("JD_OAUTH_ENCRYPTION_KEY")||""});
+ if(typeof payload.action==="string"&&payload.action.startsWith("chat.attachment."))return handleChatAttachment({payload,admin,profile,actorId:authData.user.id,json});
  if(typeof payload.action==="string"&&payload.action.startsWith("projects."))return handleProjects({payload,admin,profile,actorId:authData.user.id,json});
  if(typeof payload.action==="string"&&payload.action.startsWith("businesses."))return handleBusinesses({payload,admin,profile,actorId:authData.user.id,json});
  if(payload.action==="software.agents.preview"){
