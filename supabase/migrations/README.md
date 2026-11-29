@@ -2,7 +2,7 @@
 
 Project: `thklwiybjuhrjqrrxyid` (James-Denning, production)
 
-Reconciled and aligned against the live `supabase_migrations.schema_migrations` history on 2026-11-26.
+Reconciled against the live `supabase_migrations.schema_migrations` history on 2026-11-29.
 
 ## Rules
 
@@ -12,13 +12,15 @@ Reconciled and aligned against the live `supabase_migrations.schema_migrations` 
 - Files not confirmed as applied belong in `supabase/migrations_pending/` so they remain excluded from normal Supabase CLI migration discovery.
 - Rollback scripts are kept in `supabase/rollback/` and `supabase/migration_rollbacks/`; they are manual recovery references, never forward migrations.
 - Before applying any pending migration, inspect its full SQL and dependencies against the live schema, rehearse it in an isolated database, then explicitly approve the production release.
+- Never bypass `.github/workflows/deploy.yml` release gates with a direct Edge Function overwrite. Production requires an exact reviewed SHA and same-SHA staging acceptance.
+- CI source-contract checks detect missing handler imports/routes and migration filename drift; they do not prove remote deployment parity. Use the deployment manifest and live Supabase function inventory for that.
 
 ## Reconciliation result (post-2026-11-26 remediation)
 
-- Remote production migration records: 129
-- Local forward migration files in `supabase/migrations/`: 120 (100% of local forward files match a recorded version in `schema_migrations`; 0 local-only files)
-- Pending/unapplied migration files in `supabase/migrations_pending/`: 0
-- Remote migration records without a matching local forward SQL file: 9 (inline hardening/backfill records applied directly to production)
+- Remote production migration records: 134
+- Local forward migration files in `supabase/migrations/`: 99 (all 99 filenames match a recorded version in `schema_migrations`; 0 local-only versions)
+- Pending/unapplied migration files in `supabase/migrations_pending/`: 1 (`20261129233000_jd_chat_attachments.sql`; not applied to production)
+- Remote records without a standalone local forward SQL file: 35 (legacy baseline, inline hardening/backfill, and pause/release records; recheck the live version list before future reconciliation)
 
 ## Filename corrections (`e248518`)
 
@@ -76,10 +78,10 @@ The following 9 versions exist in production history as inline hardening or back
 - `20261124195801` — `jd_workforce_assignment_lifecycle_backfill`
 - `20261124195807` — `harden_workforce_assignment_read_rpc_backfill`
 
-## Edge Function alignment (2026-11-26)
+## Edge Function alignment (2026-11-29)
 
 - Deployed `jd-billing` (`verify_jwt: true`) and `jd-paystack-webhook` (`verify_jwt: false`); live checkout remains gated until `PAYSTACK_PLATFORM_PLAN_CODE`, `PAYSTACK_WEBHOOK_SECRET`, `JD_APP_URL`, `JD_BILLING_CHECKOUT_ENABLED`, and `JD_BILLING_CANCEL_FLOW_ENABLED` are configured.
-- Deleted confirmed-obsolete legacy Edge Functions (`preauth-lookup`, `verify-payment`, and `clever-processor`) from `thklwiybjuhrjqrrxyid`; active `manage-account` (v19) remains untouched. All 20 deployed functions now match the 20 local `supabase/functions/*` entrypoints 1-to-1.
+- Deleted confirmed-obsolete legacy Edge Functions (`preauth-lookup`, `verify-payment`, and `clever-processor`) from `thklwiybjuhrjqrrxyid`; active `manage-account` (v19) remains untouched. The 20 deployed functions are ACTIVE, but ACTIVE status is not source parity. On 2026-11-29, production `jd-automation` v37 was confirmed behind master: its bundle lacks the `projects.*` and `businesses.*` imports/routes. Do not mark this release complete until the reviewed release workflow deploys the exact source SHA and authenticated smoke tests pass.
 
 ## Deployment discipline
 
