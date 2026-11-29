@@ -1,5 +1,7 @@
 import { recordChatSubmission } from "../_shared/jd-chat-submission.mjs";
 import { handleProjects } from "../_shared/jd-projects-service.ts";
+import { handleBusinesses } from "../_shared/jd-businesses-service.ts";
+import { upsertJdBusinessMemory } from "../_shared/jd-memory-upsert.mjs";
 import { handleAgentRegistry } from "../_shared/jd-agent-registry-service.ts";
 import { handleSkills } from "../_shared/jd-skills-service.ts";
 import { handleDiscovery } from "../_shared/jd-discovery-agent.ts";
@@ -58,6 +60,7 @@ Deno.serve(async (req) => {
  if(typeof payload.action==="string"&&payload.action.startsWith("usage.")&&payload.action!=="usage.summary")return handleUsage({payload,admin,profile,actorId:authData.user.id,json,enabled:Deno.env.get("JD_USAGE_SHADOW_ENABLED")==="true"});
  if(typeof payload.action==="string"&&payload.action.startsWith("foundation."))return handleFoundation({payload,admin,profile,actorId:authData.user.id,json,researchEnabled:Deno.env.get("JD_RESEARCH_RELEASE_ENABLED")==="true",encryptionKey:getJdSecret("JD_OAUTH_ENCRYPTION_KEY")||""});
  if(typeof payload.action==="string"&&payload.action.startsWith("projects."))return handleProjects({payload,admin,profile,actorId:authData.user.id,json});
+ if(typeof payload.action==="string"&&payload.action.startsWith("businesses."))return handleBusinesses({payload,admin,profile,actorId:authData.user.id,json});
  if(payload.action==="software.agents.preview"){
   if(!hasRole(ADMIN_ROLES,profile.role))return json({error:"Workspace administrator required to design agent teams"},403);
   try{return json({design:buildSaasAgentTeam(payload.project)});}catch{return json({error:"Invalid agent project. Check the explicit requirements and remove credentials; no agents were created."},400);}
@@ -631,11 +634,13 @@ Deno.serve(async (req) => {
    }
    const approvedBlueprint=before.proposal_json?.blueprint||{};
    const departmentNames=Array.isArray(approvedBlueprint.departments)?approvedBlueprint.departments.map((item:any)=>String(item.name||"")).filter(Boolean):[];
-   await admin.from("jd_business_memory").upsert({
-    school_id:profile.school_id,memory_key:"organisation.business_setup",category:"organisation_setup",
-    content:"Business: "+String(approvedBlueprint.name||"Organisation")+". Industry: "+String(approvedBlueprint.industry||"Not specified")+". Business model: "+String(approvedBlueprint.businessModel||"Not specified")+". JD-created departments: "+departmentNames.join(", ")+". This structure was approved and created in the workspace.",
-    created_by:authData.user.id,created_by_agent:true,source_conversation_id:before.proposal_json?.conversation_id||null,confidence:"confirmed",updated_at:new Date().toISOString()
-   },{onConflict:"school_id,memory_key"});
+   try{
+    await upsertJdBusinessMemory(admin,{
+     schoolId:profile.school_id,memoryKey:"organisation.business_setup",category:"organisation_setup",
+     content:"Business: "+String(approvedBlueprint.name||"Organisation")+". Industry: "+String(approvedBlueprint.industry||"Not specified")+". Business model: "+String(approvedBlueprint.businessModel||"Not specified")+". JD-created departments: "+departmentNames.join(", ")+". This structure was approved and created in the workspace.",
+     createdBy:authData.user.id,sourceConversationId:before.proposal_json?.conversation_id||null,confidence:"confirmed"
+    });
+   }catch(memoryError){console.error("Organisation memory upsert skipped:",String(memoryError));}
    execution={status:"completed",message:"The departments have been created in your organisation.",result:provisioned};
   }
   const {data:run}=await admin.from("jd_automation_runs").select("conversation_id").eq("id",before.run_id).eq("school_id",profile.school_id).maybeSingle();
@@ -747,13 +752,26 @@ Deno.serve(async (req) => {
  if(payload.action==="history.list"){
   const filter=typeof payload.filter==="string"?payload.filter:"all";
   const projectId=typeof payload.projectId==="string"&&/^[0-9a-f-]{36}$/i.test(payload.projectId)?payload.projectId:null;
-  let convQuery=admin.from("jd_conversations")
-   .select("id,title,status,project_id,updated_at,created_at").eq("school_id",profile.school_id)
-   .eq("created_by",authData.user.id);
-  if(filter==="archived")convQuery=convQuery.eq("status","archived");
-  else if(filter!=="scheduled")convQuery=convQuery.eq("status","active");
-  if(projectId)convQuery=convQuery.eq("project_id",projectId);
-  const {data,error}=await convQuery.order("updated_at",{ascending:false}).limit(60);
+  const businessId=typeof payload.businessId==="string"&&/^[0-9a-f-]{36}$/i.test(payload.businessId)?payload.businessId:null;
+  const runHistory=(withBusiness:boolean)=>{
+   let q=admin.from("jd_conversations")
+    .select("id,title,status,project_id"+(withBusiness?",business_id":"")+",updated_at,created_at")
+    .eq("school_id",profile.school_id)
+    .eq("created_by",authData.user.id);
+   if(filter==="archived")q=q.eq("status","archived");
+   else if(filter!=="scheduled")q=q.eq("status","active");
+   if(projectId)q=q.eq("project_id",projectId);
+   if(withBusiness&&businessId)q=q.eq("business_id",businessId);
+   return q.order("updated_at",{ascending:false}).limit(60);
+  };
+  let {data,error}=await runHistory(true);
+  const missingBusinessColumn=(e:any)=>!!e&&(/business_id/i.test(String(e.message||""))||e.code==="42703");
+  if(error&&missingBusinessColumn(error)&&!businessId){
+   const legacy=await runHistory(false);
+   data=legacy.data;error=legacy.error;
+  }
+  if(error&&missingBusinessColumn(error)&&businessId)
+   return json({error:"Business-scoped chats are not enabled on this server yet. Apply the pending business portfolio migration, then retry.",code:"backend_not_applied"},503);
   if(error) return json({error:"Could not load chat history"},500);
   let scheduled:any[]=[];
   if(filter==="scheduled"){

@@ -160,6 +160,7 @@ export function RenameProjectModal({ project, busy = false, error = "", onClose,
 
 export function ProjectsHub({
   projects = [],
+  businessNames = {},
   loading = false,
   error = "",
   canCreate = true,
@@ -282,6 +283,9 @@ export function ProjectsHub({
                       <span className="jd-project-name">{project.name}</span>
                       {project.pinned && <Pin size={13} aria-label="Pinned" />}
                       <span className="jd-project-tag">{isSoftware ? "Software" : "Initiative"}</span>
+                      {project.business_id && businessNames[project.business_id] && (
+                        <span className="jd-project-tag jd-project-tag-business" title="Nested under a business">{businessNames[project.business_id]}</span>
+                      )}
                       {project.status === "published" && <span className="jd-project-tag">Published</span>}
                     </div>
                     <div className="jd-project-meta">

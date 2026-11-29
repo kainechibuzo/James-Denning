@@ -50,31 +50,44 @@ export async function handleProjects({
   if (action === "projects.list") {
     const filter = typeof payload.filter === "string" ? payload.filter : "all";
     const kind = typeof payload.kind === "string" ? payload.kind : "";
-    let query = admin
-      .from("jd_projects")
-      .select("id,school_id,created_by,name,description,kind,status,pinned,preview_config,metadata_json,created_at,updated_at")
-      .eq("school_id", schoolId)
-      .order("pinned", { ascending: false })
-      .order("updated_at", { ascending: false })
-      .limit(120);
+    const businessId = isUuid(payload.businessId) ? payload.businessId : null;
+    if (payload.businessId !== undefined && !businessId) return json({ error: "Valid businessId is required" }, 400);
+    const missingBusinessColumn = (e: any) => !!e && (/business_id/i.test(String(e.message || "")) || e.code === "42703");
+    const buildListQuery = (withBusiness: boolean) => {
+      let q = admin
+        .from("jd_projects")
+        .select("id,school_id,created_by,name,description,kind,status,pinned,preview_config,metadata_json" + (withBusiness ? ",business_id" : "") + ",created_at,updated_at")
+        .eq("school_id", schoolId)
+      if (!MANAGER_ROLES.includes(String(profile.role || ""))) {
+        q = q.eq("created_by", actorId);
+      }
+      if (filter === "archived") {
+        q = q.eq("status", "archived");
+      } else if (filter === "published") {
+        q = q.eq("status", "published");
+      } else if (filter === "pinned") {
+        q = q.eq("pinned", true).neq("status", "archived");
+      } else if (filter === "active") {
+        q = q.in("status", ["active", "published"]);
+      }
+      if (kind === "initiative" || kind === "software") {
+        q = q.eq("kind", kind);
+      }
+      if (withBusiness && businessId) q = q.eq("business_id", businessId);
+      return q.order("pinned", { ascending: false })
+        .order("updated_at", { ascending: false })
+        .limit(120);
+    };
 
-    if (!MANAGER_ROLES.includes(String(profile.role || ""))) {
-      query = query.eq("created_by", actorId);
+    let { data, error } = await buildListQuery(true);
+    if (error && missingBusinessColumn(error) && !businessId) {
+      const legacy = await buildListQuery(false);
+      data = legacy.data;
+      error = legacy.error;
     }
-    if (filter === "archived") {
-      query = query.eq("status", "archived");
-    } else if (filter === "published") {
-      query = query.eq("status", "published");
-    } else if (filter === "pinned") {
-      query = query.eq("pinned", true).neq("status", "archived");
-    } else if (filter === "active") {
-      query = query.in("status", ["active", "published"]);
+    if (error && missingBusinessColumn(error) && businessId) {
+      return json({ error: "Business-scoped projects are not enabled on this server yet. Apply the pending business portfolio migration, then retry.", code: "backend_not_applied" }, 503);
     }
-    if (kind === "initiative" || kind === "software") {
-      query = query.eq("kind", kind);
-    }
-
-    const { data, error } = await query;
     if (error) return json({ error: "Could not load workspace projects" }, 500);
     return json({ projects: data || [] });
   }
@@ -89,6 +102,16 @@ export async function handleProjects({
     }
     const description = cleanText(payload.description, 4000);
     const kind = payload.kind === "software" ? "software" : "initiative";
+    const businessId = payload.businessId === undefined || payload.businessId === null ? null : payload.businessId;
+    if (businessId !== null && !isUuid(businessId)) return json({ error: "Valid businessId is required" }, 400);
+    if (businessId) {
+      const { data: business, error: businessError } = await admin
+        .from("jd_businesses").select("id").eq("id", businessId).eq("school_id", schoolId).eq("status", "active").maybeSingle();
+      if (businessError && (businessError.code === "42P01" || /does not exist/i.test(String(businessError.message||"")))) {
+        return json({ error: "Business-scoped projects are not enabled on this server yet. Apply the pending business portfolio migration, then retry.", code: "backend_not_applied" }, 503);
+      }
+      if (!business) return json({ error: "Business not found or not active" }, 400);
+    }
     const previewConfig = sanitizePreviewConfig(payload.previewConfig) || {
       route: "/",
       headline: name,
@@ -106,6 +129,7 @@ export async function handleProjects({
         kind,
         status: "active",
         pinned: Boolean(payload.pinned),
+        ...(businessId ? { business_id: businessId } : {}),
         preview_config: previewConfig,
         metadata_json: {
           owner_name: cleanText(profile.full_name, 120) || "Workspace Member",
@@ -160,6 +184,21 @@ export async function handleProjects({
     if (typeof payload.pinned === "boolean") {
       patch.pinned = payload.pinned;
     }
+    if (payload.businessId !== undefined) {
+      if (payload.businessId === null) {
+        patch.business_id = null;
+      } else if (isUuid(payload.businessId)) {
+        const { data: business, error: businessError } = await admin
+          .from("jd_businesses").select("id").eq("id", payload.businessId).eq("school_id", schoolId).eq("status", "active").maybeSingle();
+        if (businessError && (businessError.code === "42P01" || /does not exist/i.test(String(businessError.message||"")))) {
+          return json({ error: "Business-scoped projects are not enabled on this server yet. Apply the pending business portfolio migration, then retry.", code: "backend_not_applied" }, 503);
+        }
+        if (!business) return json({ error: "Business not found or not active" }, 400);
+        patch.business_id = payload.businessId;
+      } else {
+        return json({ error: "Valid businessId is required" }, 400);
+      }
+    }
     if (payload.previewConfig !== undefined) {
       const sanitized = sanitizePreviewConfig(payload.previewConfig);
       if (!sanitized) return json({ error: "Invalid preview configuration" }, 400);
@@ -197,7 +236,7 @@ export async function handleProjects({
       return json({ error: "Project not found" }, 404);
     }
 
-    const [{ data: conversations }, { data: tasks }, { data: memory }] = await Promise.all([
+    const [{ data: conversations }, { data: tasks }, memoryResult] = await Promise.all([
       admin
         .from("jd_conversations")
         .select("id,title,status,updated_at,created_at")
@@ -212,19 +251,31 @@ export async function handleProjects({
         .eq("project_id", projectId)
         .order("created_at", { ascending: false })
         .limit(40),
-      admin
-        .from("jd_business_memory")
-        .select("memory_key,category,content,confidence,updated_at")
-        .eq("school_id", schoolId)
-        .order("updated_at", { ascending: false })
-        .limit(12),
+      (async () => {
+        const scoped = await admin
+          .from("jd_business_memory")
+          .select("memory_key,category,content,confidence,updated_at")
+          .eq("school_id", schoolId)
+          .or(`business_id.eq.${project.business_id || "00000000-0000-0000-0000-000000000000"},business_id.is.null`)
+          .order("updated_at", { ascending: false })
+          .limit(12);
+        if (!scoped.error) return scoped;
+        // Migration not applied yet — fall back to the organisation-wide read.
+        return admin
+          .from("jd_business_memory")
+          .select("memory_key,category,content,confidence,updated_at")
+          .eq("school_id", schoolId)
+          .order("updated_at", { ascending: false })
+          .limit(12);
+      })(),
     ]);
+    const memory = (memoryResult && memoryResult.data) || [];
 
     return json({
       project,
       conversations: conversations || [],
       tasks: tasks || [],
-      memory: memory || [],
+      memory: memory as any,
     });
   }
 

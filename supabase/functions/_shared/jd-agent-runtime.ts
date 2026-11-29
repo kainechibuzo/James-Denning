@@ -1,4 +1,5 @@
 import { RESPONSE_INSTRUCTIONS } from "./jd-response.mjs";
+import { upsertJdBusinessMemory } from "./jd-memory-upsert.mjs";
 import { SPECIALIST_DECISION_POLICY, buildTurnSpecialistGuidance } from "./jd-specialist-policy.mjs";
 import {workspaceCatalog,readWorkspaceApp} from "./jd-workspace-service.ts";
 import { readFoundationContext } from "./jd-foundation-service.ts";
@@ -394,22 +395,43 @@ const tools: ToolSpec[] = [
   },
   {
     name: "get_business_memory",
-    description: "Read the shared memory for this organisation. Use it to remember the business model, decisions, priorities, preferences and setup progress across separate chats.",
+    description: "Read the shared memory for this organisation — and when this chat belongs to a business, that business's own memory. Use it to remember the business model, decisions, priorities, preferences and setup progress across separate chats.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager","staff","contractor","viewer","finance","hr"],
-    parameters: { type: "object", properties: { category: { type: "string", maxLength: 80 } }, required: [], additionalProperties: false },
+    parameters: { type: "object", properties: { category: { type: "string", maxLength: 80 }, business_id: { type: "string", pattern: "^[0-9a-fA-F-]{36}$" } }, required: [], additionalProperties: false },
     execute: async (args, ctx) => {
+      let businessId = null;
+      if (typeof args.business_id === "string" && /^[0-9a-f-]{36}$/i.test(args.business_id)) {
+        businessId = args.business_id;
+      } else if (ctx.conversationId) {
+        try {
+          const { data: convo } = await ctx.admin.from("jd_conversations")
+            .select("business_id").eq("id", ctx.conversationId).eq("school_id", ctx.schoolId).maybeSingle();
+          if (convo?.business_id) businessId = convo.business_id;
+        } catch { /* migration not applied yet — organisation-wide read */ }
+      }
       let query = ctx.admin.from("jd_business_memory").select("memory_key,category,content,confidence,updated_at").eq("school_id", ctx.schoolId).order("updated_at", { ascending: false }).limit(80);
+      if (businessId) {
+        query = query.or(`business_id.eq.${businessId},business_id.is.null`);
+      }
       if (typeof args.category === "string" && args.category.trim()) query = query.eq("category", args.category.trim().slice(0,80));
-      const { data, error } = await query;
+      let { data, error } = await query;
+      if (error && businessId) {
+        // Migration not applied yet — fall back to the organisation-wide read.
+        let fallback = ctx.admin.from("jd_business_memory").select("memory_key,category,content,confidence,updated_at").eq("school_id", ctx.schoolId).order("updated_at", { ascending: false }).limit(80);
+        if (typeof args.category === "string" && args.category.trim()) fallback = fallback.eq("category", args.category.trim().slice(0,80));
+        const retry = await fallback;
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw new Error("Could not read the organisation's shared business memory");
-      return { memories: data || [] };
+      return { memories: data || [], business_scope: Boolean(businessId) };
     },
   },
   {
     name: "remember_business_fact",
-    description: "Save a stable, useful business fact or decision to shared organisation memory so JD can use it in future conversations. Save only business context, confirmed decisions and user preferences. Never save passwords, API keys, payment credentials, private personal details or sensitive information.",
+    description: "Save a stable, useful business fact or decision to shared memory so JD can use it in future conversations. When this chat belongs to a business, the fact is saved to that business's memory. Save only business context, confirmed decisions and user preferences. Never save passwords, API keys, payment credentials, private personal details or sensitive information.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager"],
@@ -419,7 +441,8 @@ const tools: ToolSpec[] = [
         memory_key: { type: "string", minLength: 2, maxLength: 120 },
         category: { type: "string", maxLength: 80 },
         content: { type: "string", minLength: 2, maxLength: 4000 },
-        confidence: { type: "string", enum: ["confirmed","assumption","preference"] }
+        confidence: { type: "string", enum: ["confirmed","assumption","preference"] },
+        business_id: { type: "string", pattern: "^[0-9a-fA-F-]{36}$" }
       },
       required: ["memory_key","content"],
       additionalProperties: false
@@ -428,15 +451,34 @@ const tools: ToolSpec[] = [
       const key = String(args.memory_key || "").trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "_").slice(0,120);
       const content = String(args.content || "").trim().slice(0,4000);
       if (key.length < 2 || content.length < 2) throw new Error("A memory title and useful business detail are required");
-      const { data, error } = await ctx.admin.from("jd_business_memory").upsert({
-        school_id: ctx.schoolId, memory_key: key,
-        category: String(args.category || "business_context").trim().slice(0,80),
-        content, confidence: ["confirmed","assumption","preference"].includes(String(args.confidence)) ? args.confidence : "confirmed",
-        created_by: ctx.userId, created_by_agent: true, source_conversation_id: ctx.conversationId || null,
-        updated_at: new Date().toISOString()
-      }, { onConflict: "school_id,memory_key" }).select("memory_key,category,content,confidence,created_by_agent").single();
-      if (error || !data) throw new Error("Could not save this business detail to shared memory");
-      return { saved: true, memory: data, label: "Remembered by JD" };
+      let businessId = null;
+      if (typeof args.business_id === "string" && /^[0-9a-f-]{36}$/i.test(args.business_id)) {
+        businessId = args.business_id;
+      } else if (ctx.conversationId) {
+        try {
+          const { data: convo } = await ctx.admin.from("jd_conversations")
+            .select("business_id").eq("id", ctx.conversationId).eq("school_id", ctx.schoolId).maybeSingle();
+          if (convo?.business_id) businessId = convo.business_id;
+        } catch { /* migration not applied yet — organisation-wide memory */ }
+      }
+      let data;
+      try {
+        data = await upsertJdBusinessMemory(ctx.admin, {
+          schoolId: ctx.schoolId,
+          businessId,
+          memoryKey: key,
+          category: String(args.category || "business_context").trim().slice(0,80),
+          content,
+          confidence: ["confirmed","assumption","preference"].includes(String(args.confidence)) ? String(args.confidence) : "confirmed",
+          createdBy: ctx.userId,
+          sourceConversationId: ctx.conversationId || null,
+        });
+      } catch {
+        throw new Error(businessId
+          ? "Business-scoped memory is not enabled on this server yet. Apply the pending business portfolio migration, then retry."
+          : "Could not save this business detail to shared memory");
+      }
+      return { saved: true, memory: data, label: "Remembered by JD", business_scope: Boolean(businessId) };
     },
   },
   {

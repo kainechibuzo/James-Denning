@@ -11,6 +11,8 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
  if(requestedMode!==null&&!["ask","plan","execute"].includes(requestedMode))return {error:"Invalid execution mode",status:400};
  const requestedProjectId=payload.projectId==null?null:payload.projectId;
  if(requestedProjectId!==null&&(typeof requestedProjectId!=="string"||!/^[0-9a-f-]{36}$/i.test(requestedProjectId)))return {error:"Invalid project identifier",status:400};
+ const requestedBusinessId=payload.businessId==null?null:payload.businessId;
+ if(requestedBusinessId!==null&&(typeof requestedBusinessId!=="string"||!/^[0-9a-f-]{36}$/i.test(requestedBusinessId)))return {error:"Invalid business identifier",status:400};
  const requestedConversation = typeof payload.conversationId === "string" ? payload.conversationId : null;
  if (payload.interaction !== undefined) {
   const value=payload.interaction;
@@ -61,6 +63,20 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
   });
   if(linkProjectError)return {error:"The request was recorded, but it could not be linked to the selected project.",status:409};
  }
+ if(requestedBusinessId!==null){
+  const {error:linkBusinessError}=await admin.rpc("jd_link_conversation_business",{
+   p_conversation_id:conversationId,p_business_id:requestedBusinessId,p_actor_id:actorId
+  });
+  if(linkBusinessError){
+   const code=String(linkBusinessError.code||"");
+   if(code==="P0002")
+    return {error:"This business is not available in the workspace.",status:400};
+   // Backend not migrated yet (function missing) → fail honestly, not silently unscoped.
+   if(code==="42883"||/could not find the function|jd_link_conversation_business/i.test(String(linkBusinessError.message||"")))
+    return {error:"Business-scoped chats are not enabled on this server yet. Apply the pending business portfolio migration, then retry.",status:503};
+   return {error:"The request was recorded, but it could not be linked to the selected business.",status:409};
+  }
+ }
  const responseStyle=requestedStyle||"balanced";
  const executionMode=requestedMode||"execute";
  const receipt={userMessageId:submission.messageId,clientRequestId:requestId};
@@ -101,5 +117,5 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
    }catch{/* audit is best effort; the run proceeds */}
   }
  }
- return {conversationId,run:{...run,response_style:responseStyle,execution_mode:executionMode},receipt,submission,risk,responseStyle,executionMode,projectId:requestedProjectId};
+ return {conversationId,run:{...run,response_style:responseStyle,execution_mode:executionMode},receipt,submission,risk,responseStyle,executionMode,projectId:requestedProjectId,businessId:requestedBusinessId};
 }
