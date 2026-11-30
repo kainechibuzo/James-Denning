@@ -1,4 +1,5 @@
 import {validateResponse,validateAnswer,answerText} from './jd-response.mjs';
+import { validateReadyChatAttachments, linkReadyChatAttachments } from './jd-chat-attachments-service.ts';
 /** Called only after bearer-token authentication. Identity and tenant are
  * supplied by the endpoint, never by the request payload. */
 export async function recordChatSubmission({payload,profile,actorId,admin,needsApproval}) {
@@ -14,6 +15,11 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
  const requestedBusinessId=payload.businessId==null?null:payload.businessId;
  if(requestedBusinessId!==null&&(typeof requestedBusinessId!=="string"||!/^[0-9a-f-]{36}$/i.test(requestedBusinessId)))return {error:"Invalid business identifier",status:400};
  const requestedConversation = typeof payload.conversationId === "string" ? payload.conversationId : null;
+ const attachmentCheck = await validateReadyChatAttachments({
+  admin, schoolId: profile.school_id, actorId, attachmentIds: payload.attachmentIds,
+ });
+ if (attachmentCheck.error) return { error: attachmentCheck.error, status: 400 };
+ const attachmentRows = attachmentCheck.rows;
  if (payload.interaction !== undefined) {
   const value=payload.interaction;
   if (!requestedConversation || !value || typeof value.messageId!=="string" || !/^[0-9a-f-]{36}$/i.test(value.messageId) || typeof value.blockId!=="string") return {error:"Invalid interaction target",status:400};
@@ -39,6 +45,10 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
  if(submissionError||!submission?.run)return {error:submissionError?.code==="42501"?"Conversation not found":submissionError?.code==="23505"?"This question was already answered. Refresh the conversation.":"The request could not be recorded. Retry with the same request identifier.",status:submissionError?.code==="42501"?404:409};
  const conversationId=submission.conversationId;
  const run=submission.run;
+ const attachmentLink = await linkReadyChatAttachments({
+  admin, rows: attachmentRows, schoolId: profile.school_id, actorId, conversationId,
+ });
+ if (attachmentLink.error) return { error: attachmentLink.error, status: 409 };
  if(payload.agentApprovalId!==undefined){
   if(typeof payload.agentApprovalId!=="string"||!/^[0-9a-f-]{36}$/i.test(payload.agentApprovalId))return {error:"Invalid specialist approval reference",status:400};
   const {data:linked,error:linkError}=await admin.rpc("jd_specialist_proposal_link_run",{p_actor:actorId,p_request:/^[0-9a-f-]{36}$/i.test(requestId)?requestId:crypto.randomUUID(),p_proposal:payload.agentApprovalId,p_run:run.id});
@@ -117,5 +127,5 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
    }catch{/* audit is best effort; the run proceeds */}
   }
  }
- return {conversationId,run:{...run,response_style:responseStyle,execution_mode:executionMode},receipt,submission,risk,responseStyle,executionMode,projectId:requestedProjectId,businessId:requestedBusinessId};
+ return {conversationId,run:{...run,response_style:responseStyle,execution_mode:executionMode},receipt,submission,risk,responseStyle,executionMode,projectId:requestedProjectId,businessId:requestedBusinessId,attachmentIds:attachmentCheck.ids};
 }
