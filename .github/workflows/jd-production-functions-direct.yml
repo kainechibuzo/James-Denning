@@ -78,13 +78,13 @@ jobs:
           version: 3.2.0
 
       - name: Deploy jd-execution-worker
-        run: supabase functions deploy jd-execution-worker --project-ref "$PROJECT_REF" --use-api
+        run: supabase functions deploy jd-execution-worker --remote "$PROJECT_REF" --use-api --yes
 
       - name: Deploy jd-automation
-        run: supabase functions deploy jd-automation --project-ref "$PROJECT_REF" --use-api
+        run: supabase functions deploy jd-automation --remote "$PROJECT_REF" --use-api --yes
 
       - name: Deploy jd-mcp
-        run: supabase functions deploy jd-mcp --project-ref "$PROJECT_REF" --use-api
+        run: supabase functions deploy jd-mcp --remote "$PROJECT_REF" --use-api --yes
 
       - name: Record release boundary
         if: success()
