@@ -52,3 +52,11 @@ test('the owner keeps a kill switch and unresolved merges fail loudly', () => {
   assert.match(workflow, /No reviewed pull request/);
   assert.match(workflow, /concurrency:/);
 });
+
+
+test('CI-only bundle and lockfile PRs never dispatch production deployment', () => {
+  assert.ok(workflow.includes('pulls/$NUMBER/files'));
+  assert.ok(workflow.includes('jd-edge-bundle-validation[.]yml'));
+  assert.ok(workflow.includes('deno[.]lock'));
+  assert.ok(workflow.includes("steps.pr.outputs.skip != 'true'"));
+});
