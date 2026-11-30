@@ -82,7 +82,7 @@ jobs:
             done
           cp deno.lock "$out/deno.lock"
           cp supabase/config.toml "$out/supabase/config.toml"
-          (cd "$out" && find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           tar -czf build/jd-edge-bundle.tar.gz -C build jd-edge-bundle
 
       - name: Upload validated bundle and resolved lockfile
