@@ -16,7 +16,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 concurrency:
   group: jd-edge-bundle-validation-${{ github.ref }}
@@ -50,10 +51,33 @@ jobs:
 
       - name: Resolve all runtime dependencies and update lockfile
         run: |
-          deno cache --node-modules-dir=auto --lock=deno.lock \
-            supabase/functions/jd-automation/index.ts \
-            supabase/functions/jd-execution-worker/index.ts \
-            supabase/functions/jd-mcp/index.ts
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            deno cache --frozen --node-modules-dir=auto --lock=deno.lock \
+              supabase/functions/jd-automation/index.ts \
+              supabase/functions/jd-execution-worker/index.ts \
+              supabase/functions/jd-mcp/index.ts
+          else
+            deno cache --node-modules-dir=auto --lock=deno.lock \
+              supabase/functions/jd-automation/index.ts \
+              supabase/functions/jd-execution-worker/index.ts \
+              supabase/functions/jd-mcp/index.ts
+          fi
+
+      - name: Commit resolved lockfile to the PR branch
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BRANCH: ${{ github.head_ref }}
+        run: |
+          if ! git diff --quiet -- deno.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add deno.lock
+            git commit -m "chore: lock resolved JD Edge Function dependencies"
+            git push origin "HEAD:${PR_BRANCH}"
+            echo "JD_LOCK_CHANGED=true" >> "$GITHUB_ENV"
+          else
+            echo "JD_LOCK_CHANGED=false" >> "$GITHUB_ENV"
+          fi
 
       - name: Verify frozen dependency graph and type-check all three functions
         run: |
@@ -94,3 +118,11 @@ jobs:
             deno.lock
           if-no-files-found: error
           retention-days: 14
+
+      - name: Re-run validation against committed lockfile
+        if: github.event_name == 'pull_request' && env.JD_LOCK_CHANGED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/jd-edge-bundle-validation.yml/dispatches" \
+            -f ref="${{ github.head_ref }}"
