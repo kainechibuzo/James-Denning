@@ -46,10 +46,11 @@ test('the dispatch uses the reviewed workflow with the exact release inputs', ()
   assert.match(deploy, /--yes/);
 });
 
-test('the owner keeps a kill switch and unresolved merges fail loudly', () => {
+test('the owner keeps a kill switch and direct pushes safely skip deployment', () => {
   assert.match(workflow, /JD_AUTO_RELEASE_DISABLED/);
   assert.match(workflow, /if: env\.AUTO_RELEASE_DISABLED == 'true'/);
   assert.match(workflow, /No reviewed pull request/);
+  assert.match(workflow, /echo "skip=true" >> "\$GITHUB_OUTPUT"/);
   assert.match(workflow, /concurrency:/);
 });
 

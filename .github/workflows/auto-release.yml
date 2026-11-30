@@ -41,8 +41,11 @@ jobs:
           SHA="${{ github.sha }}"
           NUMBER=$(gh api "repos/${{ github.repository }}/commits/$SHA/pulls" --jq '.[0].number' || true)
           if [ -z "$NUMBER" ]; then
-            echo "No reviewed pull request is associated with $SHA. Auto release skips direct pushes; merge through a pull request or release manually." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+            echo "No reviewed pull request is associated with $SHA. Automatic production release is skipped for direct pushes; use a reviewed pull request or the protected manual release workflow." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "number=" >> "$GITHUB_OUTPUT"
+            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           FILES=$(gh api "repos/${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
           NON_CI_FILES=$(printf '%s\n' "$FILES" | grep -Ev '^(deno[.]lock|\.github/workflows/jd-edge-bundle-validation[.]yml|\.github/workflows/auto-release[.]yml|scripts/test-auto-release[.]mjs)$' || true)

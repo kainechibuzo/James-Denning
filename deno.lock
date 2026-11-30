@@ -2964,7 +2964,7 @@
     "https://esm.sh/core-util-is@1.0.3/denonext/core-util-is.mjs": "cfcf1ae63d56751cbe4b3b90b90b7eea577c5380c4adc272ddea4b7db2bdbbf2",
     "https://esm.sh/core-util-is@1.0.3?target=denonext": "6c72958f8a1c8f42016b48c984a0f3d799ea1e0cd321f499fec0bf8db916c17f",
     "https://esm.sh/docx@8.5.0": "64f9a5d7bc49cb41ec790a6ae1db6ae4a3c3310e97bc122873ac3410fac79431",
-    "https://esm.sh/docx@8.5.0/denonext/docx.mjs": "3fbc4d13af30a77837e23f78886f82f296140c7c40aca5135539634452e19636",
+    "https://esm.sh/docx@8.5.0/denonext/docx.mjs": "4d2d53cf8db9a509b4e358d2f9de6b2ce31f15fb2bd97163b6bbcc5def14e55a",
     "https://esm.sh/immediate@3.0.6/denonext/immediate.mjs": "7148ba33cb905f7aca49affbacfa6a8257cd6b89e8c3c7c728d2d0387b4cce29",
     "https://esm.sh/immediate@3.0.6?target=denonext": "fba8d9ddb37f19ff27c0b1c5b4486ab82805114b14959379d92ca05d6351c5d3",
     "https://esm.sh/isarray@1.0.0/denonext/isarray.mjs": "0f26133cd58fc8580f99bbfd81f6290718328dc2a683c313c36f6b1e8c174edc",
