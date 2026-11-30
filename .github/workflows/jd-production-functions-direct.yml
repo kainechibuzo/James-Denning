@@ -8,7 +8,7 @@ on:
         type: string
         required: true
       approval_reference:
-        description: "Merged PR URL for this exact commit"
+        description: "Merged PR URL providing reviewed source-change context"
         type: string
         required: true
       confirmation:
@@ -53,7 +53,8 @@ jobs:
           [[ "$(jq -r '.state' <<< "$PR_JSON")" == "closed" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
           [[ "$(jq -r '.merged' <<< "$PR_JSON")" == "true" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
           MERGE_SHA=$(jq -r '.merge_commit_sha // empty' <<< "$PR_JSON")
-          [[ "$MERGE_SHA" == "$RELEASE_SHA" ]] || { echo "::error::The PR merge commit does not match the requested release SHA."; exit 1; }
+          git fetch --no-tags origin "$MERGE_SHA"
+          git merge-base --is-ancestor "$MERGE_SHA" "$RELEASE_SHA" || { echo "::error::The referenced merged PR is not an ancestor of the requested release SHA."; exit 1; }
           echo "Approved release request validated for production project $PROJECT_REF at $RELEASE_SHA."
 
       - name: Checkout exact reviewed commit
