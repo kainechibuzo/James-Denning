@@ -38,7 +38,7 @@ jobs:
         run: |
           echo "JD_AUTO_RELEASE_DISABLED=true; skipping automatic release." >> "$GITHUB_STEP_SUMMARY"
       - name: Resolve the reviewed pull request for this merge
-        if: env.AUTO_RELEASE_DISABLED != 'true'
+        if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
         id: pr
         run: |
           set -euo pipefail
@@ -48,10 +48,9 @@ jobs:
             echo "No reviewed pull request is associated with $SHA. Auto release skips direct pushes; merge through a pull request or release manually." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-      - name: Dispatch the reviewed Supabase Deploy workflow
-        if: env.AUTO_RELEASE_DISABLED != 'true'
+          FILES=$(gh api "repos/${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
+          NON_CI_FILES=$(printf '%s\n' "$FILES" | grep -Ev '^(deno\.lock|\.github/workflows/jd-edge-bundle-validation\.yml|\.github/workflows/auto-release\.yml|scripts/test-auto-release\.mjs)      - name: Dispatch the reviewed Supabase Deploy workflow
+        if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
         run: |
           set -euo pipefail
           gh workflow run deploy.yml --ref master \
@@ -64,7 +63,37 @@ jobs:
             -f approval_reference="https://github.com/${{ github.repository }}/pull/${{ steps.pr.outputs.number }}" \
             -f staging_verified_sha="${{ steps.pr.outputs.sha }}"
       - name: Record the dispatched release run
-        if: env.AUTO_RELEASE_DISABLED != 'true'
+        if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          sleep 8
+          RUN_URL=$(gh run list --workflow=deploy.yml --limit 1 --json url --jq '.[0].url' || true)
+          echo "Release dispatched for pull #${{ steps.pr.outputs.number }} at ${{ steps.pr.outputs.sha }}." >> "$GITHUB_STEP_SUMMARY"
+          echo "Deploy run: ${RUN_URL:-check the Actions tab}" >> "$GITHUB_STEP_SUMMARY"
+ || true)
+          if [ -z "$NON_CI_FILES" ]; then
+            echo "This pull request changes only CI validation and dependency-lock files; automatic production deployment is intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Dispatch the reviewed Supabase Deploy workflow
+        if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --ref master \
+            -f release_stage=production \
+            -f release_sha="${{ steps.pr.outputs.sha }}" \
+            -f confirmation=deploy-reviewed-jd-backend \
+            -f deploy_functions=true \
+            -f apply_migrations=true \
+            -f approved_sha="${{ steps.pr.outputs.sha }}" \
+            -f approval_reference="https://github.com/${{ github.repository }}/pull/${{ steps.pr.outputs.number }}" \
+            -f staging_verified_sha="${{ steps.pr.outputs.sha }}"
+      - name: Record the dispatched release run
+        if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
         run: |
           set -euo pipefail
           sleep 8
