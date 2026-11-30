@@ -8,8 +8,16 @@ const attachments = read("../supabase/functions/_shared/jd-chat-attachments-serv
 const chatSubmit = read("../supabase/functions/_shared/jd-chat-submission.mjs");
 const projects = read("../supabase/functions/_shared/jd-projects-service.ts");
 const businesses = read("../supabase/functions/_shared/jd-businesses-service.ts");
+const directRelease = read("../.github/workflows/jd-production-functions-direct.yml");
 const attachmentMigrationPath = "../supabase/migrations_pending/20261129233000_jd_chat_attachments.sql";
 const attachmentMigration = read(attachmentMigrationPath);
+
+test("production direct-release commands pass the optional --remote value with equals syntax", () => {
+  for (const fn of ["jd-execution-worker", "jd-automation", "jd-mcp"]) {
+    assert.match(directRelease, new RegExp(`supabase functions deploy ${fn} --use-api --yes --remote=\\"\\$PROJECT_REF\\"`));
+  }
+  assert.doesNotMatch(directRelease, /supabase functions deploy [^\\n]+ --remote \\\"\\$PROJECT_REF\\\"/);
+});
 
 test("jd-automation source routes project and business APIs", () => {
   assert.match(automation, /handleProjects/);
