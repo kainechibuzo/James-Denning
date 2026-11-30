@@ -1,0 +1,109 @@
+name: JD Production Functions Direct Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: "Exact reviewed master commit SHA (40 lowercase hex characters)"
+        type: string
+        required: true
+      approval_reference:
+        description: "Merged PR URL for this exact commit"
+        type: string
+        required: true
+      confirmation:
+        description: "Type deploy-three-jd-functions-to-production"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jd-production-functions-direct
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: supabase-production
+    timeout-minutes: 30
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: thklwiybjuhrjqrrxyid
+      RELEASE_SHA: ${{ inputs.release_sha }}
+      APPROVAL_REFERENCE: ${{ inputs.approval_reference }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate explicit production release request
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "deploy-three-jd-functions-to-production" ]] || { echo "::error::Confirmation phrase does not match."; exit 1; }
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::A full lowercase commit SHA is required."; exit 1; }
+          [[ "$RELEASE_SHA" == "${GITHUB_SHA}" ]] || { echo "::error::The requested SHA must be the exact commit selected for this workflow run."; exit 1; }
+          [[ "$APPROVAL_REFERENCE" =~ ^https://github\.com/kainechibuzo/James-Denning/pull/[0-9]+$ ]] || { echo "::error::Provide a pull request URL in this repository."; exit 1; }
+          if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is missing from the supabase-production GitHub environment."; exit 1
+          fi
+          PR_NUMBER="${APPROVAL_REFERENCE##*/}"
+          PR_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")
+          [[ "$(jq -r '.state' <<< "$PR_JSON")" == "closed" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
+          [[ "$(jq -r '.merged' <<< "$PR_JSON")" == "true" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
+          MERGE_SHA=$(jq -r '.merge_commit_sha // empty' <<< "$PR_JSON")
+          [[ "$MERGE_SHA" == "$RELEASE_SHA" ]] || { echo "::error::The PR merge commit does not match the requested release SHA."; exit 1; }
+          echo "Approved release request validated for production project $PROJECT_REF at $RELEASE_SHA."
+
+      - name: Checkout exact reviewed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_sha }}
+          persist-credentials: false
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Resolve and verify locked dependencies
+        run: |
+          set -euo pipefail
+          deno cache --frozen --node-modules-dir=auto --lock=deno.lock \
+            supabase/functions/jd-automation/index.ts \
+            supabase/functions/jd-execution-worker/index.ts \
+            supabase/functions/jd-mcp/index.ts
+          deno check --frozen --node-modules-dir=auto \
+            supabase/functions/jd-automation/index.ts \
+            supabase/functions/jd-execution-worker/index.ts \
+            supabase/functions/jd-mcp/index.ts
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.2.0
+
+      - name: Deploy jd-execution-worker
+        run: supabase functions deploy jd-execution-worker --project-ref "$PROJECT_REF" --use-api
+
+      - name: Deploy jd-automation
+        run: supabase functions deploy jd-automation --project-ref "$PROJECT_REF" --use-api
+
+      - name: Deploy jd-mcp
+        run: supabase functions deploy jd-mcp --project-ref "$PROJECT_REF" --use-api
+
+      - name: Record release boundary
+        if: success()
+        run: |
+          {
+            echo "## JD production function release"
+            echo "- Project: $PROJECT_REF"
+            echo "- Source SHA: $RELEASE_SHA"
+            echo "- Approval reference: $APPROVAL_REFERENCE"
+            echo "- Functions deployed: jd-execution-worker, jd-automation, jd-mcp"
+            echo "- Migrations: not run"
+            echo "- Worker invocation: not run"
+            echo "- JWT configuration: sourced from the reviewed supabase/config.toml"
+            echo "- Note: function deployments are sequential, not atomic."
+          } >> "$GITHUB_STEP_SUMMARY"
