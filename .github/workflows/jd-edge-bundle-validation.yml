@@ -1,0 +1,96 @@
+name: JD Edge Bundle Validation
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'supabase/functions/jd-automation/**'
+      - 'supabase/functions/jd-execution-worker/**'
+      - 'supabase/functions/jd-mcp/**'
+      - 'supabase/functions/_shared/**'
+      - 'supabase/config.toml'
+      - 'deno.lock'
+      - 'scripts/jd-backend-release.mjs'
+      - 'scripts/test-backend-release-plan.mjs'
+      - '.github/workflows/jd-edge-bundle-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jd-edge-bundle-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Resolve, type-check and package (no deployment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked Node dependencies
+        run: npm ci
+
+      - name: Test backend release safety and packaging contract
+        run: npm run test:backend-release
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Resolve all runtime dependencies and update lockfile
+        run: |
+          deno cache --lock=deno.lock --lock-write \
+            supabase/functions/jd-automation/index.ts \
+            supabase/functions/jd-execution-worker/index.ts \
+            supabase/functions/jd-mcp/index.ts
+
+      - name: Verify frozen dependency graph and type-check all three functions
+        run: |
+          deno check --frozen --node-modules-dir=auto \
+            supabase/functions/jd-automation/index.ts \
+            supabase/functions/jd-execution-worker/index.ts \
+            supabase/functions/jd-mcp/index.ts
+
+      - name: Assemble deployable source bundle (without deploying)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="build/jd-edge-bundle"
+          mkdir -p "$out/supabase/functions/_shared" \
+            "$out/supabase/functions/jd-automation" \
+            "$out/supabase/functions/jd-execution-worker/_shared" \
+            "$out/supabase/functions/jd-mcp"
+          for fn in jd-automation jd-execution-worker jd-mcp; do
+            cp "supabase/functions/$fn/index.ts" "$out/supabase/functions/$fn/index.ts"
+          done
+          find supabase/functions/_shared -maxdepth 1 -type f \
+            \( -name '*.ts' -o -name '*.mjs' \) ! -name '*.test.ts' -print0 |
+            while IFS= read -r -d '' file; do
+              cp "$file" "$out/supabase/functions/_shared/"
+              cp "$file" "$out/supabase/functions/jd-execution-worker/_shared/"
+            done
+          cp deno.lock "$out/deno.lock"
+          cp supabase/config.toml "$out/supabase/config.toml"
+          (cd "$out" && find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          tar -czf build/jd-edge-bundle.tar.gz -C build jd-edge-bundle
+
+      - name: Upload validated bundle and resolved lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: jd-edge-bundle-${{ github.sha }}
+          path: |
+            build/jd-edge-bundle.tar.gz
+            deno.lock
+          if-no-files-found: error
+          retention-days: 14
