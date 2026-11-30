@@ -50,7 +50,7 @@ jobs:
 
       - name: Resolve all runtime dependencies and update lockfile
         run: |
-          deno cache --lock=deno.lock \
+          deno cache --node-modules-dir=auto --lock=deno.lock \
             supabase/functions/jd-automation/index.ts \
             supabase/functions/jd-execution-worker/index.ts \
             supabase/functions/jd-mcp/index.ts
