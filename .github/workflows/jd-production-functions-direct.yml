@@ -53,8 +53,8 @@ jobs:
           [[ "$(jq -r '.state' <<< "$PR_JSON")" == "closed" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
           [[ "$(jq -r '.merged' <<< "$PR_JSON")" == "true" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
           MERGE_SHA=$(jq -r '.merge_commit_sha // empty' <<< "$PR_JSON")
-          git fetch --no-tags origin "$MERGE_SHA"
-          git merge-base --is-ancestor "$MERGE_SHA" "$RELEASE_SHA" || { echo "::error::The referenced merged PR is not an ancestor of the requested release SHA."; exit 1; }
+          COMPARE_STATUS=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${MERGE_SHA}...${RELEASE_SHA}" --jq ".status")
+          [[ "$COMPARE_STATUS" == "ahead" || "$COMPARE_STATUS" == "identical" ]] || { echo "::error::The referenced merged PR is not an ancestor of the requested release SHA."; exit 1; }
           echo "Approved release request validated for production project $PROJECT_REF at $RELEASE_SHA."
 
       - name: Checkout exact reviewed commit
