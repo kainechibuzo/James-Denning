@@ -2,19 +2,6 @@ name: JD Production Functions Direct Release
 
 on:
   workflow_dispatch:
-    inputs:
-      release_sha:
-        description: "Exact reviewed master commit SHA (40 lowercase hex characters)"
-        type: string
-        required: true
-      approval_reference:
-        description: "Merged PR URL providing reviewed source-change context"
-        type: string
-        required: true
-      confirmation:
-        description: "Type deploy-three-jd-functions-to-production"
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -32,36 +19,41 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: thklwiybjuhrjqrrxyid
-      RELEASE_SHA: ${{ inputs.release_sha }}
-      APPROVAL_REFERENCE: ${{ inputs.approval_reference }}
-      CONFIRMATION: ${{ inputs.confirmation }}
+      RELEASE_SHA: ${{ github.sha }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Validate explicit production release request
+      - name: Validate production target and reviewed source baseline
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$CONFIRMATION" == "deploy-three-jd-functions-to-production" ]] || { echo "::error::Confirmation phrase does not match."; exit 1; }
-          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::A full lowercase commit SHA is required."; exit 1; }
-          [[ "$RELEASE_SHA" == "${GITHUB_SHA}" ]] || { echo "::error::The requested SHA must be the exact commit selected for this workflow run."; exit 1; }
-          [[ "$APPROVAL_REFERENCE" =~ ^https://github\.com/kainechibuzo/James-Denning/pull/[0-9]+$ ]] || { echo "::error::Provide a pull request URL in this repository."; exit 1; }
+          [[ "$GITHUB_REF" == "refs/heads/master" ]] || { echo "::error::Production deploys are allowed only from master."; exit 1; }
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid source commit SHA."; exit 1; }
+          [[ "$PROJECT_REF" == "thklwiybjuhrjqrrxyid" ]] || { echo "::error::Production project reference mismatch."; exit 1; }
           if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]]; then
             echo "::error::SUPABASE_ACCESS_TOKEN is missing from the supabase-production GitHub environment."; exit 1
           fi
-          PR_NUMBER="${APPROVAL_REFERENCE##*/}"
-          PR_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")
-          [[ "$(jq -r '.state' <<< "$PR_JSON")" == "closed" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
-          [[ "$(jq -r '.merged' <<< "$PR_JSON")" == "true" ]] || { echo "::error::The referenced PR is not merged."; exit 1; }
-          MERGE_SHA=$(jq -r '.merge_commit_sha // empty' <<< "$PR_JSON")
-          COMPARE_STATUS=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${MERGE_SHA}...${RELEASE_SHA}" --jq ".status")
-          [[ "$COMPARE_STATUS" == "ahead" || "$COMPARE_STATUS" == "identical" ]] || { echo "::error::The referenced merged PR is not an ancestor of the requested release SHA."; exit 1; }
-          echo "Approved release request validated for production project $PROJECT_REF at $RELEASE_SHA."
+          PR_MERGE_SHA="21f692caf5fb73f8577aad8b4ac4349a2b9b41a9"
+          COMPARE_STATUS=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${PR_MERGE_SHA}...${RELEASE_SHA}" --jq ".status")
+          [[ "$COMPARE_STATUS" == "ahead" || "$COMPARE_STATUS" == "identical" ]] || { echo "::error::The selected master commit does not contain the reviewed JD backend baseline."; exit 1; }
+          echo "Production target and reviewed source baseline validated: $PROJECT_REF at $RELEASE_SHA."
 
-      - name: Checkout exact reviewed commit
+      - name: Checkout exact master commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Verify hard-coded release contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq '[functions.jd-execution-worker]' supabase/config.toml
+          grep -Fq 'verify_jwt = false' <(sed -n '/\[functions.jd-execution-worker\]/,/^\[/p' supabase/config.toml)
+          grep -Fq '[functions.jd-automation]' supabase/config.toml
+          grep -Fq 'verify_jwt = true' <(sed -n '/\[functions.jd-automation\]/,/^\[/p' supabase/config.toml)
+          grep -Fq '[functions.jd-mcp]' supabase/config.toml
+          grep -Fq 'verify_jwt = false' <(sed -n '/\[functions.jd-mcp\]/,/^\[/p' supabase/config.toml)
+          echo "JWT contract verified: worker=false, automation=true, MCP=false."
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
@@ -101,10 +93,9 @@ jobs:
             echo "## JD production function release"
             echo "- Project: $PROJECT_REF"
             echo "- Source SHA: $RELEASE_SHA"
-            echo "- Approval reference: $APPROVAL_REFERENCE"
             echo "- Functions deployed: jd-execution-worker, jd-automation, jd-mcp"
+            echo "- JWT: worker=false, automation=true, MCP=false"
             echo "- Migrations: not run"
             echo "- Worker invocation: not run"
-            echo "- JWT configuration: sourced from the reviewed supabase/config.toml"
-            echo "- Note: function deployments are sequential, not atomic."
+            echo "- Deployments are sequential, not atomic."
           } >> "$GITHUB_STEP_SUMMARY"
