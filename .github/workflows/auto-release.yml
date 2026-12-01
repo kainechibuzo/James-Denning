@@ -1,9 +1,7 @@
-# Merge-to-master IS the release approval. This workflow dispatches the
-# reviewed Supabase Deploy workflow for the merged commit, carrying the
-# approval evidence (merged SHA and pull request reference) as workflow
-# inputs — deploy.yml treats its input as authoritative and falls back to the
-# repository variables for manual dispatches. CI-only PRs are explicitly
-# excluded so a validation-only merge cannot trigger a production deployment.
+# Auto-release is selective: a merge deploys only when exactly one allowlisted
+# Edge Function entrypoint family changed. Config, migrations, tests and docs
+# alone never trigger a function deployment. The protected manual workflow
+# remains the path for mixed changes and explicit staging-first releases.
 name: Auto Release
 
 on:
@@ -24,30 +22,28 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      AUTO_RELEASE_DISABLED: ${{ vars.JD_AUTO_RELEASE_DISABLED }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+      AUTO_RELEASE_DISABLED: \${{ vars.JD_AUTO_RELEASE_DISABLED }}
+      GH_TOKEN: \${{ github.token }}
+      GH_REPO: \${{ github.repository }}
     steps:
       - name: Respect the kill switch
         if: env.AUTO_RELEASE_DISABLED == 'true'
         run: |
           echo "JD_AUTO_RELEASE_DISABLED=true; skipping automatic release." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Resolve the reviewed pull request for this merge
+      - name: Resolve the reviewed pull request and exact function profile
         if: env.AUTO_RELEASE_DISABLED != 'true'
         id: pr
         run: |
           set -euo pipefail
-          SHA="${{ github.sha }}"
-          NUMBER=$(gh api "repos/${{ github.repository }}/commits/$SHA/pulls" --jq '.[0].number' || true)
+          SHA="\${{ github.sha }}"
+          NUMBER=$(gh api "repos/\${{ github.repository }}/commits/$SHA/pulls" --jq '.[0].number' || true)
           if [ -z "$NUMBER" ]; then
-            echo "No reviewed pull request is associated with $SHA. Automatic production release is skipped for direct pushes; use a reviewed pull request or the protected manual release workflow." >> "$GITHUB_STEP_SUMMARY"
+            echo "No reviewed pull request is associated with $SHA. Automatic production release is skipped for direct pushes; use the protected manual release workflow." >> "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "number=" >> "$GITHUB_OUTPUT"
-            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          FILES=$(gh api "repos/${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
+          FILES=$(gh api "repos/\${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
           CORE_FILES=$(printf '%s\n' "$FILES" | grep -E '^supabase/functions/(jd-automation|jd-execution-worker|jd-mcp)/' || true)
           PARITY_FILES=$(printf '%s\n' "$FILES" | grep -E '^supabase/functions/(jd-connect|scheduled-digest|send-email|send-email-batch|manage-account)/' || true)
           if [ -n "$CORE_FILES" ] && [ -z "$PARITY_FILES" ]; then
@@ -69,15 +65,15 @@ jobs:
         run: |
           set -euo pipefail
           gh workflow run deploy.yml --ref master \
-            -f release_profile="${{ steps.pr.outputs.profile }}" \\
+            -f release_profile="\${{ steps.pr.outputs.profile }}" \
             -f release_stage=production \
-            -f release_sha="${{ steps.pr.outputs.sha }}" \
+            -f release_sha="\${{ steps.pr.outputs.sha }}" \
             -f confirmation=deploy-reviewed-jd-backend \
             -f deploy_functions=true \
             -f apply_migrations=true \
-            -f approved_sha="${{ steps.pr.outputs.sha }}" \
-            -f approval_reference="https://github.com/${{ github.repository }}/pull/${{ steps.pr.outputs.number }}" \
-            -f staging_verified_sha="${{ steps.pr.outputs.sha }}"
+            -f approved_sha="\${{ steps.pr.outputs.sha }}" \
+            -f approval_reference="https://github.com/\${{ github.repository }}/pull/\${{ steps.pr.outputs.number }}" \
+            -f staging_verified_sha="\${{ steps.pr.outputs.sha }}"
 
       - name: Record the dispatched release run
         if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
@@ -85,5 +81,5 @@ jobs:
           set -euo pipefail
           sleep 8
           RUN_URL=$(gh run list --workflow=deploy.yml --limit 1 --json url --jq '.[0].url' || true)
-          echo "Release dispatched for pull #${{ steps.pr.outputs.number }} at ${{ steps.pr.outputs.sha }}." >> "$GITHUB_STEP_SUMMARY"
-          echo "Deploy run: ${RUN_URL:-check the Actions tab}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release dispatched for pull #\${{ steps.pr.outputs.number }} at \${{ steps.pr.outputs.sha }}." >> "$GITHUB_STEP_SUMMARY"
+          echo "Deploy run: \${RUN_URL:-check the Actions tab}" >> "$GITHUB_STEP_SUMMARY"
