@@ -44,17 +44,17 @@ The merge-to-master workflow only identifies whether a PR changed exactly one al
 
 ## 3. Independent approvals and environment setup
 
-A maintainer must create and review the GitHub environments `supabase-staging` and `supabase-production`. Configure required independent reviewers, prevent self-review where supported, restrict deployments to `master`, and limit who can edit environment variables/secrets. An environment name alone does not prove protections exist. Missing approval variables fail closed even if GitHub creates an unprotected empty environment automatically.
+A maintainer must create and review the GitHub environment `supabase-production` for direct-production releases. The staged path additionally requires `supabase-staging`. Configure required independent reviewers, prevent self-review where supported, restrict deployments to `master`, and limit who can edit environment variables/secrets. An environment name alone does not prove protections exist. Missing approval variables fail closed even if GitHub creates an unprotected empty environment automatically. Direct production depends on the production environment's required-reviewer protection being configured; verify that setting in GitHub before using the exception.
 
 Set environment-scoped variables through an authorised maintainer, **not through the agent's test run**:
 
 | Variable | Requirement |
 |---|---|
 | `JD_BACKEND_PROJECT_REF` | The actual target project ref. Production must be `thklwiybjuhrjqrrxyid`. |
-| `JD_STAGING_PROJECT_REF` | Independently verified genuinely isolated staging ref. Required to match the target for staging; known production/legacy refs are forbidden. An unrelated project is not staging. |
+| `JD_STAGING_PROJECT_REF` | Staged path only: independently verified genuinely isolated staging ref. Required to match the target for staging; known production/legacy refs are forbidden. An unrelated project is not staging. |
 | `JD_BACKEND_RELEASE_APPROVED_SHA` | Full lowercase 40-character commit SHA approved for this environment. Must equal the checked-out dispatch commit. |
 | `JD_BACKEND_APPROVAL_REFERENCE` | HTTPS issue/PR/review comment URL in `kainechibuzo/James-Denning`, containing the independent review and evidence. The script validates URL shape only, not its contents or the reviewer's independence. |
-| `JD_BACKEND_STAGING_VERIFIED_SHA` | Production only: same exact SHA independently accepted in isolated staging. No automatic setter exists. |
+| `JD_BACKEND_STAGING_VERIFIED_SHA` | Staged production path only: same exact SHA independently accepted in isolated staging. No automatic setter exists; direct-production parity mode does not use it. |
 
 Supply `SUPABASE_ACCESS_TOKEN` only as an environment secret with appropriate project permissions. Never put credentials in chat, Git, workflow inputs or evidence. The preparation script does not read this secret; the workflow exposes it only to the optional deploy step. No database password is used.
 
