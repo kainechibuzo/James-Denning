@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   BUILDER_CURRENCY,
   builderPlanCatalogue,
@@ -26,9 +26,52 @@ const cors = {
 };
 const send = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: cors });
+/**
+ * Finalise a verified payment through the authoritative database function.
+ *
+ * Both the interactive verification path and the stale-checkout reconciliation
+ * path must finalise identically: the amount and currency submitted are the
+ * ones Paystack returned (never anything the browser supplied), and the
+ * database function re-validates them against the persisted payment record
+ * before granting any period.
+ */
+async function finaliseVerifiedPayment({ db, schoolId, reference, transaction, outcome, actorId }: {
+  db: BillingDb;
+  schoolId: string;
+  reference: string;
+  transaction: { amount?: unknown; currency?: unknown };
+  outcome: { paidAt?: string | null; customerCode?: string | null };
+  actorId: string;
+}) {
+  const { data, error } = await db.rpc("jd_billing_finalize_payment", {
+    p_school_id: schoolId,
+    p_reference: reference,
+    p_amount_minor: Number(transaction.amount),
+    p_currency: String(transaction.currency),
+    p_paid_at: outcome.paidAt ?? null,
+    p_customer_code: outcome.customerCode ?? null,
+    p_actor_id: actorId,
+    p_source_webhook_receipt_id: null,
+  });
+  if (error) return { finalised: null, error };
+  const finalised = data as Record<string, unknown> | null;
+  if (!finalised?.verified) return { finalised: null, error: null };
+  return { finalised, error: null };
+}
+
 const isUuid = (value: unknown): value is string =>
   typeof value === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+/**
+ * Service-role client shape for this function.
+ *
+ * The generated database types are not checked into this repository, so the
+ * client is created without a schema generic. Naming the concrete type keeps
+ * the helper signatures (and therefore every `rpc()` call they contain)
+ * resolvable by `deno check`.
+ */
+type BillingDb = SupabaseClient<any, "public", "public">;
 
 /** Map a pricing or checkout error onto a stable JSON error response. */
 const pricingError = (error: unknown) => {
@@ -440,22 +483,20 @@ Deno.serve(async (req: Request) => {
       return send({ verified: false, status: outcome.status, error: "Payment has not been verified as successful" }, 409);
     }
 
-    const { data: finalised, error: finaliseError } = await db.rpc("jd_billing_finalize_payment", {
-      p_school_id: profile.school_id,
-      p_reference: reference,
-      p_amount_minor: Number(verifyResult.data.amount),
-      p_currency: verifyResult.data.currency,
-      p_paid_at: outcome.paidAt,
-      p_customer_code: outcome.customerCode,
-      p_actor_id: authData.user.id,
-      p_source_webhook_receipt_id: null,
+    const { finalised, error: finaliseError } = await finaliseVerifiedPayment({
+      db,
+      schoolId: profile.school_id,
+      reference,
+      transaction: verifyResult.data,
+      outcome,
+      actorId: authData.user.id,
     });
-    if (finaliseError || !finalised?.verified) {
+    if (!finalised) {
       console.error("Verified payment finalisation failed", finaliseError?.code || "invalid_rpc_result");
       return send({ error: "Payment was verified, but subscription finalisation is pending reconciliation", code: "billing_finalisation_pending" }, 503);
     }
     // The RPC is authoritative; the local preview never overrides it.
-    return send({ ...finalised, paid_at: outcome.paidAt, plan_key: finalised.plan_key ?? payment.plan_key });
+    return send({ ...finalised, paid_at: outcome.paidAt, plan_key: (finalised.plan_key as string | undefined) ?? payment.plan_key });
   }
 
   return send({ error: "Unsupported billing action" }, 400);
@@ -466,7 +507,7 @@ Deno.serve(async (req: Request) => {
  * Never creates a second payable link while one may still be live.
  */
 async function reconcilePendingCheckout({ db, secret, profile, reference, requestId, actorId }: {
-  db: ReturnType<typeof createClient>;
+  db: BillingDb;
   secret: string;
   profile: { school_id: string };
   reference: string;
@@ -509,17 +550,15 @@ async function reconcilePendingCheckout({ db, secret, profile, reference, reques
     if (!outcome.verified) {
       return { handled: true, response: send({ error: "The previous checkout is not payable and was not a success.", code: "billing_stale_checkout_unsuccessful" }, 409) };
     }
-    const { data: finalised, error: finaliseError } = await db.rpc("jd_billing_finalize_payment", {
-      p_school_id: profile.school_id,
-      p_reference: reference,
-      p_amount_minor: Number(staleTransaction.amount),
-      p_currency: staleTransaction.currency,
-      p_paid_at: outcome.paidAt,
-      p_customer_code: outcome.customerCode,
-      p_actor_id: actorId,
-      p_source_webhook_receipt_id: null,
+    const { finalised } = await finaliseVerifiedPayment({
+      db,
+      schoolId: profile.school_id,
+      reference,
+      transaction: staleTransaction,
+      outcome,
+      actorId,
     });
-    if (finaliseError || !finalised?.verified) {
+    if (!finalised) {
       return { handled: true, response: send({ error: "The previous payment succeeded, but JD could not finish recording it. Contact support before retrying.", code: "billing_stale_payment_finalisation_pending" }, 503) };
     }
     return { handled: true, response: send({ ...finalised, reconciled: true, requestId }) };

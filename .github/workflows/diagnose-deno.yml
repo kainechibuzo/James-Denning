@@ -3,6 +3,7 @@ name: Diagnose Deno type-check
 # Temporary diagnostic workflow. It reproduces the `deno check` steps from the
 # "Verify application" build job one file per step so a failing file is named in
 # the job summary, and it forwards the real compiler stderr as a job annotation.
+# Every step is non-blocking so one run reports every failing entrypoint.
 # Delete this file once the type-check failure is understood.
 
 on:
@@ -17,7 +18,8 @@ jobs:
   diagnose:
     name: Diagnose deno check
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    continue-on-error: true
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -48,57 +50,242 @@ jobs:
       - name: Deno version
         run: deno --version
 
-      - name: Ceiling check jd-billing
+      - name: Check jd-billing
+        continue-on-error: true
         run: |
           set +e
           out=$(deno check --node-modules-dir=auto supabase/functions/jd-billing/index.ts 2>&1)
           rc=$?
           printf '%s\n' "$out"
           if [ $rc -ne 0 ]; then
-            printf '::error title=jd-billing::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+            printf '::error title=jd-billing::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
           fi
-          exit $rc
+          exit 0
 
-      - name: Ceiling check jd-paystack-webhook
+      - name: Check jd-paystack-webhook
+        continue-on-error: true
         run: |
           set +e
           out=$(deno check --node-modules-dir=auto supabase/functions/jd-paystack-webhook/index.ts 2>&1)
           rc=$?
           printf '%s\n' "$out"
           if [ $rc -ne 0 ]; then
-            printf '::error title=jd-paystack-webhook::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+            printf '::error title=jd-paystack-webhook::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
           fi
-          exit $rc
+          exit 0
 
-      - name: Ceiling check jd-mcp
+      - name: Check jd-mcp
+        continue-on-error: true
         run: |
           set +e
           out=$(deno check --node-modules-dir=auto supabase/functions/jd-mcp/index.ts 2>&1)
           rc=$?
           printf '%s\n' "$out"
           if [ $rc -ne 0 ]; then
-            printf '::error title=jd-mcp::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+            printf '::error title=jd-mcp::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
           fi
-          exit $rc
+          exit 0
 
-      - name: Ceiling check send-email
+      - name: Check send-email
+        continue-on-error: true
         run: |
           set +e
           out=$(deno check --node-modules-dir=auto supabase/functions/send-email/index.ts 2>&1)
           rc=$?
           printf '%s\n' "$out"
           if [ $rc -ne 0 ]; then
-            printf '::error title=send-email::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+            printf '::error title=send-email::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
           fi
-          exit $rc
+          exit 0
 
-      - name: Ceiling check jd-business-platform
+      - name: Check public-careers
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/public-careers/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=public-careers::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check send-email-batch
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/send-email-batch/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=send-email-batch::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check scheduled-digest
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/scheduled-digest/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=scheduled-digest::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check manage-account
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/manage-account/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=manage-account::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-automation
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-automation/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-automation::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-execution-worker
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-execution-worker/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-execution-worker::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-task-scheduler
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-task-scheduler/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-task-scheduler::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-task-collaboration
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-task-collaboration/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-task-collaboration::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-business-platform
+        continue-on-error: true
         run: |
           set +e
           out=$(deno check --node-modules-dir=auto supabase/functions/jd-business-platform/index.ts 2>&1)
           rc=$?
           printf '%s\n' "$out"
           if [ $rc -ne 0 ]; then
-            printf '::error title=jd-business-platform::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+            printf '::error title=jd-business-platform::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
           fi
-          exit $rc
+          exit 0
+
+      - name: Check jd-connect
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-connect/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-connect::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-business-oauth-callback
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-business-oauth-callback/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-business-oauth-callback::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-connect-oauth
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-connect-oauth/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-connect-oauth::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-business-document-worker
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-business-document-worker/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-business-document-worker::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-business-monitor-worker
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-business-monitor-worker/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-business-monitor-worker::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-business-ops-worker
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-business-ops-worker/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-business-ops-worker::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
+
+      - name: Check jd-business-report-share
+        continue-on-error: true
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-business-report-share/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-business-report-share::%s\n' "$(printf '%s' "$out" | tail -20 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit 0
