@@ -37,7 +37,7 @@ function collectExpected(functionName){
   const isShared=sharedRel!==''&&!sharedRel.startsWith('..');
   const key=isShared?'_shared/'+sharedRel.split('\\').join('/'):'./'+relative(resolve(localRoot,functionName),file).split('\\').join('/');
   files.set(key,raw.replaceAll('../_shared/','./_shared/'));
-  const imports=[...raw.matchAll(/(?:from\s*|import\s*)["']([^"']+)["']/g)].map(m=>m[1]);
+  const imports=[...raw.matchAll(/(?:from\s*|import\s*(?:\(\s*)?)["']([^"']+)["']/g)].map(m=>m[1]);
   for(const specifier of imports){const dependency=localDependencyPath(file,specifier);if(dependency)queue.push(dependency);}
  }
  return files;
