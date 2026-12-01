@@ -1,5 +1,5 @@
 import {readdirSync,readFileSync,statSync} from 'node:fs';
-import {resolve,relative,dirname,join,normalize} from 'node:path';
+import {resolve,relative,dirname,join} from 'node:path';
 
 const root=process.cwd();
 const localRoot=resolve(root,'supabase/functions');
@@ -8,11 +8,11 @@ const remoteFlag=args.indexOf('--remote-dir');
 if(!args.includes('--plan')||remoteFlag<0||!args[remoteFlag+1])throw new Error('Usage: node scripts/jd-edge-function-sync.mjs --plan --remote-dir <downloaded-functions-dir>');
 const remoteRoot=resolve(args[remoteFlag+1]);
 const names=dir=>readdirSync(dir,{withFileTypes:true}).filter(x=>x.isDirectory()&&!x.name.startsWith('_')).map(x=>x.name).sort();
-const exists=(p)=>{try{return statSync(p).isFile();}catch{return false;}};
+const exists=p=>{try{return statSync(p).isFile();}catch{return false;}};
 const localNames=names(localRoot);
 if(!localNames.length)throw new Error('No local Edge Functions were found.');
 const remoteNames=new Set(names(remoteRoot));
-function localDependencyPath(functionName,fromFile,specifier){
+function localDependencyPath(fromFile,specifier){
  let base;
  if(specifier.startsWith('../_shared/'))base=resolve(localRoot,'_shared',specifier.slice('../_shared/'.length));
  else if(specifier.startsWith('./_shared/'))base=resolve(localRoot,'_shared',specifier.slice('./_shared/'.length));
@@ -32,17 +32,19 @@ function collectExpected(functionName){
  while(queue.length){
   const file=queue.pop();if(visited.has(file))continue;visited.add(file);
   const raw=readFileSync(file,'utf8');
-  const isShared=relative(resolve(localRoot,'_shared'),file)!==''&&!relative(resolve(localRoot,'_shared'),file).startsWith('..');
-  const key=isShared?'_shared/'+relative(resolve(localRoot,'_shared'),file).split('\\\\').join('/'):'./'+relative(resolve(localRoot,functionName),file).split('\\\\').join('/');
+  const sharedRoot=resolve(localRoot,'_shared');
+  const sharedRel=relative(sharedRoot,file);
+  const isShared=sharedRel!==''&&!sharedRel.startsWith('..');
+  const key=isShared?'_shared/'+sharedRel.split('\\').join('/'):'./'+relative(resolve(localRoot,functionName),file).split('\\').join('/');
   files.set(key,raw.replaceAll('../_shared/','./_shared/'));
-  const imports=[...raw.matchAll(/(?:from\\s*|import\\s*)["']([^"']+)["']/g)].map(m=>m[1]);
-  for(const specifier of imports){const dependency=localDependencyPath(functionName,file,specifier);if(dependency)queue.push(dependency);}
+  const imports=[...raw.matchAll(/(?:from\s*|import\s*)["']([^"']+)["']/g)].map(m=>m[1]);
+  for(const specifier of imports){const dependency=localDependencyPath(file,specifier);if(dependency)queue.push(dependency);}
  }
  return files;
 }
 function readRemote(functionName,key){
  const path=key.startsWith('_shared/')?resolve(remoteRoot,functionName,key):resolve(remoteRoot,functionName,key.slice(2));
- const rel=relative(remoteRoot,path);if(rel.startsWith('..'))throw new Error('Remote path escaped download directory.');
+ if(relative(remoteRoot,path).startsWith('..'))throw new Error('Remote path escaped download directory.');
  return exists(path)?readFileSync(path,'utf8'):null;
 }
 const deploy=[],upToDate=[],missing=[];
@@ -54,4 +56,4 @@ for(const name of localNames){
  if(different)deploy.push(name);else upToDate.push(name);
 }
 const report={target:'thklwiybjuhrjqrrxyid',deploy,missing,upToDate,remoteOnly:[...remoteNames].filter(n=>!localNames.includes(n)).sort(),note:'Remote-only functions are never deleted. Comparison follows each local entrypoint import graph and checks deployed source files.'};
-process.stdout.write(JSON.stringify(report,null,2)+'\\n');
+process.stdout.write(JSON.stringify(report,null,2)+'\n');
