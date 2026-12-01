@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
       release_stage:
-        description: "Reviewed environment (production requires same-SHA staging acceptance)"
+        description: "Reviewed environment (direct_production explicitly permits parity-only production without staging)"
         type: choice
         options: [staging, production]
         default: staging
@@ -70,6 +70,7 @@ jobs:
       JD_RELEASE_STAGE: ${{ inputs.release_stage }}
       JD_RELEASE_MODE: ${{ inputs.direct_production && 'direct-production' || 'staged' }}
       JD_DIRECT_PRODUCTION_APPROVAL: ${{ inputs.direct_production }}
+      JD_APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
       JD_RELEASE_PROFILE: ${{ inputs.release_profile }}
       JD_RELEASE_EXPECTED_SHA: ${{ inputs.release_sha }}
       JD_RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
@@ -115,7 +116,7 @@ jobs:
           version: 3.2.0
       - name: Apply reviewed database migrations (explicit opt-in)
         id: migrations
-        if: inputs.apply_migrations
+        if: inputs.apply_migrations && !inputs.direct_production
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
