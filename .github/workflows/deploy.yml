@@ -28,7 +28,7 @@ on:
         type: string
         required: true
       deploy_functions:
-        description: "Deploy the three reviewed functions after preparing the artifact"
+        description: "Deploy only the selected allowlisted functions after preparing the artifact"
         type: boolean
         default: false
       apply_migrations:
