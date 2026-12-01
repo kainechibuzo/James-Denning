@@ -2,7 +2,7 @@
 
 Project: `thklwiybjuhrjqrrxyid` (James-Denning, production)
 
-Reconciled against the live `supabase_migrations.schema_migrations` history on 2026-11-29.
+Reconciled against the live `supabase_migrations.schema_migrations` history on 2026-12-01.
 
 ## Rules
 
@@ -17,9 +17,9 @@ Reconciled against the live `supabase_migrations.schema_migrations` history on 2
 
 ## Reconciliation result (post-2026-11-26 remediation)
 
-- Remote production migration records: 134
-- Local forward migration files in `supabase/migrations/`: 99 (all 99 filenames match a recorded version in `schema_migrations`; 0 local-only versions)
-- Pending/unapplied migration files in `supabase/migrations_pending/`: 1 (`20261129233000_jd_chat_attachments.sql`; not applied to production)
+- Remote production migration records: 135 (verified against the live ledger on 2026-12-01)
+- Local forward migration files in `supabase/migrations/`: 100 (99 previously reconciled files plus the chat-attachments migration now aligned to production version `20261130054525`; 0 local-only versions)
+- Pending/unapplied migration SQL files in `supabase/migrations_pending/`: 0
 - Remote records without a standalone local forward SQL file: 35 (legacy baseline, inline hardening/backfill, and pause/release records; recheck the live version list before future reconciliation)
 
 ## Filename corrections (`e248518`)
@@ -59,7 +59,7 @@ Two local filenames were corrected to match versions already recorded in product
 - 20261128120000_jd_projects_and_modes.sql → 20261129145733_jd_projects_and_modes.sql
 - 20261127230000_jd_admin_intelligence_snapshot.sql → 20261128101041_jd_admin_intelligence_snapshot.sql
 
-The attachment migration 20261129233000_jd_chat_attachments.sql remains in supabase/migrations_pending/ pending isolated rehearsal and explicit release approval. It has not been applied to production.
+The chat-attachments migration was reconciled without reapplying SQL: the pending file `20261129233000_jd_chat_attachments.sql` was moved to `supabase/migrations/20261130054525_jd_chat_attachments.sql`, matching the production ledger. Live checks on 2026-12-01 confirmed the table columns, constraints, indexes, RLS enablement, service-role-only table grants, private bucket, size limit, and MIME allowlist. No production migration was executed during this reconciliation.
 
 ## Rehearsed & applied migrations (2026-11-26)
 
