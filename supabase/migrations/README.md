@@ -163,3 +163,25 @@ deployed — Builder checkout uses fixed-amount one-time NGN transactions.
 
 Tests: `npm run test:billing` and `npm run test:billing-database` (offline,
 PGlite; no charges).
+
+### Builder NGN migration rehearsal (2026-12-02)
+
+`20261201120000_jd_builder_ngn_plans.sql` has been **rehearsed, not applied**.
+The organisation has one Supabase project (`thklwiybjuhrjqrrxyid`, production)
+and database branching is not provisioned, so no separate development/staging
+database exists to apply it to. Instead,
+`scripts/test-builder-migration-rehearsal.mjs` reconstructs the deployed schema
+shape plus the live billing rows and applies the migration in a single
+transaction, then exercises rollback and re-apply:
+
+```
+npm run test:billing-migration   # 12 passing
+```
+
+Verified against live production read-only on 2026-12-01: the currency CHECKs are
+named `jd_billing_*_currency_check` (Postgres derives `<table>_<column>_check`),
+so the migration's original constraint names were correct. The migration now
+also resolves those constraints **by definition**, so a database built from a
+differently-named baseline cannot silently keep a USD-only guard. Current data:
+1 subscription (trialing, legacy USD 19), 0 payments, 0 invoices, 1 audit event —
+all preserved unchanged by the rehearsal.

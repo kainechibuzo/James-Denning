@@ -41,7 +41,7 @@
     "test:shell-ui": "node --test scripts/test-global-approval-launcher-ui.mjs",
     "test:lovable-shell": "node --test scripts/test-lovable-shell.mjs",
     "test:site-layout": "node scripts/test-site-design-layout.mjs",
-    "test:dependency-security": "node --test scripts/test-picomatch-security.mjs",
+    "test:dependency-security": "node --test scripts/test-picomatch-security.mjs scripts/test-ws-security.mjs",
     "test:conversation-layout": "node scripts/test-conversation-layout.mjs",
     "test:theme-layout": "JD_THEME_AUDIT=1 node scripts/test-site-design-layout.mjs && node --test scripts/test-true-black-theme.mjs",
     "test:connectors": "node --test scripts/test-composer-connectors.mjs && node scripts/test-composer-focus-layout.mjs && node scripts/test-composer-connectors-layout.mjs",
@@ -60,7 +60,9 @@
     "test:jd-edge-contract": "node --experimental-strip-types --test scripts/test-jd-edge-deployment-contract.mjs scripts/test-jd-chat-attachments-service.mjs scripts/test-jd-project-business-service.mjs",
     "test:projects-hub": "node --test scripts/test-projects-hub.mjs",
     "test:mode-sheet": "node --test scripts/test-mode-sheet.mjs",
-    "test:billing-database": "node --test scripts/test-builder-billing-database.mjs"
+    "test:billing-database": "node --test scripts/test-builder-billing-database.mjs",
+    "test:billing-migration": "node --test scripts/test-builder-migration-rehearsal.mjs",
+    "test:paystack-acceptance": "node --experimental-strip-types --no-warnings --test scripts/test-paystack-acceptance.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",
@@ -90,6 +92,7 @@
   },
   "overrides": {
     "uuid": "^11.1.1",
-    "picomatch": "$picomatch"
+    "picomatch": "$picomatch",
+    "ws": "^8.23.1"
   }
 }

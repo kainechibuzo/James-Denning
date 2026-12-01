@@ -62,8 +62,11 @@ test("verification is server-to-server and checks reference, amount, currency an
   assert.match(endpoint, /verifyTransaction\(\{ transaction: verifyResult\.data/);
   assert.match(endpoint, /rpc\("jd_billing_finalize_payment"/);
   assert.match(endpoint, /\.eq\("school_id", profile\.school_id\)/);
-  assert.match(endpoint, /p_amount_minor: Number\(verifyResult\.data\.amount\)/);
-  assert.match(endpoint, /p_currency: verifyResult\.data\.currency/);
+  // Amount and currency submitted for finalisation come from the live Paystack
+  // verify response, never from the browser or from the stored intent alone.
+  assert.match(endpoint, /p_amount_minor: transaction\.amount/);
+  assert.match(endpoint, /p_currency: transaction\.currency/);
+  assert.match(endpoint, /transaction: verifyResult\.data/);
   // The browser's redirect reference alone can never grant access.
   assert.doesNotMatch(endpoint, /body\.verified|body\.paid_at|body\.status/);
 });
