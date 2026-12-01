@@ -116,7 +116,7 @@ test('manual workflow defaults to artifact-only with migrations as an explicit o
  // reviewed SHA and a dry-run preview; the secret bundle is still never used.
  assert.doesNotMatch(workflow,/--include-all|--no-verify-jwt|JD_SECRETS_JSON/);
  assert.doesNotMatch(workflow,/supabase db(?! push --remote="\$JD_BACKEND_PROJECT_REF")/);
- assert.match(workflow,/if: inputs\.apply_migrations\n/);
+ assert.match(workflow,/if: inputs\.apply_migrations && !inputs\.direct_production/);
  assert.match(workflow,/supabase db push --remote="\$JD_BACKEND_PROJECT_REF" --password "\$SUPABASE_DB_PASSWORD" --dry-run --skip-vault --yes/);
  assert.ok(workflow.indexOf('node scripts/jd-backend-release.mjs --prepare')<workflow.indexOf('SUPABASE_ACCESS_TOKEN:'));
  assert.equal(existsSync('.github/workflows/deploy.yml.'),false);
