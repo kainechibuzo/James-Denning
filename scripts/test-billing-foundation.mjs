@@ -2,13 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [migration, rollback, endpoint, config, finalisation, finalisationRollback] = await Promise.all([
+const [migration, rollback, endpoint, config, finalisation, finalisationRollback, builderMigration, builderRollback] = await Promise.all([
   readFile(new URL("../supabase/migrations/20261124135133_jd_commercial_billing.sql", import.meta.url), "utf8"),
   readFile(new URL("../supabase/rollback/20261120084500_jd_commercial_billing.rollback.sql", import.meta.url), "utf8"),
   readFile(new URL("../supabase/functions/jd-billing/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../src/config/billing.mjs", import.meta.url), "utf8"),
   readFile(new URL("../supabase/migrations/20261126082931_jd_billing_payment_finalization.sql", import.meta.url), "utf8"),
   readFile(new URL("../supabase/rollback/20261120130000_jd_billing_payment_finalization.rollback.sql", import.meta.url), "utf8"),
+  readFile(new URL("../supabase/migrations/20261201120000_jd_builder_ngn_plans.sql", import.meta.url), "utf8"),
+  readFile(new URL("../supabase/rollback/20261201120000_jd_builder_ngn_plans.rollback.sql", import.meta.url), "utf8"),
 ]);
 
 test("commercial billing tables are tenant-scoped and unavailable to browser roles", () => {
@@ -44,64 +46,85 @@ test("billing endpoint derives identity from verified JWT and never trusts brows
 
 test("Paystack checkout is server-initialised and transaction verification is strict", () => {
   assert.match(endpoint, /PAYSTACK_SECRET_KEY/);
-  assert.match(endpoint, /PAYSTACK_PLATFORM_PLAN_CODE/);
   assert.match(endpoint, /api\.paystack\.co\/transaction\/initialize/);
   assert.match(endpoint, /api\.paystack\.co\/transaction\/verify/);
-  assert.match(endpoint, /transaction\.status !== "success"/);
-  assert.match(endpoint, /transaction\?\.reference !== reference/);
-  assert.match(endpoint, /Number\(transaction\?\.amount\) !== Number\(payment\.amount_minor\)/);
-  assert.match(endpoint, /transaction\?\.currency !== payment\.currency/);
-  assert.match(endpoint, /billing_trial_active/);
+  assert.match(endpoint, /verifyTransaction\(\{ transaction: verifyResult\.data/);
+  assert.match(endpoint, /requireBuilderPlan\(body\.planKey\)/);
   assert.match(endpoint, /billing_checkout_in_progress/);
   assert.match(config, /checkoutEnabled: false/);
   assert.match(config, /paymentCollectionEnabled: false/);
   assert.match(config, /employeeUsageChargingEnabled: false/);
 });
 
-test("Paystack plan is checked against the exact subscription amount, currency and monthly interval", () => {
-  assert.match(endpoint, /api\.paystack\.co\/plan\//);
-  assert.match(endpoint, /Number\(providerPlan\?\.amount\) !== Number\(subscription\.amount_minor\)/);
-  assert.match(endpoint, /providerPlan\?\.currency !== subscription\.currency/);
-  assert.match(endpoint, /providerPlan\?\.interval !== "monthly"/);
+test("the recurring Paystack plan dependency is removed from Builder checkout", () => {
+  assert.doesNotMatch(endpoint, /PAYSTACK_PLATFORM_PLAN_CODE/);
+  assert.doesNotMatch(endpoint, /api\.paystack\.co\/plan\//);
+  assert.doesNotMatch(endpoint, /plan: planCode/);
   assert.match(endpoint, /JD_BILLING_CHECKOUT_ENABLED/);
-  assert.match(endpoint, /JD_BILLING_CANCEL_FLOW_ENABLED/);
-  assert.match(endpoint, /billing_plan_mismatch/);
+  assert.match(endpoint, /buildCheckoutRequest\(/);
+  assert.match(endpoint, /amount_minor: plan\.amountMinor/);
+  assert.match(endpoint, /currency: plan\.currency/);
   assert.match(endpoint, /\.eq\("school_id", profile\.school_id\)\.eq\("status", "pending"\)/);
-  assert.match(endpoint, /billing_checkout_in_progress/);
-  assert.match(endpoint, /\["failed", "abandoned"\]\.includes\(transaction\.status\)/);
+  assert.match(endpoint, /resolvePendingCheckout\(/);
 });
 
 test("pending checkout attempts are unique per workspace and stale attempts are reconciled before replacement", () => {
   assert.ok(migration.includes("create unique index jd_billing_one_pending_payment_per_school"));
   assert.ok(migration.includes("where status='pending'"));
-  assert.ok(endpoint.includes('.select("provider_reference,checkout_url,checkout_expires_at,created_at,status")'));
-  assert.ok(endpoint.includes("30 * 60 * 1000"));
+  assert.ok(endpoint.includes("resolvePendingCheckout({ pending: pendingCheckout, plan })"));
+  assert.ok(endpoint.includes("30 * 60 * 1000"), "abandoned window is preserved");
   assert.ok(endpoint.includes("/transaction/verify/"));
-  assert.ok(endpoint.includes('["failed", "abandoned"].includes(staleTransaction.status)'));
+  assert.ok(endpoint.includes("reconcilePendingCheckout("));
   assert.ok(endpoint.includes("jd_billing_finalize_payment"));
   assert.ok(endpoint.includes("billing_stale_checkout_unresolved"));
 });
 
 test("payment and subscription state are finalised atomically with an append-only audit event", () => {
-  assert.match(finalisation, /jd_billing_finalize_payment/);
-  assert.match(finalisation, /for update/);
-  assert.match(finalisation, /payment\.amount_minor<>p_amount_minor/);
-  assert.match(finalisation, /update public\.jd_billing_payments/);
-  assert.match(finalisation, /update public\.jd_billing_subscriptions/);
-  assert.match(finalisation, /insert into public\.jd_billing_events/);
-  assert.match(finalisation, /to service_role/);
-  assert.match(finalisation, /jd_billing_finalize_payment\(uuid,text,bigint,text,timestamptz,text,uuid,uuid\)/);
-  assert.match(finalisation, /school_id,actor_id,source_webhook_receipt_id/);
+  assert.match(builderMigration, /create or replace function public\.jd_billing_finalize_payment/);
+  assert.match(builderMigration, /for update/);
+  assert.match(builderMigration, /payment\.amount_minor<>p_amount_minor/);
+  assert.match(builderMigration, /update public\.jd_billing_payments/);
+  assert.match(builderMigration, /update public\.jd_billing_subscriptions/);
+  assert.match(builderMigration, /insert into public\.jd_billing_events/);
+  assert.match(builderMigration, /to service_role/);
+  assert.match(builderMigration, /jd_billing_finalize_payment\(uuid,text,bigint,text,timestamptz,text,uuid,uuid\)/);
+  assert.match(builderMigration, /school_id,actor_id,source_webhook_receipt_id/);
   assert.match(endpoint, /rpc\("jd_billing_finalize_payment"/);
+  assert.match(builderRollback, /create or replace function public\.jd_billing_finalize_payment/);
 });
 
 test("verified payments create one paid platform invoice in the same transaction", () => {
-  assert.match(finalisation, /insert into public\.jd_billing_invoices/);
-  assert.match(finalisation, /insert into public\.jd_billing_invoice_lines/);
-  assert.match(finalisation, /invoice_id=invoice\.id/);
-  assert.match(finalisation, /'invoice\.paid'/);
+  assert.match(builderMigration, /insert into public\.jd_billing_invoices/);
+  assert.match(builderMigration, /insert into public\.jd_billing_invoice_lines/);
+  assert.match(builderMigration, /invoice_id=invoice\.id/);
+  assert.match(builderMigration, /'invoice\.paid'/);
   assert.match(finalisation, /jd_billing_invoice_lines_one_platform_per_invoice/);
   assert.match(finalisationRollback, /drop index if exists public\.jd_billing_invoice_lines_one_platform_per_invoice/);
+});
+
+test("Builder finalisation reads the persisted plan and duration, never caller pricing", () => {
+  assert.match(builderMigration, /payment\.plan_key is not null/);
+  assert.match(builderMigration, /catalogue_amount := public\.jd_builder_plan_amount\(payment\.plan_key\)/);
+  assert.match(builderMigration, /catalogue_months := public\.jd_builder_plan_months\(payment\.plan_key\)/);
+  assert.match(builderMigration, /payment\.period_months/);
+  assert.match(builderMigration, /make_interval\(months => catalogue_months\)/);
+  // The finalisation signature keeps its original parameters: plan and
+  // duration are never accepted from the caller.
+  assert.match(builderMigration, /create or replace function public\.jd_billing_finalize_payment\(\s*p_school_id uuid,\s*p_reference text,\s*p_amount_minor bigint,\s*p_currency text,\s*p_paid_at timestamptz,\s*p_customer_code text default null,\s*p_actor_id uuid default null,\s*p_source_webhook_receipt_id uuid default null\s*\)/);
+  assert.doesNotMatch(builderMigration, /jd_billing_finalize_payment\([^)]*p_plan_key/);
+});
+
+test("a paid prepaid period never resets remaining time and never schedules a renewal", () => {
+  assert.match(builderMigration, /subscription\.current_period_end > effective_paid_at then\s+period_start := subscription\.current_period_end/);
+  assert.match(builderMigration, /else\s+period_start := effective_paid_at/);
+  assert.match(builderMigration, /next_payment_at=case when is_builder then null else next_payment_at end/);
+  assert.match(builderMigration, /cancel_at_period_end=case when is_builder then false else cancel_at_period_end end/);
+});
+
+test("duplicate finalisation is idempotent in SQL", () => {
+  assert.match(builderMigration, /if payment\.status='succeeded' then/);
+  assert.match(builderMigration, /'reused',true/);
+  assert.match(builderMigration, /on conflict \(school_id,idempotency_key\) do nothing/);
 });
 
 test("subscription cancellation is provider-confirmed, tenant-scoped and keeps the paid period", () => {

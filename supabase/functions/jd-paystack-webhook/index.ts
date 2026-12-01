@@ -1,5 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { verifyPaystackWebhookSignature } from "../_shared/jd-paystack-webhook-crypto.ts";
+import { BUILDER_CURRENCY } from "../_shared/jd-builder-plans.mjs";
+import { BuilderCheckoutError, planForPayment, verifyTransaction } from "../_shared/jd-builder-checkout.mjs";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -101,7 +103,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: payment, error: paymentLookupError } = await db
         .from("jd_billing_payments")
-        .select("id,school_id,amount_minor,currency,status")
+        .select("id,school_id,amount_minor,currency,status,plan_key,period_months,request_id")
         .eq("provider", "paystack")
         .eq("provider_reference", providerReference)
         .maybeSingle();
@@ -125,8 +127,13 @@ Deno.serve(async (req: Request) => {
           await mark("ignored");
           return json({ received: true, ignored: true });
         }
+        // This branch only exists for the legacy recurring USD product. A
+        // verified one-time Builder charge is always matched by its own
+        // reference above, so reaching here with NGN means the charge is
+        // unrelated and must never extend a workspace.
         if (Number(transaction.amount) !== Number(subscription.amount_minor) ||
-            transaction.currency !== subscription.currency || transaction.currency !== "USD") {
+            transaction.currency !== subscription.currency || transaction.currency !== "USD" ||
+            transaction.currency === BUILDER_CURRENCY) {
           throw new Error("recurring_payment_amount_currency_mismatch");
         }
         const paidAt = transaction.paid_at || new Date().toISOString();
@@ -164,23 +171,57 @@ Deno.serve(async (req: Request) => {
         return json({ received: true, processed: true });
       }
 
-      if (Number(transaction.amount) !== Number(payment.amount_minor) || transaction.currency !== payment.currency) {
-        throw new Error("paystack_amount_currency_mismatch");
+      // Builder (prepaid NGN) and legacy USD rows are both validated against the
+      // persisted payment record; the plan (when present) must match the
+      // server catalogue too. Duplicate deliveries are absorbed by the
+      // idempotent finalisation RPC and the receipt table.
+      if (payment.status === "succeeded") {
+        await mark("processed");
+        return json({ received: true, processed: true, duplicate: true });
       }
-      const paidAt = transaction.paid_at || new Date().toISOString();
+      let plan = null;
+      try {
+        plan = planForPayment(payment);
+      } catch (error) {
+        if (error instanceof BuilderCheckoutError) throw new Error(error.code);
+        throw error;
+      }
+      let outcome;
+      try {
+        outcome = verifyTransaction({ transaction, payment, plan, reference: providerReference });
+      } catch (error) {
+        if (error instanceof BuilderCheckoutError) throw new Error(error.code);
+        throw error;
+      }
+      if (!outcome.verified) {
+        if (outcome.failed) {
+          await db.from("jd_billing_payments")
+            .update({ status: "failed" })
+            .eq("school_id", payment.school_id)
+            .eq("provider_reference", providerReference)
+            .eq("status", "pending");
+        }
+        throw new Error(`paystack_transaction_${outcome.status || "not_verified"}`);
+      }
       const { data: finalised, error: finaliseError } = await db.rpc("jd_billing_finalize_payment", {
         p_school_id: payment.school_id,
         p_reference: providerReference,
         p_amount_minor: Number(transaction.amount),
         p_currency: transaction.currency,
-        p_paid_at: paidAt,
-        p_customer_code: transaction.customer?.customer_code || null,
+        p_paid_at: outcome.paidAt,
+        p_customer_code: outcome.customerCode,
         p_actor_id: null,
         p_source_webhook_receipt_id: receiptId,
       });
       if (finaliseError || !finalised?.verified) throw new Error("billing_payment_finalisation_failed");
       await mark("processed");
-      return json({ received: true, processed: true });
+      return json({
+        received: true,
+        processed: true,
+        reused: Boolean(finalised.reused),
+        plan_key: finalised.plan_key ?? payment.plan_key ?? null,
+        currency: payment.currency,
+      });
     }
 
     const subscriptionCode = typeof data.subscription_code === "string"

@@ -1,4 +1,21 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  BUILDER_CURRENCY,
+  builderPlanCatalogue,
+  rejectClientPricingOverrides,
+  requireBuilderPlan,
+  BuilderPlanError,
+} from "../_shared/jd-builder-plans.mjs";
+import {
+  BuilderCheckoutError,
+  buildCheckoutRequest,
+  checkoutEligibility,
+  generateReference,
+  isSafeReference,
+  planForPayment,
+  resolvePendingCheckout,
+  verifyTransaction,
+} from "../_shared/jd-builder-checkout.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -12,6 +29,20 @@ const send = (body: unknown, status = 200) =>
 const isUuid = (value: unknown): value is string =>
   typeof value === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+/** Map a pricing or checkout error onto a stable JSON error response. */
+const pricingError = (error: unknown) => {
+  if (error instanceof BuilderPlanError) {
+    return send({ error: error.message, code: `billing_${error.code}` }, error.code === "client_pricing_override" ? 400 : 422);
+  }
+  if (error instanceof BuilderCheckoutError) {
+    return send({ error: error.message, code: `billing_${error.code}`, ...error.extra }, error.status);
+  }
+  throw error;
+};
+
+const PAYMENT_COLUMNS =
+  "id,school_id,provider_reference,request_id,amount_minor,currency,status,plan_key,period_months,checkout_url,checkout_expires_at,created_at,invoice_id";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -66,7 +97,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === "billing.snapshot") {
     const { data: subscription, error: subscriptionError } = await db
       .from("jd_billing_subscriptions")
-      .select("plan_key,status,currency,amount_minor,trial_started_at,trial_ends_at,current_period_start,current_period_end,cancel_at_period_end,next_payment_at,last_payment_at,provider_subscription_code,created_at")
+      .select("plan_key,plan_key_v2,period_months,status,currency,amount_minor,trial_started_at,trial_ends_at,current_period_start,current_period_end,cancel_at_period_end,next_payment_at,last_payment_at,provider_subscription_code,created_at")
       .eq("school_id", profile.school_id)
       .maybeSingle();
     if (subscriptionError) return send({ error: "Could not load billing status" }, 503);
@@ -79,16 +110,42 @@ Deno.serve(async (req: Request) => {
       .limit(20);
     if (invoiceError) return send({ error: "Could not load invoices" }, 503);
 
+    const { data: payments, error: paymentError } = await db
+      .from("jd_billing_payments")
+      .select("id,provider_reference,status,currency,amount_minor,plan_key,period_months,paid_at,checkout_expires_at,created_at")
+      .eq("school_id", profile.school_id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (paymentError) return send({ error: "Could not load payment history" }, 503);
+
     const expiredTrial = Boolean(subscription && subscription.status === "trialing" &&
       subscription.trial_ends_at && Date.parse(subscription.trial_ends_at) <= Date.now());
+    const paidPeriodEnded = Boolean(subscription && subscription.status === "active" &&
+      subscription.current_period_end && Date.parse(subscription.current_period_end) <= Date.now());
     const cancelledPeriodEnded = Boolean(subscription && ["active", "past_due"].includes(subscription.status) && subscription.cancel_at_period_end &&
       subscription.current_period_end && Date.parse(subscription.current_period_end) <= Date.now());
+    const effectiveStatus = expiredTrial || paidPeriodEnded
+      ? "checkout_required"
+      : cancelledPeriodEnded ? "cancelled" : subscription?.status;
+
+    const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
+    const appUrl = Deno.env.get("JD_APP_URL");
     return send({
-      subscription: subscription ? { ...subscription, effective_status: expiredTrial ? "checkout_required" : cancelledPeriodEnded ? "cancelled" : subscription.status } : null,
+      subscription: subscription ? {
+        ...subscription,
+        plan_key: subscription.plan_key_v2 || subscription.plan_key,
+        effective_status: effectiveStatus,
+        // Builder plans are prepaid and never auto-renew.
+        auto_renews: false,
+        renews_at: subscription.current_period_end || null,
+      } : null,
       invoices: invoices || [],
-      billing_live: Boolean(Deno.env.get("PAYSTACK_SECRET_KEY") && Deno.env.get("PAYSTACK_PLATFORM_PLAN_CODE")),
-      checkout_enabled: Deno.env.get("JD_BILLING_CHECKOUT_ENABLED") === "true" && Deno.env.get("JD_BILLING_CANCEL_FLOW_ENABLED") === "true" && Boolean(Deno.env.get("PAYSTACK_SECRET_KEY") && Deno.env.get("PAYSTACK_PLATFORM_PLAN_CODE") && Deno.env.get("JD_APP_URL")),
-      note: "Checkout is available only after the free trial expires and only when the Paystack plan and server secrets are configured.",
+      payments: payments || [],
+      builder_plans: builderPlanCatalogue(),
+      currency: BUILDER_CURRENCY,
+      billing_live: Boolean(secret),
+      checkout_enabled: Deno.env.get("JD_BILLING_CHECKOUT_ENABLED") === "true" && Boolean(secret && appUrl && appUrl.startsWith("https://")),
+      note: "Builder plans are prepaid, fixed-duration NGN purchases. They do not renew automatically; purchase another plan to extend.",
     });
   }
 
@@ -108,7 +165,7 @@ Deno.serve(async (req: Request) => {
     const result = await response.json().catch(() => null);
     const link = result?.data?.link;
     let parsed: URL | null = null;
-    try { parsed = typeof link === "string" ? new URL(link) : null; } catch {}
+    try { parsed = typeof link === "string" ? new URL(link) : null; } catch { /* rejected below */ }
     if (!response.ok || result?.status !== true || !parsed || parsed.protocol !== "https:" ||
         !(parsed.hostname === "paystack.com" || parsed.hostname.endsWith(".paystack.com")) ||
         !parsed.pathname.startsWith("/manage/subscriptions/")) {
@@ -123,11 +180,26 @@ Deno.serve(async (req: Request) => {
     if (!secret) return send({ error: "Paystack subscription management is not configured", code: "billing_provider_not_configured" }, 503);
     const { data: subscription, error: subscriptionError } = await db
       .from("jd_billing_subscriptions")
-      .select("status,provider_subscription_code,provider_customer_code,current_period_end,cancel_at_period_end")
+      .select("status,provider_subscription_code,provider_customer_code,current_period_end,cancel_at_period_end,plan_key_v2,plan_key")
       .eq("school_id", profile.school_id)
       .maybeSingle();
     if (subscriptionError) return send({ error: "Could not load subscription state" }, 503);
-    if (!subscription?.provider_subscription_code) return send({ error: "No Paystack subscription is linked to this workspace", code: "billing_subscription_not_linked" }, 409);
+
+    // Prepaid Builder plans are non-recurring: there is nothing at Paystack to
+    // cancel and no automatic charge can occur. Report the paid-through date.
+    const isPrepaid = !subscription?.provider_subscription_code;
+    if (isPrepaid) {
+      if (!subscription) return send({ cancelled: true, prepaid: true, reused: true, auto_renews: false, current_period_end: null });
+      return send({
+        cancelled: true,
+        prepaid: true,
+        reused: true,
+        auto_renews: false,
+        current_period_end: subscription.current_period_end,
+        message: "Your Builder plan is prepaid and does not renew automatically, so no cancellation charge exists. Access runs to the recorded expiry date.",
+      });
+    }
+
     if (subscription.status === "cancelled" || subscription.cancel_at_period_end) return send({ cancelled: true, reused: true, cancel_at_period_end: Boolean(subscription.cancel_at_period_end), current_period_end: subscription.current_period_end });
     if (!["active", "past_due"].includes(subscription.status)) {
       return send({ error: "This subscription cannot be cancelled in its current state", code: "billing_cancellation_not_available" }, 409);
@@ -179,170 +251,123 @@ Deno.serve(async (req: Request) => {
 
   if (body.action === "billing.checkout.create") {
     if (!isUuid(body.requestId)) return send({ error: "A UUID requestId is required" }, 400);
+
+    // The plan identifier is the only pricing input accepted from the browser.
+    let plan;
+    try {
+      rejectClientPricingOverrides(body);
+      plan = requireBuilderPlan(body.planKey);
+    } catch (error) {
+      return pricingError(error);
+    }
+
     const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
-    const planCode = Deno.env.get("PAYSTACK_PLATFORM_PLAN_CODE");
     const appUrl = Deno.env.get("JD_APP_URL");
-    if (Deno.env.get("JD_BILLING_CHECKOUT_ENABLED") !== "true" || Deno.env.get("JD_BILLING_CANCEL_FLOW_ENABLED") !== "true" || !secret || !planCode || !appUrl || !appUrl.startsWith("https://")) {
+    if (Deno.env.get("JD_BILLING_CHECKOUT_ENABLED") !== "true" || !secret || !appUrl || !appUrl.startsWith("https://")) {
       return send({ error: "Paystack checkout is not enabled or configured", code: "billing_provider_not_configured" }, 503);
     }
 
     const { data: subscription, error: stateError } = await db
       .from("jd_billing_subscriptions")
-      .select("status,trial_ends_at,amount_minor,currency")
+      .select("status,trial_ends_at,currency,amount_minor")
       .eq("school_id", profile.school_id)
       .maybeSingle();
     if (stateError) return send({ error: "Could not verify subscription state" }, 503);
-    if (!subscription) return send({ error: "Start the free trial before checkout", code: "billing_trial_required" }, 409);
-    const trialActive = subscription.status === "trialing" && subscription.trial_ends_at &&
-      Date.parse(subscription.trial_ends_at) > Date.now();
-    if (trialActive) return send({ error: "Your free trial is still active", code: "billing_trial_active", trial_ends_at: subscription.trial_ends_at }, 409);
-    if (!["checkout_required", "expired", "past_due", "incomplete"].includes(subscription.status) &&
-        !(subscription.status === "trialing" && subscription.trial_ends_at && Date.parse(subscription.trial_ends_at) <= Date.now())) {
-      return send({ error: "This subscription is not eligible for checkout", code: "billing_checkout_not_due" }, 409);
+
+    const eligibility = checkoutEligibility({ subscription });
+    if (!eligibility.allowed) {
+      return send({ error: eligibility.message, code: eligibility.code, ...eligibility.extra }, eligibility.status);
     }
 
+    // Idempotent retries: the same requestId returns the same reference, never a
+    // second charge.
     const { data: existing, error: existingError } = await db
       .from("jd_billing_payments")
-      .select("provider_reference,status,checkout_url,checkout_expires_at")
+      .select(PAYMENT_COLUMNS)
       .eq("school_id", profile.school_id)
       .eq("request_id", body.requestId)
       .maybeSingle();
     if (existingError) return send({ error: "Could not load checkout request" }, 503);
+    if (existing?.status === "pending" && existing.plan_key && existing.plan_key !== plan.planKey) {
+      return send({ error: "This checkout request was created for a different plan", code: "billing_request_plan_mismatch" }, 409);
+    }
     if (existing?.checkout_url && existing.status === "pending") {
-      return send({ checkout_url: existing.checkout_url, reference: existing.provider_reference, reused: true });
+      return send({ checkout_url: existing.checkout_url, reference: existing.provider_reference, reused: true, plan_key: existing.plan_key, amount_minor: Number(existing.amount_minor), currency: existing.currency });
     }
     if (existing?.status === "pending") {
       return send({ error: "Checkout is still being initialised. Refresh billing before retrying.", code: "billing_checkout_in_progress" }, 409);
     }
+    if (existing?.status === "succeeded") {
+      return send({ verified: true, status: "succeeded", reference: existing.provider_reference, reused: true });
+    }
     if (existing) return send({ error: "This checkout request has already been used. Start a new request.", code: "billing_request_reused" }, 409);
 
-    // Only one outstanding Paystack checkout is allowed per workspace. This
-    // prevents repeated clicks or network retries from creating multiple payable links.
+    // One outstanding payable checkout per workspace.
     const { data: pendingCheckout, error: pendingCheckoutError } = await db.from("jd_billing_payments")
-      .select("provider_reference,checkout_url,checkout_expires_at,created_at,status")
+      .select(PAYMENT_COLUMNS)
       .eq("school_id", profile.school_id).eq("status", "pending")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (pendingCheckoutError) return send({ error: "Could not inspect an existing checkout", code: "billing_checkout_lookup_failed" }, 503);
-    if (pendingCheckout) {
-      const expiresAt = pendingCheckout.checkout_expires_at ? Date.parse(pendingCheckout.checkout_expires_at) : NaN;
-      if (pendingCheckout.checkout_url && Number.isFinite(expiresAt) && expiresAt > Date.now()) {
-        return send({ checkout_url: pendingCheckout.checkout_url, reference: pendingCheckout.provider_reference, reused: true });
-      }
 
-      // A pending link must not block a workspace forever after abandonment,
-      // a lost browser callback, or a failed attempt to persist the checkout URL.
-      // Reconcile only after the 30-minute checkout window has elapsed.
-      const createdAt = Date.parse(pendingCheckout.created_at || "");
-      const stale = Number.isFinite(createdAt) && Date.now() - createdAt >= 30 * 60 * 1000;
-      if (!stale) {
-        return send({ error: "Another checkout is still being initialised or remains payable. Refresh billing before retrying.", code: "billing_checkout_in_progress" }, 409);
-      }
-
-      const staleVerifyResponse = await fetch(
-        `https://api.paystack.co/transaction/verify/${encodeURIComponent(pendingCheckout.provider_reference)}`,
-        { headers: { Authorization: `Bearer ${secret}` } },
-      );
-      const staleVerifyResult = await staleVerifyResponse.json().catch(() => null);
-      const staleTransaction = staleVerifyResult?.data;
-      if (!staleVerifyResponse.ok || staleVerifyResult?.status !== true ||
-          staleTransaction?.reference !== pendingCheckout.provider_reference) {
-        console.error("Stale Paystack checkout could not be reconciled", { status: staleVerifyResponse.status });
-        return send({ error: "The previous checkout could not be reconciled with Paystack. No new checkout was created.", code: "billing_stale_checkout_unresolved" }, 503);
-      }
-
-      if (staleTransaction.status === "success") {
-        if (Number(staleTransaction.amount) !== Number(subscription.amount_minor) ||
-            staleTransaction.currency !== subscription.currency) {
-          return send({ error: "The previous Paystack payment does not match this workspace's subscription price.", code: "billing_stale_payment_mismatch" }, 409);
-        }
-        const { data: finalised, error: finaliseError } = await db.rpc("jd_billing_finalize_payment", {
-          p_school_id: profile.school_id,
-          p_reference: pendingCheckout.provider_reference,
-          p_amount_minor: Number(staleTransaction.amount),
-          p_currency: staleTransaction.currency,
-          p_paid_at: staleTransaction.paid_at || new Date().toISOString(),
-          p_customer_code: staleTransaction.customer?.customer_code || null,
-          p_actor_id: authData.user.id,
-          p_source_webhook_receipt_id: null,
-        });
-        if (finaliseError || !finalised?.verified) {
-          return send({ error: "The previous payment succeeded, but JD could not finish recording it. Contact support before retrying.", code: "billing_stale_payment_finalisation_pending" }, 503);
-        }
-        return send({ ...finalised, reconciled: true });
-      }
-
-      if (["failed", "abandoned"].includes(staleTransaction.status)) {
-        const { error: staleUpdateError } = await db.from("jd_billing_payments")
-          .update({ status: "failed" })
-          .eq("school_id", profile.school_id)
-          .eq("provider_reference", pendingCheckout.provider_reference)
-          .eq("status", "pending");
-        if (staleUpdateError) {
-          return send({ error: "Paystack confirmed the previous checkout failed, but JD could not reconcile it. No new checkout was created.", code: "billing_stale_checkout_update_failed" }, 503);
-        }
-      } else {
-        return send({ error: "Paystack still reports the previous checkout as pending. No duplicate checkout was created.", code: "billing_checkout_still_pending" }, 409);
-      }
+    const pending = resolvePendingCheckout({ pending: pendingCheckout, plan });
+    if (pending.action === "reuse") {
+      return send({ checkout_url: pending.checkoutUrl, reference: pending.reference, reused: true, plan_key: plan.planKey, amount_minor: plan.amountMinor, currency: plan.currency });
+    }
+    if (pending.action === "conflict") {
+      return send({ error: "Another checkout is still being initialised or remains payable. Refresh billing before retrying.", code: pending.code }, 409);
+    }
+    if (pending.action === "reconcile") {
+      const reconciled = await reconcilePendingCheckout({ db, secret, profile, reference: pending.reference, requestId: body.requestId, actorId: authData.user.id });
+      if (reconciled.handled && reconciled.response) return reconciled.response;
     }
 
-    // A Paystack plan overrides the transaction amount. Verify the provider-side
-    // amount, currency and cadence before creating a checkout that can charge a customer.
-    const planResponse = await fetch(`https://api.paystack.co/plan/${encodeURIComponent(planCode)}`, {
-      headers: { Authorization: `Bearer ${secret}` },
-    });
-    const planResult = await planResponse.json().catch(() => null);
-    const providerPlan = planResult?.data;
-    if (!planResponse.ok || planResult?.status !== true ||
-        providerPlan?.plan_code !== planCode ||
-        Number(providerPlan?.amount) !== Number(subscription.amount_minor) ||
-        providerPlan?.currency !== subscription.currency ||
-        providerPlan?.interval !== "monthly") {
-      console.error("Paystack plan configuration mismatch", {
-        status: planResponse.status,
-        currency: providerPlan?.currency,
-        interval: providerPlan?.interval,
+    const reference = generateReference();
+    const callback = new URL("/", appUrl);
+    callback.searchParams.set("billing", "paystack");
+    callback.searchParams.set("plan", plan.planKey);
+
+    let payload;
+    try {
+      payload = buildCheckoutRequest({
+        plan,
+        email: authData.user.email || "",
+        reference,
+        requestId: body.requestId,
+        callbackUrl: callback.toString(),
+        workspaceId: profile.school_id,
       });
-      return send({ error: "The configured Paystack plan does not match the workspace subscription price. Checkout is blocked.", code: "billing_plan_mismatch" }, 409);
+    } catch (error) {
+      return pricingError(error);
     }
-    const { error: planSaveError } = await db.from("jd_billing_subscriptions")
-      .update({ provider_plan_code: planCode, updated_at: new Date().toISOString() })
-      .eq("school_id", profile.school_id);
-    if (planSaveError) return send({ error: "Could not save the verified billing plan", code: "billing_plan_persist_failed" }, 503);
 
-    const reference = `JD${crypto.randomUUID().replaceAll("-", "")}`;
     const { error: insertError } = await db.from("jd_billing_payments").insert({
       school_id: profile.school_id,
       provider: "paystack",
       provider_reference: reference,
       request_id: body.requestId,
-      amount_minor: Number(subscription.amount_minor),
-      currency: subscription.currency,
+      amount_minor: plan.amountMinor,
+      currency: plan.currency,
+      plan_key: plan.planKey,
+      period_months: plan.periodMonths,
       status: "pending",
     });
     if (insertError) {
       if (insertError.code === "23505") return send({ error: "Checkout is already being initialised. Refresh billing and retry shortly.", code: "billing_checkout_in_progress" }, 409);
+      console.error("Could not reserve Builder checkout", insertError.code);
       return send({ error: "Could not reserve checkout" }, 503);
     }
 
-    const callback = new URL("/", appUrl);
-    callback.searchParams.set("billing", "paystack");
     const paystackResponse = await fetch("https://api.paystack.co/transaction/initialize", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: authData.user.email,
-        currency: subscription.currency,
-        reference,
-        plan: planCode,
-        callback_url: callback.toString(),
-        metadata: { product: "james-denning", request_id: body.requestId, workspace_id: profile.school_id },
-      }),
+      body: JSON.stringify(payload),
     });
     const providerResult = await paystackResponse.json().catch(() => null);
     if (!paystackResponse.ok || providerResult?.status !== true ||
-        typeof providerResult?.data?.authorization_url !== "string") {
+        typeof providerResult?.data?.authorization_url !== "string" ||
+        providerResult?.data?.reference !== reference) {
       await db.from("jd_billing_payments").update({ status: "failed" })
-        .eq("school_id", profile.school_id).eq("provider_reference", reference);
+        .eq("school_id", profile.school_id).eq("provider_reference", reference).eq("status", "pending");
       console.error("Paystack checkout initialisation failed", { status: paystackResponse.status, message: providerResult?.message });
       return send({ error: "Paystack could not initialise checkout", code: "billing_provider_checkout_failed" }, 502);
     }
@@ -350,67 +375,167 @@ Deno.serve(async (req: Request) => {
     const { error: saveError } = await db.from("jd_billing_payments").update({
       checkout_url: providerResult.data.authorization_url,
       checkout_expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-    }).eq("school_id", profile.school_id).eq("provider_reference", reference);
+    }).eq("school_id", profile.school_id).eq("provider_reference", reference).eq("status", "pending");
     if (saveError) {
       await db.from("jd_billing_payments").update({ status: "failed" })
         .eq("school_id", profile.school_id).eq("provider_reference", reference).eq("status", "pending");
       console.error("Could not persist Paystack checkout URL", saveError.code);
       return send({ error: "Checkout could not be safely saved. No payment link was returned; start a new checkout request.", code: "billing_checkout_persist_failed" }, 503);
     }
-    return send({ checkout_url: providerResult.data.authorization_url, reference, reused: false });
+    return send({
+      checkout_url: providerResult.data.authorization_url,
+      reference,
+      reused: false,
+      plan_key: plan.planKey,
+      period_months: plan.periodMonths,
+      amount_minor: plan.amountMinor,
+      currency: plan.currency,
+    });
   }
 
   if (body.action === "billing.checkout.verify") {
     const reference = typeof body.reference === "string" ? body.reference : "";
-    if (!/^[A-Za-z0-9.=\-]{8,100}$/.test(reference)) return send({ error: "Invalid payment reference" }, 400);
+    if (!isSafeReference(reference)) return send({ error: "Invalid payment reference" }, 400);
     const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
     if (!secret) return send({ error: "Paystack billing is not configured", code: "billing_provider_not_configured" }, 503);
 
     const { data: payment, error: paymentError } = await db
       .from("jd_billing_payments")
-      .select("id,provider_reference,amount_minor,currency,status")
+      .select(PAYMENT_COLUMNS)
       .eq("school_id", profile.school_id)
       .eq("provider_reference", reference)
       .maybeSingle();
-    if (paymentError || !payment) return send({ error: "Payment reference was not found for this workspace" }, 404);
-    if (payment.status === "succeeded") return send({ verified: true, status: "succeeded", reference, reused: true });
+    if (paymentError) return send({ error: "Could not load the payment record" }, 503);
+    if (!payment) return send({ error: "Payment reference was not found for this workspace" }, 404);
+    if (payment.status === "succeeded") return send({ verified: true, status: "succeeded", reference, reused: true, plan_key: payment.plan_key });
+
+    let plan = null;
+    try { plan = planForPayment(payment); } catch (error) { return pricingError(error); }
 
     const verifyResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: { Authorization: `Bearer ${secret}` },
     });
     const verifyResult = await verifyResponse.json().catch(() => null);
-    const transaction = verifyResult?.data;
-    if (!verifyResponse.ok || verifyResult?.status !== true ||
-        transaction?.reference !== reference || Number(transaction?.amount) !== Number(payment.amount_minor) ||
-        transaction?.currency !== payment.currency) {
+    if (!verifyResponse.ok || verifyResult?.status !== true) {
       return send({ verified: false, status: "unverified", error: "Payment details could not be verified" }, 409);
     }
-    if (transaction.status !== "success") {
-      if (["failed", "abandoned"].includes(transaction.status)) {
+
+    let outcome;
+    try {
+      outcome = verifyTransaction({ transaction: verifyResult.data, payment, plan, reference });
+    } catch (error) {
+      if (error instanceof BuilderCheckoutError) {
+        console.error("Paystack verification rejected", error.code);
+        return send({ verified: false, status: "unverified", error: error.message, code: `billing_${error.code}` }, error.status);
+      }
+      throw error;
+    }
+
+    if (!outcome.verified) {
+      if (outcome.failed) {
         const { error: failedUpdateError } = await db.from("jd_billing_payments").update({ status: "failed" })
           .eq("school_id", profile.school_id).eq("provider_reference", reference).eq("status", "pending");
         if (failedUpdateError) return send({ error: "Payment is not successful and its state could not be reconciled" }, 503);
       }
-      return send({ verified: false, status: transaction.status || "unverified", error: "Payment has not been verified as successful" }, 409);
+      return send({ verified: false, status: outcome.status, error: "Payment has not been verified as successful" }, 409);
     }
 
-    const paidAt = transaction.paid_at || new Date().toISOString();
     const { data: finalised, error: finaliseError } = await db.rpc("jd_billing_finalize_payment", {
       p_school_id: profile.school_id,
       p_reference: reference,
-      p_amount_minor: Number(transaction.amount),
-      p_currency: transaction.currency,
-      p_paid_at: paidAt,
-      p_customer_code: transaction.customer?.customer_code || null,
+      p_amount_minor: Number(verifyResult.data.amount),
+      p_currency: verifyResult.data.currency,
+      p_paid_at: outcome.paidAt,
+      p_customer_code: outcome.customerCode,
       p_actor_id: authData.user.id,
       p_source_webhook_receipt_id: null,
     });
     if (finaliseError || !finalised?.verified) {
       console.error("Verified payment finalisation failed", finaliseError?.code || "invalid_rpc_result");
-      return send({ error: "Payment was verified, but subscription finalisation is pending reconciliation" }, 503);
+      return send({ error: "Payment was verified, but subscription finalisation is pending reconciliation", code: "billing_finalisation_pending" }, 503);
     }
-    return send({ ...finalised, paid_at: paidAt });
+    // The RPC is authoritative; the local preview never overrides it.
+    return send({ ...finalised, paid_at: outcome.paidAt, plan_key: finalised.plan_key ?? payment.plan_key });
   }
 
   return send({ error: "Unsupported billing action" }, 400);
 });
+
+/**
+ * Reconcile a single stale pending checkout before allowing a replacement.
+ * Never creates a second payable link while one may still be live.
+ */
+async function reconcilePendingCheckout({ db, secret, profile, reference, requestId, actorId }: {
+  db: ReturnType<typeof createClient>;
+  secret: string;
+  profile: { school_id: string };
+  reference: string;
+  requestId: string;
+  actorId: string;
+}): Promise<{ handled: boolean; response?: Response }> {
+  const staleVerifyResponse = await fetch(
+    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+    { headers: { Authorization: `Bearer ${secret}` } },
+  );
+  const staleVerifyResult = await staleVerifyResponse.json().catch(() => null);
+  const staleTransaction = staleVerifyResult?.data;
+  if (!staleVerifyResponse.ok || staleVerifyResult?.status !== true || staleTransaction?.reference !== reference) {
+    console.error("Stale Paystack checkout could not be reconciled", { status: staleVerifyResponse.status });
+    return { handled: true, response: send({ error: "The previous checkout could not be reconciled with Paystack. No new checkout was created.", code: "billing_stale_checkout_unresolved" }, 503) };
+  }
+
+  const { data: stalePayment } = await db.from("jd_billing_payments")
+    .select(PAYMENT_COLUMNS)
+    .eq("school_id", profile.school_id)
+    .eq("provider_reference", reference)
+    .maybeSingle();
+  if (!stalePayment) {
+    return { handled: true, response: send({ error: "The previous checkout record is unavailable.", code: "billing_stale_checkout_missing" }, 503) };
+  }
+
+  let plan = null;
+  try { plan = planForPayment(stalePayment); } catch (error) { return { handled: true, response: pricingError(error) }; }
+
+  if (staleTransaction.status === "success") {
+    let outcome;
+    try {
+      outcome = verifyTransaction({ transaction: staleTransaction, payment: stalePayment, plan, reference });
+    } catch (error) {
+      if (error instanceof BuilderCheckoutError) {
+        return { handled: true, response: send({ error: "The previous Paystack payment does not match this workspace's plan.", code: `billing_${error.code}` }, error.status) };
+      }
+      throw error;
+    }
+    if (!outcome.verified) {
+      return { handled: true, response: send({ error: "The previous checkout is not payable and was not a success.", code: "billing_stale_checkout_unsuccessful" }, 409) };
+    }
+    const { data: finalised, error: finaliseError } = await db.rpc("jd_billing_finalize_payment", {
+      p_school_id: profile.school_id,
+      p_reference: reference,
+      p_amount_minor: Number(staleTransaction.amount),
+      p_currency: staleTransaction.currency,
+      p_paid_at: outcome.paidAt,
+      p_customer_code: outcome.customerCode,
+      p_actor_id: actorId,
+      p_source_webhook_receipt_id: null,
+    });
+    if (finaliseError || !finalised?.verified) {
+      return { handled: true, response: send({ error: "The previous payment succeeded, but JD could not finish recording it. Contact support before retrying.", code: "billing_stale_payment_finalisation_pending" }, 503) };
+    }
+    return { handled: true, response: send({ ...finalised, reconciled: true, requestId }) };
+  }
+
+  if (["failed", "abandoned"].includes(staleTransaction.status)) {
+    const { error: staleUpdateError } = await db.from("jd_billing_payments")
+      .update({ status: "failed" })
+      .eq("school_id", profile.school_id)
+      .eq("provider_reference", reference)
+      .eq("status", "pending");
+    if (staleUpdateError) {
+      return { handled: true, response: send({ error: "Paystack confirmed the previous checkout failed, but JD could not reconcile it. No new checkout was created.", code: "billing_stale_checkout_update_failed" }, 503) };
+    }
+    return { handled: false, response: undefined };
+  }
+
+  return { handled: true, response: send({ error: "Paystack still reports the previous checkout as pending. No duplicate checkout was created.", code: "billing_checkout_still_pending" }, 409) };
+}

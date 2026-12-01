@@ -144,3 +144,22 @@ Secret values are not exposed by the available Supabase management interface. Th
 4. Apply only an explicitly reviewed release set; never push unreviewed SQL blindly.
 5. Deploy dependent Edge Functions only after their required database objects exist.
 6. Verify the recorded migration versions, function versions, logs, and security/performance advisors after release.
+
+## Nigeria-first Builder NGN billing (2026-12-01)
+
+`20261201120000_jd_builder_ngn_plans.sql` adds NGN currency support to the billing
+tables, persists `plan_key`/`period_months` on `jd_billing_payments`, adds the
+server-side plan catalogue functions, and replaces `jd_billing_finalize_payment`
+with an idempotent version that extends an existing paid period instead of
+resetting it. Rollback reference:
+`supabase/rollback/20261201120000_jd_builder_ngn_plans.rollback.sql`.
+
+Not applied to production by this branch. Before applying: rehearse it against a
+copy of the live schema (it drops and re-adds three currency CHECK constraints
+and alters `jd_billing_payments`/`jd_billing_subscriptions`), confirm no NGN rows
+exist from an earlier manual test, and obtain explicit release approval.
+`PAYSTACK_PLATFORM_PLAN_CODE` is no longer required once this codepath is
+deployed — Builder checkout uses fixed-amount one-time NGN transactions.
+
+Tests: `npm run test:billing` and `npm run test:billing-database` (offline,
+PGlite; no charges).

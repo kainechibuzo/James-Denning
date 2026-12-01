@@ -1,7 +1,7 @@
 {
   "name": "james-denning",
   "version": "1.0.0",
-  "description": "JAMES-DENNING — Organization Operations Workspace",
+  "description": "JAMES-DENNING \u2014 Organization Operations Workspace",
   "private": true,
   "scripts": {
     "dev": "vite",
@@ -48,7 +48,7 @@
     "test:work-apps": "node --experimental-strip-types --test scripts/test-workspace-apps.mjs scripts/test-workspace-apps-database.mjs scripts/test-workspace-oauth-endpoint.mjs scripts/test-workspace-refresh.mjs",
     "test:connector-oauth": "node --experimental-strip-types --test scripts/test-connector-oauth.mjs scripts/test-connector-oauth-database.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-errors.mjs",
     "test:connector-tokens": "node --experimental-strip-types --test scripts/test-connector-tokens.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-database.mjs",
-    "test:billing": "node --test scripts/test-billing-config.mjs scripts/test-billing-foundation.mjs scripts/test-billing-ui.mjs",
+    "test:billing": "node --test scripts/test-billing-config.mjs scripts/test-billing-foundation.mjs scripts/test-billing-ui.mjs scripts/test-builder-pricing.mjs scripts/test-builder-checkout.mjs scripts/test-builder-billing-endpoint.mjs",
     "test:responses": "node --test scripts/test-response-protocol.mjs scripts/test-conversation-interactions-database.mjs scripts/test-interactive-chat-ui.mjs",
     "test:responses:layout": "node scripts/test-response-engine-layout.mjs",
     "test:discovery": "node --experimental-strip-types --test scripts/test-discovery-autonomy.mjs",
@@ -59,7 +59,8 @@
     "test:chat-attachments": "node --test scripts/test-chat-attachments.mjs",
     "test:jd-edge-contract": "node --experimental-strip-types --test scripts/test-jd-edge-deployment-contract.mjs scripts/test-jd-chat-attachments-service.mjs scripts/test-jd-project-business-service.mjs",
     "test:projects-hub": "node --test scripts/test-projects-hub.mjs",
-    "test:mode-sheet": "node --test scripts/test-mode-sheet.mjs"
+    "test:mode-sheet": "node --test scripts/test-mode-sheet.mjs",
+    "test:billing-database": "node --test scripts/test-builder-billing-database.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",

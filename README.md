@@ -14,6 +14,7 @@ Built as a React single-page application backed by Supabase.
 - [Master execution checklist](docs/JD_MASTER_EXECUTION_CHECKLIST.md) — eight phases, delivery order, evidence gates and the acceptance scorecard.
 - [Reconciled checklist status](docs/JD_CHECKLIST_STATUS.md) — every item mapped to code/evidence, gaps and next actions.
 - [Business foundation](documentation/JD_BUSINESS_FOUNDATION.md) — versioned Business DNA, SaaS definitions, draft workforce and billing policy.
+- [Commercial billing](documentation/JD_COMMERCIAL_BILLING.md) — Nigeria-first Builder plans (₦29,900 / ₦54,900 / ₦79,900 / ₦289,900), one-time Paystack NGN checkout, server-side pricing enforcement and prepaid subscription periods.
 - [Business portfolio](documentation/JD_BUSINESS_PORTFOLIO.md) — per-business workspaces: scoped chats, initiatives, memory and settings. Migration pending; degrades honestly until applied.
 - [Employee usage ledger](documentation/JD_EMPLOYEE_USAGE_LEDGER.md) — shadow budgets and usage events.
 - [Versioned agent registry](documentation/JD_AGENT_REGISTRY.md) — customisable specialist definitions, immutable evaluation evidence and independent tenant-private publication review. Contract checks are not operational employee evaluations.

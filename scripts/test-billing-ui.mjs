@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [app, page, navigation, endpoint, webhook, supabaseConfig] = await Promise.all([
+const [app, page, navigation, endpoint, webhook, supabaseConfig, planCatalogue] = await Promise.all([
   readFile(new URL("../src/AppDemo.jsx", import.meta.url), "utf8"),
   readFile(new URL("../src/pages/billing.jsx", import.meta.url), "utf8"),
   readFile(new URL("../src/config/workspace-navigation.mjs", import.meta.url), "utf8"),
   readFile(new URL("../supabase/functions/jd-billing/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../supabase/functions/jd-paystack-webhook/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../supabase/config.toml", import.meta.url), "utf8"),
+  readFile(new URL("../supabase/functions/_shared/jd-builder-plans.mjs", import.meta.url), "utf8"),
 ]);
 
 test("billing page is lazy-loaded and mounted only through the authorised billing route", () => {
@@ -22,29 +23,79 @@ test("billing UI starts trial and checkout only after explicit owner action", ()
   assert.match(page, /billing\.checkout\.create/);
   assert.match(page, /billing\.checkout\.verify/);
   assert.match(page, /Start 3-day free trial/);
-  assert.match(page, /Continue with Paystack/);
+  assert.match(page, /Continue to Paystack/);
   assert.match(page, /No payment has been taken/);
   assert.match(page, /checkoutEnabled/);
-  assert.match(page, /billing.subscription.cancel/);
-  assert.match(page, /billing.subscription.manage_link/);
+  assert.match(page, /billing\.subscription\.cancel/);
+  assert.match(page, /billing\.subscription\.manage_link/);
   assert.match(page, /Update payment method/);
-  assert.match(page, /Cancel subscription/);
-  assert.match(page, /Confirm cancellation/);
+  assert.match(page, /Cancel renewal|Cancel subscription/);
+  assert.match(page, /Confirm cancellation|Confirm/);
   assert.match(page, /checkout\.paystack\.com/);
   assert.doesNotMatch(page, /PAYSTACK_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY/);
 });
 
-test("checkout requires an expired trial and server-side Paystack configuration", () => {
-  assert.match(endpoint, /PAYSTACK_PLATFORM_PLAN_CODE/);
+test("the pricing selector shows all four NGN plans with duration, total, monthly equivalent and savings", () => {
+  for (const key of ["builder_1m", "builder_2m", "builder_3m", "builder_12m"]) {
+    assert.match(planCatalogue, new RegExp(key), `${key} must be in the catalogue`);
+  }
+  assert.match(page, /BUILDER_PLANS/);
+  assert.match(page, /role="radiogroup"/);
+  assert.match(page, /aria-checked=\{selected\}/);
+  assert.match(page, /jd-billing-plan-option\$\{selected \? " selected" : ""\}/);
+  assert.match(page, /naira\(plan\.amountMinor\)/);
+  assert.match(page, /monthlyEquivalentMinor\(plan\)/);
+  assert.match(page, /savingsPercent\(plan\)/);
+  assert.match(page, /One-time payment · no auto-renewal/);
+});
+
+test("checkout sends only the selected planKey and never an amount, currency or duration", () => {
+  assert.match(page, /action: "billing\.checkout\.create",\s*\n\s*requestId: crypto\.randomUUID\(\),\s*\n\s*planKey: selectedPlan\.planKey,/);
+  const checkoutCall = page.slice(page.indexOf('action: "billing.checkout.create"'), page.indexOf('action: "billing.checkout.create"') + 200);
+  assert.doesNotMatch(checkoutCall, /amount|currency|period|duration|months/i);
+});
+
+test("NGN is used end-to-end in the billing interface", () => {
+  assert.match(page, /Intl\.NumberFormat\(locale/);
+  assert.match(page, /en-NG/);
+  assert.match(page, /currency: code/);
+  assert.match(page, /formatNairaMinor/);
+  // The only USD render left is the separate agentic-usage meter.
+  const usdRenders = page.match(/money\([^)]*"USD"[^)]*\)/g) || [];
+  assert.equal(usdRenders.every((call) => call.includes("agentic.")), true, "Builder prices are never rendered in USD");
+  assert.match(page, /Historical invoices keep the currency they were issued in/);
+});
+
+test("prepaid, non-recurring messaging replaces the old USD 19 recurring copy", () => {
+  assert.match(page, /prepaid/i);
+  assert.match(page, /does not renew automatically/i);
+  assert.match(page, /no auto-renewal/i);
+  assert.match(page, /Access ends/);
+  assert.match(page, /Expiry|Access until|Access ends|ends/);
+  assert.doesNotMatch(page, /renews monthly/i);
+  assert.doesNotMatch(page, /Next billing date/i);
+  assert.doesNotMatch(page, /\$19\b/);
+  assert.doesNotMatch(page, /Cancel recurring subscription/);
+});
+
+test("the plan picker is mobile responsive", () => {
+  return readFile(new URL("../src/pages/billing.css", import.meta.url), "utf8").then((css) => {
+    assert.match(css, /\.jd-billing-plan-grid\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+    assert.match(css, /@media\(max-width:1000px\)\{\.jd-billing-plan-grid\{grid-template-columns:repeat\(2/);
+    assert.match(css, /@media\(max-width:430px\)\{\.jd-billing-plan-grid\{grid-template-columns:1fr\}/);
+    assert.match(css, /\.jd-billing-plan-option\.selected/);
+  });
+});
+
+test("checkout requires a finished trial and server-side Paystack configuration", () => {
   assert.match(endpoint, /JD_BILLING_CHECKOUT_ENABLED/);
-  assert.match(endpoint, /JD_BILLING_CANCEL_FLOW_ENABLED/);
-  assert.match(endpoint, /api\.paystack\.co\/plan\//);
-  assert.match(endpoint, /billing_plan_mismatch/);
   assert.match(endpoint, /PAYSTACK_SECRET_KEY/);
   assert.match(endpoint, /JD_APP_URL/);
-  assert.match(endpoint, /Your free trial is still active/);
-  assert.match(endpoint, /transaction\.status !== "success"/);
-  assert.match(endpoint, /transaction\?\.reference !== reference/);
+  assert.match(endpoint, /checkoutEligibility\(\{ subscription \}\)/);
+  assert.match(endpoint, /verifyTransaction\(\{ transaction: verifyResult\.data/);
+  // The recurring plan code and provider-side plan inspection are gone.
+  assert.doesNotMatch(endpoint, /PAYSTACK_PLATFORM_PLAN_CODE/);
+  assert.doesNotMatch(endpoint, /api\.paystack\.co\/plan\//);
 });
 
 test("webhook validates signatures and persists replay-safe receipts before processing", () => {
