@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,mkdirSync,cpSync,readFileSync,writeFileSync,readdirSync,existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -24,4 +24,4 @@ test('source planner skips identical deployed sources, catches changed and missi
  rmSync(resolve(remote,changed),{recursive:true,force:true});
  assert.ok(run().deploy.includes(changed));
 });
-test.after(()=>rmSync(temp,{recursive:true,force:true}));
+after(()=>rmSync(temp,{recursive:true,force:true}));
