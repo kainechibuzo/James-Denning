@@ -114,7 +114,7 @@ test('manual workflow defaults to artifact-only with migrations as an explicit o
  assert.match(workflow,/JD_RELEASE_MODE:.*direct-production/);
  assert.match(workflow,/JD_DIRECT_PRODUCTION_APPROVAL:.*inputs\\.direct_production/);
  assert.match(workflow,/JD_APPLY_MIGRATIONS:.*inputs\\.apply_migrations/);
- assert.match(workflow,/if: inputs\\.apply_migrations && !inputs\\.direct_production/);
+ assert.match(workflow,/if: inputs\.apply_migrations && !inputs\.direct_production/);
  assert.ok(workflow.includes('release_profile:'));
  assert.match(workflow,/supabase functions deploy "\$function_name" --project-ref "\$JD_BACKEND_PROJECT_REF" --workdir build\/jd-backend-release/);
  // Migration application is an explicit per-dispatch opt-in, gated behind the
