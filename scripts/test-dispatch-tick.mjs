@@ -57,7 +57,8 @@ test('migrations apply only through the reviewed release gates',()=>{
   assert.match(deploy,/supabase db push --remote="\$JD_BACKEND_PROJECT_REF" --password "\$SUPABASE_DB_PASSWORD" --skip-vault --yes/);
   assert.match(deploy,/needs SUPABASE_ACCESS_TOKEN configured in the release environment/);
   assert.doesNotMatch(deploy,/This workflow does not invoke workers, apply migrations/);
-  assert.match(autoRelease,/No deployment was dispatched/);\n  assert.doesNotMatch(autoRelease,/gh workflow run|deploy_functions=true|apply_migrations=true/);
+  assert.match(autoRelease,/No deployment was dispatched/);
+  assert.doesNotMatch(autoRelease,/gh workflow run|deploy_functions=true|apply_migrations=true/);
 });
 
 test('a missing db password skips loudly and never blocks a function release',()=>{
