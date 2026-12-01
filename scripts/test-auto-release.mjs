@@ -33,8 +33,13 @@ test('profile detection allowlists only the two reviewed function sets', () => {
 test('a detected profile still requires separate staging and production approvals', () => {
   assert.match(workflow, /No deployment was dispatched/);
   assert.match(workflow, /independent staging approval, staging acceptance, and then production approval/);
-  assert.ok(deploy.includes('options: [core, parity]'));
-  assert.match(deploy, /JD_BACKEND_STAGING_VERIFIED_SHA/);
-  assert.match(deploy, /release_stage/);
-  assert.match(deploy, /deploy-reviewed-jd-backend/);
+  // The production workflow is now a separately approved, manual catch-up.
+  // It intentionally has no release_stage inputs or staging-SHA dispatch path.
+  assert.match(deploy, /workflow_dispatch:/);
+  assert.match(deploy, /environment: supabase-production/);
+  assert.match(deploy, /JD_PRODUCTION_PROJECT_REF: thklwiybjuhrjqrrxyid/);
+  assert.match(deploy, /supabase functions download --project-ref/);
+  assert.match(deploy, /node scripts\/jd-edge-function-sync\.mjs --plan/);
+  assert.match(deploy, /supabase functions deploy/);
+  assert.doesNotMatch(deploy, /supabase db push|functions delete|--prune/);
 });
