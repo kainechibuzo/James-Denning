@@ -1,9 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TOKEN_CONNECTORS,tokenConnector,tokenEndpoint,validateConnectorToken} from '../supabase/functions/_shared/jd-connector-token-policy.mjs';
+import {AGENT200_MCP_ENDPOINT,TOKEN_CONNECTORS,tokenConnector,tokenEndpoint,validateConnectorToken} from '../supabase/functions/_shared/jd-connector-token-policy.mjs';
 import {CONNECTOR_CATALOGUE} from '../src/connectors/catalogue.mjs';
 import {readFileSync} from 'node:fs';
 const sql=readFileSync('supabase/migrations/20261118113318_jd_connector_pasted_tokens.sql','utf8');
+test('Agent200 is a fixed remote MCP gateway with server-side key auth',()=>{
+ assert.equal(AGENT200_MCP_ENDPOINT,'https://api.agent200.com/mcp/');
+ assert.equal(tokenEndpoint(AGENT200_MCP_ENDPOINT),true);
+ assert.equal(tokenEndpoint(AGENT200_MCP_ENDPOINT+'?key=secret'),false);
+ assert.equal(CONNECTOR_CATALOGUE.find(e=>e.id==='agent200').endpoint,null);
+ assert.equal(CONNECTOR_CATALOGUE.find(e=>e.id==='agent200').connection.auth,'server_secret');
+ const source=readFileSync('supabase/functions/jd-connect/index.ts','utf8');
+ assert.match(source,/body\.action===\"servers\.agent200_connect\"/);
+ assert.match(source,/Deno\.env\.get\(\"AGENT200_API_KEY\"\)/);
+ assert.match(source,/endpoint_url===AGENT200_MCP_ENDPOINT/);
+ assert.doesNotMatch(source,/body\.agent200ApiKey/);
+});
 for(const [id,p] of Object.entries(TOKEN_CONNECTORS))test(`${id}: pinned endpoint and sourced token instructions`,()=>{
  assert.equal(CONNECTOR_CATALOGUE.find(e=>e.id===id).endpoint,p.endpoint);
  assert.ok(sql.includes(`('${id}','${p.endpoint}'`),'DB and UI endpoint map agree');

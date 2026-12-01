@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CONNECTOR_CATALOGUE,CONNECTOR_CATEGORIES,HOSTED_CONNECTOR_COUNT,filterConnectors,canManageConnectors,connectorForEndpoint,connectionLabel,supportsHostedAuth} from '../src/connectors/catalogue.mjs';
 import {mentionAt,insertComposerText,connectedChoices} from '../src/chat/composer-tools.mjs';
-test('78 distinct directory entries, eight business areas, no fabricated connection',()=>{
- assert.equal(CONNECTOR_CATALOGUE.length,78);assert.equal(CONNECTOR_CATEGORIES.length,8);
- assert.equal(new Set(CONNECTOR_CATALOGUE.map(c=>c.id)).size,78);
- for(const c of CONNECTOR_CATALOGUE){assert.equal(c.compatibility,'not_verified');assert.ok(['community_listed','native_api','provider_documented'].includes(c.listingStatus));assert.equal(new URL(c.sourceUrl).protocol,'https:');assert.ok(c.connection.note);if(!c.endpoint)assert.ok(['manual','native'].includes(c.connection.kind));}
+test('79 distinct directory entries, eight business areas, no fabricated connection',()=>{
+ assert.equal(CONNECTOR_CATALOGUE.length,79);assert.equal(CONNECTOR_CATEGORIES.length,8);
+ assert.equal(new Set(CONNECTOR_CATALOGUE.map(c=>c.id)).size,79);
+ for(const c of CONNECTOR_CATALOGUE){assert.equal(c.compatibility,'not_verified');assert.ok(['community_listed','native_api','provider_documented'].includes(c.listingStatus));assert.equal(new URL(c.sourceUrl).protocol,'https:');assert.ok(c.connection.note);if(!c.endpoint)assert.ok(['manual','native','gateway'].includes(c.connection.kind));}
  const sources=JSON.parse(readFileSync('docs/evidence/2026-11-16-composer-connectors/source-link-checks.json'));
  assert.equal(sources.length,70);assert.ok(sources.every(s=>s.retrieved&&s.metadata.archived===false));
 });

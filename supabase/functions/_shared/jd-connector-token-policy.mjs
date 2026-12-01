@@ -1,5 +1,6 @@
 // Reviewed hosted bearer-token routes. Never accept a client-supplied endpoint.
 // OAuth-only and local/stdio services deliberately have no token preset.
+export const AGENT200_MCP_ENDPOINT='https://api.agent200.com/mcp/';
 export const TOKEN_CONNECTORS=Object.freeze({
  github:{name:'GitHub',endpoint:'https://api.githubcopilot.com/mcp/',label:'Personal access token',credentialUrl:'https://github.com/settings/personal-access-tokens/new',docsUrl:'https://github.com/github/github-mcp-server#remote-github-mcp-server',steps:['Create a fine-grained personal access token named JD with an expiry.','Choose only the repositories JD needs. Start with read-only Contents and Metadata; add other permissions only for tasks you intend to use. Your organisation may require approval.','Generate the token, copy it, then return here and paste it below.'],warning:'This is a GitHub personal access token, not a GitHub OAuth client secret. Token permissions limit which tools work.'},
  linear:{name:'Linear',endpoint:'https://mcp.linear.app/mcp/readonly',label:'Personal API key',credentialUrl:'https://linear.app/settings/api',docsUrl:'https://linear.app/docs/mcp',steps:['Open Settings → Security & access → Personal API keys.','Create a key for JD with only Read permission and the teams you need.','Copy the key and paste it below.'],warning:'JD uses Linear’s read-only MCP endpoint.'},
@@ -9,7 +10,7 @@ export const TOKEN_CONNECTORS=Object.freeze({
  context7:{name:'Context7',endpoint:'https://mcp.context7.com/mcp',label:'API key',credentialUrl:'https://context7.com/dashboard',docsUrl:'https://github.com/upstash/context7',steps:['Sign in to the Context7 dashboard.','Create a dedicated API key for JD.','Copy the key and paste it below.'],warning:'Provider quotas and plan limits still apply.'},
 });
 export function tokenConnector(id){return typeof id==='string'&&Object.hasOwn(TOKEN_CONNECTORS,id)?TOKEN_CONNECTORS[id]:null;}
-export function tokenEndpoint(endpoint){return Object.values(TOKEN_CONNECTORS).some(p=>p.endpoint===endpoint);}
+export function tokenEndpoint(endpoint){return endpoint===AGENT200_MCP_ENDPOINT||Object.values(TOKEN_CONNECTORS).some(p=>p.endpoint===endpoint);}
 export function validateConnectorToken(value){
  if(typeof value!=='string')throw Error('Paste the provider token.');
  const token=value.trim();
