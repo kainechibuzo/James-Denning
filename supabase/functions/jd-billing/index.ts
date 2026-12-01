@@ -39,15 +39,15 @@ async function finaliseVerifiedPayment({ db, schoolId, reference, transaction, o
   db: BillingDb;
   schoolId: string;
   reference: string;
-  transaction: { amount?: unknown; currency?: unknown };
+  transaction: { amount: number; currency: string };
   outcome: { paidAt?: string | null; customerCode?: string | null };
   actorId: string;
 }) {
   const { data, error } = await db.rpc("jd_billing_finalize_payment", {
     p_school_id: schoolId,
     p_reference: reference,
-    p_amount_minor: Number(transaction.amount),
-    p_currency: String(transaction.currency),
+    p_amount_minor: transaction.amount,
+    p_currency: transaction.currency,
     p_paid_at: outcome.paidAt ?? null,
     p_customer_code: outcome.customerCode ?? null,
     p_actor_id: actorId,
