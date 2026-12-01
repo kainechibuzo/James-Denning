@@ -48,13 +48,19 @@ jobs:
             exit 0
           fi
           FILES=$(gh api "repos/${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
-          NON_CI_FILES=$(printf '%s\n' "$FILES" | grep -Ev '^(deno[.]lock|\.github/workflows/(jd-edge-bundle-validation|auto-release|ci|verify|deploy)[.]yml|scripts/test-[^/]+[.]mjs|supabase/functions/_shared/[^/]+[.]test[.]ts)$' || true)
-          if [ -z "$NON_CI_FILES" ]; then
-            echo "This pull request changes only CI validation and dependency-lock files; automatic production deployment is intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+          CORE_FILES=$(printf '%s\n' "$FILES" | grep -E '^supabase/functions/(jd-automation|jd-execution-worker|jd-mcp)/' || true)
+          PARITY_FILES=$(printf '%s\n' "$FILES" | grep -E '^supabase/functions/(jd-connect|scheduled-digest|send-email|send-email-batch|manage-account)/' || true)
+          if [ -n "$CORE_FILES" ] && [ -z "$PARITY_FILES" ]; then
+            PROFILE=core
+          elif [ -n "$PARITY_FILES" ] && [ -z "$CORE_FILES" ]; then
+            PROFILE=parity
           else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "No unambiguous reviewed Edge Function source set changed (or both profiles changed). Automatic deployment is skipped; use the protected manual workflow and select the exact profile after review." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            PROFILE=none
           fi
+          echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
+          if [ "$PROFILE" != none ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; fi
           echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
@@ -63,6 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           gh workflow run deploy.yml --ref master \
+            -f release_profile="${{ steps.pr.outputs.profile }}" \\
             -f release_stage=production \
             -f release_sha="${{ steps.pr.outputs.sha }}" \
             -f confirmation=deploy-reviewed-jd-backend \
