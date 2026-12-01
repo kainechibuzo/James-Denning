@@ -43,7 +43,7 @@ function collectExpected(functionName){
  return files;
 }
 function readRemote(functionName,key){
- const path=key.startsWith('_shared/')?resolve(remoteRoot,functionName,key):resolve(remoteRoot,functionName,key.slice(2));
+ const path=key.startsWith('_shared/')?resolve(remoteRoot,key):resolve(remoteRoot,functionName,key.slice(2));
  if(relative(remoteRoot,path).startsWith('..'))throw new Error('Remote path escaped download directory.');
  return exists(path)?readFileSync(path,'utf8'):null;
 }
