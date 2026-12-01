@@ -1,4 +1,4 @@
-import {tokenConnector,tokenEndpoint,validateConnectorToken} from "../_shared/jd-connector-token-policy.mjs";
+import {AGENT200_MCP_ENDPOINT,tokenConnector,tokenEndpoint,validateConnectorToken} from "../_shared/jd-connector-token-policy.mjs";
 import {connectorOAuthToken,connectorOAuthKey,prepareConnectorRevocation} from "../_shared/jd-connector-oauth.ts";
 import {canUseConnector,MCP_OAUTH_PROVIDERS} from "../_shared/jd-connector-oauth-policy.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -50,6 +50,7 @@ Deno.serve(async req=>{
  };
  const getToken=async(id:string,expectedGeneration?:number)=>{
   const server=await getServer(id);
+  if(server.endpoint_url===AGENT200_MCP_ENDPOINT){const agentKey=Deno.env.get("AGENT200_API_KEY")?.trim();if(!agentKey)throw new Error("Agent200 is not configured. Add AGENT200_API_KEY to Supabase Edge Function secrets.");return agentKey;}
   if(server.oauth_provider_id){if(expectedGeneration!==undefined&&server.oauth_generation!==expectedGeneration)throw new Error("Connection changed before execution. Request approval again.");return connectorOAuthToken(db,server);}
   const {data,error}=await db.from("jd_connector_credentials").select("encrypted_bearer_token").eq("server_id",id).eq("school_id",school).maybeSingle();
   if(error)throw new Error("Could not load connector credentials");
@@ -169,7 +170,7 @@ Deno.serve(async req=>{
   }
  };
  try{
-  if(body.action==="catalog")return send({protocol:"MCP Streamable HTTP",transport:"HTTPS",approvalPolicy:"OAuth connections require human approval for every untrusted or write-capable tool. Legacy/custom grants retain their existing separate policy.",providers:Object.values(MCP_OAUTH_PROVIDERS).map(p=>p.name),nativeApps:["Google Workspace","Microsoft 365"],hostAllowlistConfigured:allowed.length>0});
+  if(body.action==="catalog")return send({protocol:"MCP Streamable HTTP",transport:"HTTPS",approvalPolicy:"OAuth connections require human approval for every untrusted or write-capable tool. Legacy/custom grants retain their existing separate policy.",providers:Object.values(MCP_OAUTH_PROVIDERS).map(p=>p.name),managedGateways:["Agent200"],nativeApps:["Google Workspace","Microsoft 365"],hostAllowlistConfigured:allowed.length>0});
   if(body.action==="servers.list"){
    const {data,error}=await db.from("jd_connector_servers").select("id,name,host,endpoint_url,status,protocol_version,server_info,last_connected_at,last_error_code,created_at,oauth_provider_id,access_owner_user_id,oauth_actor_id").eq("school_id",school).order("created_at",{ascending:false});
    if(error)throw error;
@@ -212,6 +213,29 @@ Deno.serve(async req=>{
    if(error||!server)throw new Error("Could not register public access; inspect existing connections before retrying");
    try{const tools=await refreshTools(server,"");await audit("connector.public.connected",{server_id:server.id,provider_id:body.providerId});return send({server,tools});}
    catch{throw new Error("Public tool discovery failed. No working connection confirmed. Inspect My connections.");}
+  }
+  if(body.action==="servers.agent200_connect"){
+   if(internal||!["owner","admin"].includes(String(profile.role)))return send({error:"Only a signed-in owner or admin can connect Agent200"},403);
+   const agentKey=Deno.env.get("AGENT200_API_KEY")?.trim();
+   if(!agentKey)return send({error:"Agent200 is not configured. Add AGENT200_API_KEY to Supabase Edge Function secrets and redeploy jd-connect."},503);
+   const endpoint=validateMcpEndpoint(AGENT200_MCP_ENDPOINT,["api.agent200.com"]);
+   const {data:existing,error:lookupError}=await db.from("jd_connector_servers").select("id,school_id,name,endpoint_url,host,status,protocol_version,server_info,oauth_provider_id,access_owner_user_id,oauth_actor_id,oauth_generation,updated_at").eq("school_id",school).eq("endpoint_url",endpoint.toString()).eq("access_owner_user_id",actor).maybeSingle();
+   if(lookupError)throw new Error("Could not check the Agent200 connection");
+   let server=existing;
+   if(!server){
+    const {data:created,error:createError}=await db.from("jd_connector_servers").insert({school_id:school,name:"Agent200",endpoint_url:endpoint.toString(),host:endpoint.hostname,status:"error",created_by:actor,access_owner_user_id:actor}).select("id,school_id,name,endpoint_url,host,status,protocol_version,server_info,oauth_provider_id,access_owner_user_id,oauth_actor_id,oauth_generation,updated_at").single();
+    if(createError||!created)throw new Error("Could not register the private Agent200 connection");
+    server=created;
+   }
+   try{
+    const tools=await refreshTools(server,agentKey);
+    const auditResult=await audit("connector.agent200.connected",{server_id:server.id,tool_count:tools.length});
+    if(auditResult.error)throw new Error("Agent200 tools were discovered, but the connection audit could not be recorded");
+    return send({server:{id:server.id,name:"Agent200",status:"connected"},tools,notice:"Agent200 connected. Enable services and tools in the Agent200 dashboard; users may need to authorize each service there."},existing?200:201);
+   }catch{
+    await db.from("jd_connector_servers").update({status:"error",last_error_code:"AGENT200_CONNECTION_FAILED",updated_at:new Date().toISOString()}).eq("id",server.id).eq("school_id",school);
+    return send({error:"Agent200 connection was not confirmed. Check the API key and enabled services/tools in Agent200, then retry."},502);
+   }
   }
   if(body.action==="servers.token_setup"){
    const preset=tokenConnector(body.providerId);
