@@ -128,8 +128,8 @@ jobs:
           {
             echo "## JD production Edge Function catch-up"
             echo ""
-            printf '- Source commit: %s\\n' "$GITHUB_SHA"
-            printf '- Production project: %s\\n' "$JD_PRODUCTION_PROJECT_REF"
+            printf -- '- Source commit: %s\n' "$GITHUB_SHA"
+            printf -- '- Production project: %s\n' "$JD_PRODUCTION_PROJECT_REF"
             if [[ -f "$RUNNER_TEMP/jd-edge-plan.json" ]]; then
               echo ""
               echo '### Initial comparison'
