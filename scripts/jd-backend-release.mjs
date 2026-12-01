@@ -18,6 +18,7 @@ export function validateBackendRelease(input){
  if(!['staging','production'].includes(input.stage))fail('Choose an explicit staging or production release.');
  const releaseMode=input.releaseMode||'staged';
  if(!['staged','direct-production'].includes(releaseMode))fail('Choose an explicit supported release mode.');
+ if(releaseMode==='direct-production'&&input.applyMigrations===true)fail('Direct production parity releases must not apply database migrations.');
  const releaseProfile=input.releaseProfile||'core';
  const selectedFunctions=functionsForProfile(releaseProfile);
  if(!sha(input.sourceSha)||input.sourceSha!==input.expectedSha)fail('Release SHA must match the checked-out commit exactly.');
@@ -111,7 +112,7 @@ export function verifyBackendArtifact(root,plan){
  return manifest;
 }
 export function releaseInputFromEnvironment(env,sourceSha){
- return {stage:env.JD_RELEASE_STAGE,releaseMode:env.JD_RELEASE_MODE||'staged',directProductionApproval:env.JD_DIRECT_PRODUCTION_APPROVAL==='true',releaseProfile:env.JD_RELEASE_PROFILE||'core',sourceSha,expectedSha:env.JD_RELEASE_EXPECTED_SHA,approvedSha:env.JD_BACKEND_RELEASE_APPROVED_SHA,confirmation:env.JD_RELEASE_CONFIRMATION,approvalReference:env.JD_BACKEND_APPROVAL_REFERENCE,projectRef:env.JD_BACKEND_PROJECT_REF,stagingProjectRef:env.JD_STAGING_PROJECT_REF,stagingVerifiedSha:env.JD_BACKEND_STAGING_VERIFIED_SHA};
+ return {stage:env.JD_RELEASE_STAGE,releaseMode:env.JD_RELEASE_MODE||'staged',directProductionApproval:env.JD_DIRECT_PRODUCTION_APPROVAL==='true',applyMigrations:env.JD_APPLY_MIGRATIONS==='true',releaseProfile:env.JD_RELEASE_PROFILE||'core',sourceSha,expectedSha:env.JD_RELEASE_EXPECTED_SHA,approvedSha:env.JD_BACKEND_RELEASE_APPROVED_SHA,confirmation:env.JD_RELEASE_CONFIRMATION,approvalReference:env.JD_BACKEND_APPROVAL_REFERENCE,projectRef:env.JD_BACKEND_PROJECT_REF,stagingProjectRef:env.JD_STAGING_PROJECT_REF,stagingVerifiedSha:env.JD_BACKEND_STAGING_VERIFIED_SHA};
 }
 function main(){
  const action=process.argv[2];if(!['--prepare','--verify'].includes(action)||process.argv.length!==3)fail('Use --prepare or --verify only. No deployment or migration command is supported.');
