@@ -13,10 +13,13 @@ const attachmentMigrationPath = "../supabase/migrations_pending/20261129233000_j
 const attachmentMigration = read(attachmentMigrationPath);
 
 test("production direct-release commands pass the optional --remote value with equals syntax", () => {
-  for (const fn of ["jd-execution-worker", "jd-automation", "jd-mcp"]) {
+  for (const fn of ["jd-execution-worker", "jd-automation", "jd-mcp", "jd-connect"]) {
     assert.match(directRelease, new RegExp(`supabase functions deploy ${fn} --use-api --yes --remote=\\"\\$PROJECT_REF\\"`));
   }
   assert.doesNotMatch(directRelease, /supabase functions deploy [^\\n]+ --remote \\\"\\$PROJECT_REF\\\"/);
+  assert.match(directRelease, /supabase\/functions\/jd-connect\/index\.ts/);
+  assert.match(directRelease, /\[functions\.jd-connect\]/);
+  assert.match(directRelease, /Functions deployed: jd-execution-worker, jd-automation, jd-mcp, jd-connect/);
 });
 
 test("jd-automation source routes project and business APIs", () => {
