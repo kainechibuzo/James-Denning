@@ -17,8 +17,8 @@ Reconciled against the live `supabase_migrations.schema_migrations` history on 2
 
 ## Reconciliation result (post-2026-11-26 remediation)
 
-- Remote production migration records: 135 (verified against the live ledger on 2026-12-01)
-- Local forward migration files in `supabase/migrations/`: 124 (all 124 filenames match production versions; 0 local-only versions)
+- Remote production migration records: 136 (verified against the live ledger on 2026-12-01)
+- Local forward migration files in `supabase/migrations/`: 125 (all 125 filenames match production versions; 0 local-only versions)
 - Pending/unapplied migration SQL files in `supabase/migrations_pending/`: 0
 - Remote records without a standalone local forward SQL file: 11 (9 inline hardening/backfill records plus 2 skill-import pause records; each is listed below)
 
@@ -60,6 +60,9 @@ Two local filenames were corrected to match versions already recorded in product
 - 20261127230000_jd_admin_intelligence_snapshot.sql → 20261128101041_jd_admin_intelligence_snapshot.sql
 
 The chat-attachments migration was reconciled without reapplying SQL: the pending file `20261129233000_jd_chat_attachments.sql` was moved to `supabase/migrations/20261130054525_jd_chat_attachments.sql`, matching the production ledger. Live checks on 2026-12-01 confirmed the table columns, constraints, indexes, RLS enablement, service-role-only table grants, private bucket, size limit, and MIME allowlist. No production migration was executed during this reconciliation.
+
+
+A production security fix was applied on 2026-12-01 as migration `20261201091817_revoke_client_execute_team_usage_trigger`: the `SECURITY DEFINER` trigger function `public.jd_workforce_apply_team_usage_budget()` had its `EXECUTE` grant revoked from `PUBLIC`, `anon`, and `authenticated`; its existing `service_role` grant and trigger remain intact. Live privilege checks confirmed `anon` and `authenticated` cannot execute it, while `service_role` and `postgres` can. The migration file uses the exact version returned by the production ledger.
 
 ## Rehearsed & applied migrations (2026-11-26)
 
