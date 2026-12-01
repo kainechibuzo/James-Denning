@@ -23,15 +23,15 @@ test("production direct-release commands pass the optional --remote value with e
   assert.match(directRelease, /Functions deployed: jd-execution-worker, jd-automation, jd-mcp, jd-connect/);
 });
 
-test("migration dry-run and apply use the CLI's explicit --remote value syntax", () => {
-  const commands=deployWorkflow.split(/\r?\n/).filter(line=>line.trim().startsWith('supabase db push '));
-  assert.equal(commands.length,2);
-  assert.ok(commands.every(command=>command.includes('--remote="$JD_BACKEND_PROJECT_REF"')));
-  assert.ok(commands[0].includes('--dry-run'));
-  assert.ok(!commands[1].includes('--dry-run'));
-  assert.doesNotMatch(deployWorkflow,/supabase db push --remote\s+\"/);
+test("production catch-up workflow compares and deploys Edge Functions without applying migrations", () => {
+  assert.match(deployWorkflow, /workflow_dispatch/);
+  assert.match(deployWorkflow, /supabase functions download --project-ref/);
+  assert.match(deployWorkflow, /node scripts\\/jd-edge-function-sync\\.mjs --plan/);
+  assert.match(deployWorkflow, /supabase functions deploy/);
+  assert.match(deployWorkflow, /Re-download production source and verify catch-up is complete/);
+  assert.doesNotMatch(deployWorkflow, /supabase db push/);
+  assert.doesNotMatch(deployWorkflow, /functions delete|--prune/);
 });
-
 test("jd-automation source routes project and business APIs", () => {
   assert.match(automation, /handleProjects/);
   assert.match(automation, /handleBusinesses/);
