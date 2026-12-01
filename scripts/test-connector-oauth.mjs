@@ -30,9 +30,17 @@ test('OAuth errors are sanitized and JSON responses bounded',async()=>{
  await assert.rejects(oauthJson(new Response('not json')),/invalid/);
 });
 test('private/shared access check never shares a private account with another manager',()=>{assert.equal(canUseConnector({access_owner_user_id:'a'},'a'),true);assert.equal(canUseConnector({access_owner_user_id:'a'},'b'),false);assert.equal(canUseConnector({access_owner_user_id:null},'b'),true);assert.equal(canUseConnector(null,'b'),false);});
-test('every priority service has a real sourced local logo, not generated initials',()=>{
- for(const id of PRIORITY_CONNECTOR_IDS){assert.ok(logos[id],id);const svg=readFileSync('public'+logos[id].file,'utf8');assert.match(svg,/<svg/);assert.doesNotMatch(svg,/<script|<foreignObject|href=/i);assert.ok(logos[id].source);}
+test('priority services use sourced logos or the documented generic MCP fallback',()=>{
+ const notice=readFileSync('public/connectors/NOTICE.md','utf8');
+ assert.match(notice,/Services without a sourced logo use the explicitly labelled generic MCP mark/);
+ for(const id of PRIORITY_CONNECTOR_IDS){
+  const logo=logos[id],file=logo?.file||'/connectors/mcp.svg';
+  const svg=readFileSync('public'+file,'utf8');assert.match(svg,/<svg/);assert.doesNotMatch(svg,/<script|<foreignObject|href=/i);
+  if(logo)assert.ok(logo.source,id);
+  else assert.equal(id,'agent200','only the managed gateway may use the generic MCP fallback');
+ }
  assert.equal(logos.github.file,'/connectors/github.svg');
+ assert.equal(logos.agent200,undefined,'do not present an unsourced mark as Agent200 branding');
 });
 const key=Buffer.alloc(32,9).toString('base64'),now=Date.parse('2026-11-18T10:00:00Z');
 async function refreshFixture({claim=true,save=true,expiry=new Date(now-1000).toISOString(),refresh='old-refresh',status=200}={}){
