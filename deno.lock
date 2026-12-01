@@ -2973,7 +2973,7 @@
     "https://esm.sh/core-util-is@1.0.3/denonext/core-util-is.mjs": "cfcf1ae63d56751cbe4b3b90b90b7eea577c5380c4adc272ddea4b7db2bdbbf2",
     "https://esm.sh/core-util-is@1.0.3?target=denonext": "6c72958f8a1c8f42016b48c984a0f3d799ea1e0cd321f499fec0bf8db916c17f",
     "https://esm.sh/docx@8.5.0": "64f9a5d7bc49cb41ec790a6ae1db6ae4a3c3310e97bc122873ac3410fac79431",
-    "https://esm.sh/docx@8.5.0/denonext/docx.mjs": "4d2d53cf8db9a509b4e358d2f9de6b2ce31f15fb2bd97163b6bbcc5def14e55a",
+    "https://esm.sh/docx@8.5.0/denonext/docx.mjs": "3fbc4d13af30a77837e23f78886f82f296140c7c40aca5135539634452e19636",
     "https://esm.sh/iceberg-js@0.8.1/denonext/iceberg-js.mjs": "d839d81a2e3966500ca2cdd0c1cb458e9608bacfc91f7bb67a69b2e878dcdb4f",
     "https://esm.sh/iceberg-js@0.8.1?target=denonext": "58c849d7fe2bf4eca4a84eb501e83c161a7d8c34ca1bec15a962b3bec3062633",
     "https://esm.sh/immediate@3.0.6/denonext/immediate.mjs": "7148ba33cb905f7aca49affbacfa6a8257cd6b89e8c3c7c728d2d0387b4cce29",
