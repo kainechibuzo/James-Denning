@@ -23,7 +23,7 @@ test('parity profile contains exactly the five stale functions and preserves eac
  const root=fixture('parity'),{output,manifest}=writeBackendArtifact(root,parity);
  assert.equal(verifyBackendArtifact(root,parity).releaseProfile,'parity');
  assert.deepEqual(manifest.functions,[...PARITY_REPAIR_FUNCTIONS]);
- const paths=manifest.files.map(f=>f.path);
+ const paths=manifest.files.map(f=>f.path);assert.ok(paths.includes('deno.lock'));
  const dirs=new Set(paths.filter(p=>p.startsWith('supabase/functions/')).map(p=>p.split('/')[2]));
  assert.deepEqual([...dirs].sort(),['_shared',...PARITY_REPAIR_FUNCTIONS].sort());
  assert.ok(paths.includes('supabase/functions/jd-connect/index.ts'));
@@ -60,7 +60,7 @@ test('CI nested staging copies runtime MJS helpers as well as TypeScript',()=>{
 });
 test('real source bundle includes current fixes and nested worker dependencies but no SQL/secrets/unrelated functions',()=>{
  const root=fixture();const {output,manifest}=writeBackendArtifact(root,plan);assert.equal(verifyBackendArtifact(root,plan).sourceSha,sourceSha);
- const paths=manifest.files.map(f=>f.path);
+ const paths=manifest.files.map(f=>f.path);assert.ok(paths.includes('deno.lock'));
  for(const required of ['supabase/functions/_shared/jd-agent-registry-service.ts','supabase/functions/_shared/jd-agent-registry.mjs','supabase/functions/jd-execution-worker/_shared/jd-agent-registry.mjs','supabase/functions/_shared/jd-usage-service.ts','supabase/functions/_shared/jd-usage-observer.mjs','supabase/functions/jd-execution-worker/_shared/jd-usage-observer.mjs','supabase/functions/_shared/jd-foundation-service.ts','supabase/functions/jd-execution-worker/_shared/jd-foundation-service.ts','supabase/functions/jd-execution-worker/_shared/jd-business-foundation.mjs','supabase/functions/jd-execution-worker/_shared/jd-research-provider.mjs','supabase/functions/_shared/jd-agent-architect.mjs','supabase/functions/jd-execution-worker/_shared/jd-agent-architect.mjs','supabase/functions/_shared/jd-execution-cancellation.mjs','supabase/functions/jd-execution-worker/_shared/jd-execution-cancellation.mjs','supabase/functions/_shared/jd-task-assignment-release.mjs','supabase/functions/_shared/jd-capability-contract.ts','supabase/functions/jd-execution-worker/_shared/jd-agent-runtime.ts','supabase/functions/jd-execution-worker/_shared/jd-task-assignment-release.mjs'])assert.ok(paths.includes(required));
  assert.ok(paths.every(p=>!p.includes('/migrations/')&&!p.endsWith('.sql')&&!p.endsWith('.test.ts')&&!p.includes('.env')));
  const functionDirs=new Set(paths.filter(p=>p.startsWith('supabase/functions/')).map(p=>p.split('/')[2]));assert.deepEqual([...functionDirs].sort(),['_shared',...RELEASE_FUNCTIONS].sort());
