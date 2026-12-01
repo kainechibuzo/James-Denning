@@ -9,10 +9,10 @@ const temp=mkdtempSync(join(tmpdir(),'jd-edge-sync-'));
 test('source planner skips identical deployed sources, catches changed and missing functions, and never prunes remote-only functions',()=>{
  const remote=resolve(temp,'remote/supabase/functions');mkdirSync(remote,{recursive:true});
  const localNames=readdirSync(local,{withFileTypes:true}).filter(x=>x.isDirectory()&&!x.name.startsWith('_')).map(x=>x.name);
+ cpSync(resolve(local,'_shared'),resolve(remote,'_shared'),{recursive:true});
  for(const name of localNames){
   const dest=resolve(remote,name);mkdirSync(dest,{recursive:true});
   cpSync(resolve(local,name),dest,{recursive:true});
-  cpSync(resolve(local,'_shared'),resolve(dest,'_shared'),{recursive:true});
   const entry=resolve(dest,'index.ts');
   if(existsSync(entry))writeFileSync(entry,readFileSync(entry,'utf8').replaceAll('../_shared/','./_shared/'));
  }
