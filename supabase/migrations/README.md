@@ -17,8 +17,8 @@ Reconciled against the live `supabase_migrations.schema_migrations` history on 2
 
 ## Reconciliation result (post-2026-11-26 remediation)
 
-- Remote production migration records: 136 (verified against the live ledger on 2026-12-01)
-- Local forward migration files in `supabase/migrations/`: 125 (all 125 filenames match production versions; 0 local-only versions)
+- Remote production migration records: 137 (verified against the live ledger on 2026-12-01)
+- Local forward migration files in `supabase/migrations/`: 126 (all 126 filenames match production versions; 0 local-only versions)
 - Pending/unapplied migration SQL files in `supabase/migrations_pending/`: 0
 - Remote records without a standalone local forward SQL file: 11 (9 inline hardening/backfill records plus 2 skill-import pause records; each is listed below)
 
