@@ -1,7 +1,6 @@
-# Auto-release is selective: a merge deploys only when exactly one allowlisted
-# Edge Function entrypoint family changed. Config, migrations, tests and docs
-# alone never trigger a function deployment. The protected manual workflow
-# remains the path for mixed changes and explicit staging-first releases.
+# This workflow detects the exact function profile changed by a merge.
+# It deliberately does not deploy: production requires independently recorded
+# staging acceptance, which a merge commit cannot attest to on its own.
 name: Auto Release
 
 on:
@@ -12,35 +11,27 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: auto-release-master
   cancel-in-progress: false
 
 jobs:
-  release:
+  inspect:
     runs-on: ubuntu-latest
     env:
-      AUTO_RELEASE_DISABLED: \${{ vars.JD_AUTO_RELEASE_DISABLED }}
       GH_TOKEN: \${{ github.token }}
       GH_REPO: \${{ github.repository }}
     steps:
-      - name: Respect the kill switch
-        if: env.AUTO_RELEASE_DISABLED == 'true'
-        run: |
-          echo "JD_AUTO_RELEASE_DISABLED=true; skipping automatic release." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Resolve the reviewed pull request and exact function profile
-        if: env.AUTO_RELEASE_DISABLED != 'true'
+      - name: Identify the reviewed pull request and exact function profile
         id: pr
         run: |
           set -euo pipefail
           SHA="\${{ github.sha }}"
           NUMBER=$(gh api "repos/\${{ github.repository }}/commits/$SHA/pulls" --jq '.[0].number' || true)
           if [ -z "$NUMBER" ]; then
-            echo "No reviewed pull request is associated with $SHA. Automatic production release is skipped for direct pushes; use the protected manual release workflow." >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "No reviewed pull request is associated with $SHA." >> "$GITHUB_STEP_SUMMARY"
+            echo "profile=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           FILES=$(gh api "repos/\${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
@@ -51,35 +42,19 @@ jobs:
           elif [ -n "$PARITY_FILES" ] && [ -z "$CORE_FILES" ]; then
             PROFILE=parity
           else
-            echo "No unambiguous reviewed Edge Function source set changed (or both profiles changed). Automatic deployment is skipped; use the protected manual workflow and select the exact profile after review." >> "$GITHUB_STEP_SUMMARY"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
             PROFILE=none
           fi
           echo "profile=$PROFILE" >> "$GITHUB_OUTPUT"
-          if [ "$PROFILE" != none ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; fi
-          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "pull_number=$NUMBER" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Dispatch the reviewed Supabase Deploy workflow
-        if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
+      - name: Record staging-first release instruction
         run: |
-          set -euo pipefail
-          gh workflow run deploy.yml --ref master \
-            -f release_profile="\${{ steps.pr.outputs.profile }}" \
-            -f release_stage=production \
-            -f release_sha="\${{ steps.pr.outputs.sha }}" \
-            -f confirmation=deploy-reviewed-jd-backend \
-            -f deploy_functions=true \
-            -f apply_migrations=true \
-            -f approved_sha="\${{ steps.pr.outputs.sha }}" \
-            -f approval_reference="https://github.com/\${{ github.repository }}/pull/\${{ steps.pr.outputs.number }}" \
-            -f staging_verified_sha="\${{ steps.pr.outputs.sha }}"
-
-      - name: Record the dispatched release run
-        if: env.AUTO_RELEASE_DISABLED != 'true' && steps.pr.outputs.skip != 'true'
-        run: |
-          set -euo pipefail
-          sleep 8
-          RUN_URL=$(gh run list --workflow=deploy.yml --limit 1 --json url --jq '.[0].url' || true)
-          echo "Release dispatched for pull #\${{ steps.pr.outputs.number }} at \${{ steps.pr.outputs.sha }}." >> "$GITHUB_STEP_SUMMARY"
-          echo "Deploy run: \${RUN_URL:-check the Actions tab}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "\${{ steps.pr.outputs.profile }}" = "none" ]; then
+            echo "No unambiguous allowlisted Edge Function entrypoint source set changed. No deployment was dispatched." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Candidate release profile: \${{ steps.pr.outputs.profile }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Source SHA: \${{ steps.pr.outputs.source_sha }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Pull request: #\${{ steps.pr.outputs.pull_number }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "No deployment was dispatched. Use the protected Supabase Deploy workflow for independent staging approval, staging acceptance, and then production approval." >> "$GITHUB_STEP_SUMMARY"
+          fi
