@@ -3,25 +3,48 @@ import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync,mkdtempSync,writeFileSync,rmSync,copyFileSync,symlinkSync,existsSync,chmodSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {validateBackendRelease,collectBackendReleaseFiles,writeBackendArtifact,verifyBackendArtifact,RELEASE_FUNCTIONS} from './jd-backend-release.mjs';
+import {validateBackendRelease,collectBackendReleaseFiles,writeBackendArtifact,verifyBackendArtifact,RELEASE_FUNCTIONS,PARITY_REPAIR_FUNCTIONS} from './jd-backend-release.mjs';
 const sourceSha='a'.repeat(40),otherSha='b'.repeat(40),staging='abcdefghijklmnopqrst';
 const input={sourceSha,expectedSha:sourceSha,approvedSha:sourceSha,stage:'staging',projectRef:staging,stagingProjectRef:staging,confirmation:'deploy-reviewed-jd-backend',approvalReference:'https://github.com/kainechibuzo/James-Denning/pull/92#issuecomment-6940420006'};
 const prod={...input,stage:'production',projectRef:'thklwiybjuhrjqrrxyid',stagingVerifiedSha:sourceSha};
 for(const [name,patch] of [
- ['missing stage',{stage:undefined}],['unknown stage',{stage:'preview'}],['short SHA',{sourceSha:'abc'}],['different source SHA',{expectedSha:otherSha}],['missing approval',{approvedSha:undefined}],['wrong approved SHA',{approvedSha:otherSha}],['missing confirmation',{confirmation:''}],['missing evidence reference',{approvalReference:''}],['unrelated repository evidence',{approvalReference:'https://github.com/elsewhere/project/pull/1'}],['URL instead of project ref',{projectRef:'https://abcdefghijklmnopqrst.supabase.co'}],['target flag injection',{projectRef:'--project-ref prod'}],['missing independent staging allowlist',{stagingProjectRef:undefined}],['mismatched staging allowlist',{stagingProjectRef:'bcdefghijklmnopqrstu'}],['production as staging',{projectRef:'thklwiybjuhrjqrrxyid',stagingProjectRef:'thklwiybjuhrjqrrxyid'}],['legacy production as staging',{projectRef:'mcdcwdfdpqzrzsixmrcg',stagingProjectRef:'mcdcwdfdpqzrzsixmrcg'}],
+ ['missing stage',{stage:undefined}],['unknown release profile',{releaseProfile:'all'}],['unknown stage',{stage:'preview'}],['short SHA',{sourceSha:'abc'}],['different source SHA',{expectedSha:otherSha}],['missing approval',{approvedSha:undefined}],['wrong approved SHA',{approvedSha:otherSha}],['missing confirmation',{confirmation:''}],['missing evidence reference',{approvalReference:''}],['unrelated repository evidence',{approvalReference:'https://github.com/elsewhere/project/pull/1'}],['URL instead of project ref',{projectRef:'https://abcdefghijklmnopqrst.supabase.co'}],['target flag injection',{projectRef:'--project-ref prod'}],['missing independent staging allowlist',{stagingProjectRef:undefined}],['mismatched staging allowlist',{stagingProjectRef:'bcdefghijklmnopqrstu'}],['production as staging',{projectRef:'thklwiybjuhrjqrrxyid',stagingProjectRef:'thklwiybjuhrjqrrxyid'}],['legacy production as staging',{projectRef:'mcdcwdfdpqzrzsixmrcg',stagingProjectRef:'mcdcwdfdpqzrzsixmrcg'}],
 ])test(`release refuses ${name}`,()=>assert.throws(()=>validateBackendRelease({...input,...patch})));
 for(const [name,patch] of [['missing same-SHA staging acceptance',{stagingVerifiedSha:undefined}],['different tested SHA',{stagingVerifiedSha:otherSha}],['different production target',{projectRef:staging}],['unapproved SHA',{approvedSha:otherSha}]])test(`production refuses ${name}`,()=>assert.throws(()=>validateBackendRelease({...prod,...patch})));
 test('valid staged and production plans are narrow source-pinned attestations, not deployments',()=>{
  for(const item of [input,prod]){const plan=validateBackendRelease(item);assert.equal(plan.assignmentRelease,'legacy');assert.equal(plan.cancellationRelease,'legacy');assert.equal(plan.migrations,'excluded');assert.deepEqual(plan.functions,['jd-automation','jd-execution-worker','jd-mcp']);assert.equal(plan.sourceSha,sourceSha);}
 });
+
+test('parity profile contains exactly the five stale functions and preserves each live JWT setting',()=>{
+ const parity=validateBackendRelease({...input,releaseProfile:'parity'});
+ assert.equal(parity.releaseProfile,'parity');
+ assert.deepEqual(parity.functions,[...PARITY_REPAIR_FUNCTIONS]);
+ assert.equal(parity.assignmentRelease,'not-applicable');
+ const root=fixture('parity'),{output,manifest}=writeBackendArtifact(root,parity);
+ assert.equal(verifyBackendArtifact(root,parity).releaseProfile,'parity');
+ assert.deepEqual(manifest.functions,[...PARITY_REPAIR_FUNCTIONS]);
+ const paths=manifest.files.map(f=>f.path);
+ const dirs=new Set(paths.filter(p=>p.startsWith('supabase/functions/')).map(p=>p.split('/')[2]));
+ assert.deepEqual([...dirs].sort(),['_shared',...PARITY_REPAIR_FUNCTIONS].sort());
+ assert.ok(paths.includes('supabase/functions/jd-connect/index.ts'));
+ assert.ok(paths.includes('supabase/functions/scheduled-digest/index.ts'));
+ assert.ok(paths.includes('supabase/functions/send-email/index.ts'));
+ assert.ok(paths.includes('supabase/functions/send-email-batch/index.ts'));
+ assert.ok(paths.includes('supabase/functions/manage-account/index.ts'));
+ assert.ok(paths.every(p=>!p.includes('/jd-automation/')&&!p.includes('/jd-execution-worker/')&&!p.includes('/jd-mcp/')));
+ const config=readFileSync(resolve(output,'supabase/config.toml'),'utf8');
+ for(const [name,jwt] of Object.entries({'jd-connect':false,'scheduled-digest':true,'send-email':true,'send-email-batch':true,'manage-account':false}))
+  assert.match(config,new RegExp('\\[functions\\.'+name+'\\]\\\\nverify_jwt = '+jwt));
+ assert.doesNotMatch(config,/thklwiybjuhrjqrrxyid|\\[auth/);
+});
 const cache=resolve('node_modules/.cache');mkdirSync(cache,{recursive:true});const temp=mkdtempSync(`${cache}/release-plan-`);after(()=>rmSync(temp,{recursive:true,force:true}));
 let counter=0;
-function fixture(){
+function fixture(profile='core'){
  const root=resolve(temp,`fixture-${counter++}`);mkdirSync(root,{recursive:true});
- const source=collectBackendReleaseFiles(process.cwd());
+ const source=collectBackendReleaseFiles(process.cwd(),profile);
  // Copy the real release inputs, rather than inventing an unrelated sample artifact.
  for(const [path] of source){if(path.includes('/jd-execution-worker/_shared/'))continue;const target=resolve(root,path);mkdirSync(dirname(target),{recursive:true});copyFileSync(resolve(path),target);}
- for(const path of ['src/chat/operational-task-writes.mjs','src/chat/execution-monitor.mjs']){const target=resolve(root,path);mkdirSync(dirname(target),{recursive:true});copyFileSync(resolve(path),target);}
+ if(profile==='core')for(const path of ['src/chat/operational-task-writes.mjs','src/chat/execution-monitor.mjs']){const target=resolve(root,path);mkdirSync(dirname(target),{recursive:true});copyFileSync(resolve(path),target);}
  return root;
 }
 const plan=validateBackendRelease(input);
@@ -76,7 +99,7 @@ test('manual workflow defaults to artifact-only with migrations as an explicit o
  assert.match(workflow,/JD_BACKEND_RELEASE_APPROVED_SHA: \$\{\{ inputs\.approved_sha \|\| vars\.JD_BACKEND_RELEASE_APPROVED_SHA \}\}/);
  assert.match(workflow,/JD_BACKEND_APPROVAL_REFERENCE: \$\{\{ inputs\.approval_reference \|\| vars\.JD_BACKEND_APPROVAL_REFERENCE \}\}/);
  assert.match(workflow,/JD_BACKEND_STAGING_VERIFIED_SHA: \$\{\{ inputs\.staging_verified_sha \|\| vars\.JD_BACKEND_STAGING_VERIFIED_SHA \}\}/);
- assert.match(workflow,/for function_name in jd-automation jd-execution-worker jd-mcp;/);
+ assert.match(workflow,/release_profile:[\\s\\S]*?options: \\[core, parity\\]/);\n assert.match(workflow,/JD_RELEASE_PROFILE: \\$\\{\\{ inputs\\.release_profile \\}\\}/);\n assert.match(workflow,/mapfile -t function_names < <\\(node -e/);
  assert.match(workflow,/supabase functions deploy "\$function_name" --project-ref "\$JD_BACKEND_PROJECT_REF" --workdir build\/jd-backend-release/);
  // Migration application is an explicit per-dispatch opt-in, gated behind the
  // reviewed SHA and a dry-run preview; the secret bundle is still never used.
@@ -92,7 +115,7 @@ test('manual workflow defaults to artifact-only with migrations as an explicit o
 for(const dirty of [false,true])test(`CLI preparation on ${dirty?'dirty':'clean'} synthetic checkout`,()=>{
  const root=fixture(),bin=resolve(root,'test-bin');mkdirSync(bin);
  const git=resolve(bin,'git');writeFileSync(git,`#!/bin/sh\nif [ "$1" = "rev-parse" ]; then printf '%s\\n' '${sourceSha}'; elif [ "$1" = "status" ]; then printf '%s' '${dirty?' M modified-source.ts':''}'; else exit 1; fi\n`);chmodSync(git,0o755);
- const env={PATH:`${bin}:${process.env.PATH}`,JD_RELEASE_STAGE:'staging',JD_RELEASE_EXPECTED_SHA:sourceSha,JD_BACKEND_RELEASE_APPROVED_SHA:sourceSha,JD_RELEASE_CONFIRMATION:input.confirmation,JD_BACKEND_APPROVAL_REFERENCE:input.approvalReference,JD_BACKEND_PROJECT_REF:staging,JD_STAGING_PROJECT_REF:staging};
+ const env={PATH:`${bin}:${process.env.PATH}`,JD_RELEASE_PROFILE:'core',JD_RELEASE_STAGE:'staging',JD_RELEASE_EXPECTED_SHA:sourceSha,JD_BACKEND_RELEASE_APPROVED_SHA:sourceSha,JD_RELEASE_CONFIRMATION:input.confirmation,JD_BACKEND_APPROVAL_REFERENCE:input.approvalReference,JD_BACKEND_PROJECT_REF:staging,JD_STAGING_PROJECT_REF:staging};
  const script=resolve('scripts/jd-backend-release.mjs');
  const result=spawnSync(process.execPath,[script,'--prepare'],{cwd:root,env,encoding:'utf8'});
  assert.equal(result.status,dirty?2:0,result.stderr);
