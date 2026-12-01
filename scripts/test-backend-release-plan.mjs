@@ -19,7 +19,7 @@ test('direct production requires a separate explicit approval, exact parity prof
  assert.equal(plan.projectRef,'thklwiybjuhrjqrrxyid');
  assert.deepEqual(plan.functions,[...PARITY_REPAIR_FUNCTIONS]);
  assert.equal(plan.migrations,'excluded');
- for(const patch of [{directProductionApproval:false},{confirmation:'deploy-reviewed-jd-backend'},{releaseProfile:'core'},{stage:'staging'},{projectRef:staging},{approvedSha:otherSha}]) assert.throws(()=>validateBackendRelease({...directProd,...patch}));
+ for(const patch of [{directProductionApproval:false},{confirmation:'deploy-reviewed-jd-backend'},{releaseProfile:'core'},{stage:'staging'},{projectRef:staging},{approvedSha:otherSha},{applyMigrations:true}]) assert.throws(()=>validateBackendRelease({...directProd,...patch}));
 });
 test('valid staged and production plans are narrow source-pinned attestations, not deployments',()=>{
  for(const item of [input,prod]){const plan=validateBackendRelease(item);assert.equal(plan.assignmentRelease,'legacy');assert.equal(plan.cancellationRelease,'legacy');assert.equal(plan.migrations,'excluded');assert.deepEqual(plan.functions,['jd-automation','jd-execution-worker','jd-mcp']);assert.equal(plan.sourceSha,sourceSha);}
