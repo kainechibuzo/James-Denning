@@ -26,7 +26,7 @@ test("production direct-release commands pass the optional --remote value with e
 test("production catch-up workflow compares and deploys Edge Functions without applying migrations", () => {
   assert.match(deployWorkflow, /workflow_dispatch/);
   assert.match(deployWorkflow, /supabase functions download --project-ref/);
-  assert.match(deployWorkflow, /node scripts\\/jd-edge-function-sync\\.mjs --plan/);
+  assert.ok(deployWorkflow.includes("node scripts/jd-edge-function-sync.mjs --plan"));
   assert.match(deployWorkflow, /supabase functions deploy/);
   assert.match(deployWorkflow, /Re-download production source and verify catch-up is complete/);
   assert.doesNotMatch(deployWorkflow, /supabase db push/);
