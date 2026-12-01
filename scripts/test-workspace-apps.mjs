@@ -16,7 +16,7 @@ function fixture({service=WORKSPACE_SERVICES[0],patch={},role='manager',auditErr
  return {calls,ctx,dependencies,connection,run:(args={})=>readWorkspaceApp({service_id:service.id,arguments:args},ctx,dependencies)};
 }
 test('shortlist has every agreed app once, and no duplicate legacy Gmail/Teams entries',()=>{
- assert.equal(PRIORITY_CONNECTOR_IDS.length,22);assert.equal(new Set(PRIORITY_CONNECTOR_IDS).size,22);
+ assert.equal(PRIORITY_CONNECTOR_IDS.length,23);assert.equal(new Set(PRIORITY_CONNECTOR_IDS).size,23);
  for(const id of PRIORITY_CONNECTOR_IDS)assert.equal(CONNECTOR_CATALOGUE.filter(s=>s.id===id).length,1);
  assert.equal(WORKSPACE_SERVICES.length,11);
 });
