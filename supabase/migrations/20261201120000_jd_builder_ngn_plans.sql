@@ -13,9 +13,49 @@
 -- 1. Currency constraints -----------------------------------------------------
 -- The original CHECKs only permitted 'USD'. Dropping and re-adding the
 -- constraint leaves every existing row (all USD) valid.
-alter table public.jd_billing_subscriptions drop constraint if exists jd_billing_subscriptions_currency_check;
-alter table public.jd_billing_invoices drop constraint if exists jd_billing_invoices_currency_check;
-alter table public.jd_billing_payments drop constraint if exists jd_billing_payments_currency_check;
+--
+-- Verified against production (thklwiybjuhrjqrrxyid, 2026-12-01): the deployed
+-- constraints are named jd_billing_*_currency_check, matching the names this
+-- migration previously assumed (Postgres derives <table>_<column>_check for
+-- single-column checks). The constraints are nonetheless located by definition
+-- so the migration cannot silently no-op if a database was built from a
+-- differently-named baseline: a leftover USD-only CHECK would otherwise keep
+-- rejecting NGN writes. Historical rows are only read during validation and
+-- are never rewritten.
+do $currency$
+declare
+  target record;
+begin
+  for target in
+    select c.oid, c.conrelid::regclass as tbl
+    from pg_constraint c
+    join pg_class rel on rel.oid = c.conrelid
+    join pg_namespace ns on ns.oid = rel.relnamespace
+    where ns.nspname = 'public'
+      and rel.relname in ('jd_billing_subscriptions','jd_billing_invoices','jd_billing_payments')
+      and c.contype = 'c'
+      and c.conkey = array[(select a.attnum from pg_attribute a
+                            where a.attrelid = c.conrelid and a.attname = 'currency' and not a.attisdropped)]
+  loop
+    execute format('alter table %s drop constraint %I', target.tbl, (
+      select conname from pg_constraint where oid = target.oid
+    ));
+  end loop;
+end;
+$currency$;
+
+-- Pre-flight: the legacy schema could not store NGN, so any NGN row here means
+-- an earlier manual change. Fail loudly instead of silently adopting it.
+do $preflight$
+begin
+  if exists (select 1 from public.jd_billing_subscriptions where currency not in ('NGN','USD'))
+     or exists (select 1 from public.jd_billing_invoices where currency not in ('NGN','USD'))
+     or exists (select 1 from public.jd_billing_payments where currency not in ('NGN','USD')) then
+    raise exception 'Unexpected currency value in billing tables; review before applying this migration'
+      using errcode='22023';
+  end if;
+end;
+$preflight$;
 
 alter table public.jd_billing_subscriptions
   add constraint jd_billing_subscriptions_currency_check

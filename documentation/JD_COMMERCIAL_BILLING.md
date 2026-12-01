@@ -152,10 +152,55 @@ add payment secrets to `.env`, Vite variables, source files or commits.
 Everything below runs offline — no Paystack account, no network, no charge:
 
 ```bash
-npm run test:billing            # catalogue, checkout, verification, periods, UI + endpoint contracts
-npm run test:billing-database   # real migration SQL + finalisation RPC in isolated PGlite
-npm run build                   # production bundle
+npm run test:billing              # catalogue, checkout, verification, periods, UI + endpoint contracts
+npm run test:billing-database     # real migration SQL + finalisation RPC in isolated PGlite
+npm run test:billing-migration    # rehearsal against the deployed schema shape + live rows
+npm run test:paystack-acceptance  # Paystack API double driving the real verification/finalisation code
+npm run test:dependency-security  # picomatch + ws backport provenance, before the npm audit gate
+npm run build                     # production bundle
 ```
+
+`test:paystack-acceptance` includes a **live Paystack test-mode** case that is
+skipped unless both of these are set:
+
+- `PAYSTACK_TEST_SECRET_KEY` — a `sk_test_…` key (the suite refuses `sk_live_…`)
+- `PAYSTACK_ACCEPTANCE_LIVE=1`
+
+Run it only against a test-mode account. Nothing in CI enables it, and no live
+charge is ever initiated by any suite.
+
+## Migration rehearsal
+
+`npm run test:billing-migration` reconstructs the **deployed** production shape
+(`thklwiybjuhrjqrrxyid`, checked 2026-12-01) rather than trusting the repository
+snapshot: it includes the live subscription row (trialing, legacy USD 19) and the
+inline-created CHECK constraints, then applies the migration in a single
+transaction the way the Supabase runner does. It proves:
+
+- all three currency CHECKs are widened to `NGN`/`USD` and no unrelated CHECK is
+  dropped (payments gains exactly the two new Builder guards);
+- the existing subscription row is unchanged — `plan_key`, `status`, `currency`,
+  `amount_minor`, version and both trial timestamps are byte-identical, and
+  `plan_key_v2`/`period_months` stay `NULL`;
+- legacy USD payments with `NULL` plan still insert and still finalise;
+- Builder rows with a wrong amount, `USD` currency or unknown plan id are
+  rejected by the CHECKs;
+- the rollback **fails closed** while NGN rows exist (no data loss), and
+  succeeds once an operator reviews/exports them, after which the migration is
+  re-appliable.
+
+Production currently holds 1 subscription, 0 payments, 0 invoices and 1 audit
+event; the rehearsal asserts that shape is preserved.
+
+## Dependency security
+
+`GHSA-37g9-w4hg-h9qr` (ws memory exhaustion via unbounded automatic pong
+responses, ws 8.0.0–8.22.2) is resolved with a `package.json` override to
+`ws@^8.23.1`. `scripts/test-ws-security.mjs` asserts that every resolved copy is
+outside the vulnerable range, that no transitive consumer carries a nested
+unpatched copy, that the patched pong ceiling exists in the installed receiver,
+and that the version predicate rejects 8.22.2 — so a silent downgrade fails CI
+before the `npm audit --audit-level=high` gate.
 
 Use `PAYSTACK_SECRET_KEY` set to a **test-mode** key only, with
 `JD_BILLING_CHECKOUT_ENABLED=false` (the default) until a reviewed release. In
@@ -169,7 +214,7 @@ local environment.
 |---|---|
 | `supabase/migrations/20261124135133_jd_commercial_billing.sql` | Billing tables, RLS, service-role grants, trial RPC |
 | `supabase/migrations/20261126082931_jd_billing_payment_finalization.sql` | Pre-existing finalisation/cancellation RPCs |
-| `supabase/migrations/20261201120000_jd_builder_ngn_plans.sql` | NGN currency support, `plan_key`/`period_months`, plan catalogue functions, idempotent finalisation with period extension, prepaid expiry RPC |
+| `supabase/migrations/20261201120000_jd_builder_ngn_plans.sql` | NGN currency support, `plan_key`/`period_months`, plan catalogue functions, idempotent finalisation with period extension, prepaid expiry RPC. Currency CHECKs are located by definition, so it cannot no-op on a differently-named baseline |
 | `supabase/rollback/20261201120000_jd_builder_ngn_plans.rollback.sql` | Manual rollback (restores the previous finalisation routine; does not delete billing rows) |
 
 Historical USD rows are untouched: `plan_key`/`period_months` stay `NULL` and
@@ -178,13 +223,27 @@ finalisation still works for any historical recurring payment.
 
 ## Not production-ready yet
 
-- Run authenticated Paystack **test-mode** end-to-end checks for all four plans:
-  success, failure, abandonment, duplicate webhook, delayed webhook and
-  duplicate verification.
-- Rehearse the new migration in an isolated database and get an explicit release
-  approval; it is not applied to production by merging this branch.
+- **Live Paystack test-mode acceptance is outstanding.** No `sk_test_…` key is
+  available to this environment and the sandbox has no route to
+  `api.paystack.co`, so the live case is skipped. The offline suite exercises
+  the same code paths against a faithful API double, but only a real test-mode
+  run can confirm merchant configuration. See the note below.
+- **The migration is rehearsed, not applied.** The org has a single Supabase
+  project (`thklwiybjuhrjqrrxyid`), which is production, and database branching
+  is not provisioned, so there is no separate development/staging database to
+  apply to. The rehearsal (`npm run test:billing-migration`) is the evidence
+  available until a staging project or branch exists.
 - Reconcile failed-renewal/recovery policy for any legacy recurring product.
 - Employee/agent usage charging remains disabled (separate product).
+
+### How to finish the two outstanding items
+
+1. *Staging database*: create a Supabase branch or a second project, apply
+   `20261201120000_jd_builder_ngn_plans.sql`, then re-run
+   `npm run test:billing-migration` against its schema dump.
+2. *Live acceptance*: with a test-mode merchant, run
+   `PAYSTACK_TEST_SECRET_KEY=sk_test_… PAYSTACK_ACCEPTANCE_LIVE=1 npm run test:paystack-acceptance`
+   and complete one manual checkout per plan with Paystack's test cards.
 
 ## Provider references
 
