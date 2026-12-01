@@ -1,0 +1,104 @@
+name: Diagnose Deno type-check
+
+# Temporary diagnostic workflow. It reproduces the `deno check` steps from the
+# "Verify application" build job one file per step so a failing file is named in
+# the job summary, and it forwards the real compiler stderr as a job annotation.
+# Delete this file once the type-check failure is understood.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/0ea58f2d-james-denning]
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: Diagnose deno check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Stage nested Edge Function shared modules
+        run: |
+          for entrypoint in supabase/functions/*/index.ts; do
+            if grep -q 'from "./_shared/' "$entrypoint" || grep -q "from './_shared/" "$entrypoint" || grep -q 'from "../_shared/' "$entrypoint" || grep -q "from '../_shared/" "$entrypoint"; then
+              function_dir="${entrypoint%/index.ts}"
+              mkdir -p "$function_dir/_shared"
+              cp supabase/functions/_shared/*.ts supabase/functions/_shared/*.mjs "$function_dir/_shared/"
+            fi
+          done
+
+      - name: Deno version
+        run: deno --version
+
+      - name: Ceiling check jd-billing
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-billing/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-billing::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit $rc
+
+      - name: Ceiling check jd-paystack-webhook
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-paystack-webhook/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-paystack-webhook::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit $rc
+
+      - name: Ceiling check jd-mcp
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-mcp/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-mcp::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit $rc
+
+      - name: Ceiling check send-email
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/send-email/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=send-email::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit $rc
+
+      - name: Ceiling check jd-business-platform
+        run: |
+          set +e
+          out=$(deno check --node-modules-dir=auto supabase/functions/jd-business-platform/index.ts 2>&1)
+          rc=$?
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            printf '::error title=jd-business-platform::%s\n' "$(printf '%s' "$out" | tail -25 | tr '\n' ' ' | sed 's/%/%25/g' | sed 's/\r//g')"
+          fi
+          exit $rc
