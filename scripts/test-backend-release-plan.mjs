@@ -107,7 +107,7 @@ test('production catch-up workflow is manual, master-only, source-compared and n
  const events=workflow.slice(workflow.indexOf('on:'),workflow.indexOf('\\nconcurrency:'));
  assert.match(events,/workflow_dispatch/);
  assert.doesNotMatch(events,/^\\s+(push|pull_request|schedule):/m);
- assert.match(workflow,/if: github.ref == 'refs\\/heads\\/master'/);
+ assert.ok(workflow.includes("if: github.ref == 'refs/heads/master'"));
  assert.match(workflow,/environment: supabase-production/);
  assert.match(workflow,/JD_PRODUCTION_PROJECT_REF: thklwiybjuhrjqrrxyid/);
  assert.match(workflow,/SUPABASE_ACCESS_TOKEN: \\$\\{\\{ secrets\\.SUPABASE_ACCESS_TOKEN \\}\\}/);
