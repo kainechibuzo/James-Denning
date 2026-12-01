@@ -99,6 +99,7 @@ jobs:
           done
 
       - name: Re-download production source and verify catch-up is complete
+        if: always() && steps.plan.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
