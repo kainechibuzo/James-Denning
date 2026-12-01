@@ -66,7 +66,7 @@ jobs:
           else
             # Refresh remote ESM hashes on PRs; upstream esm.sh content can change
             # without the URL changing. Commit the new exact hashes before frozen checks.
-            deno cache --reload --node-modules-dir=auto --lock=deno.lock \
+            deno cache --reload --lock-write --node-modules-dir=auto --lock=deno.lock \
               supabase/functions/jd-automation/index.ts \
               supabase/functions/jd-execution-worker/index.ts \
               supabase/functions/jd-mcp/index.ts \
