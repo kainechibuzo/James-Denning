@@ -53,7 +53,9 @@ jobs:
           grep -Fq 'verify_jwt = true' <(sed -n '/\[functions.jd-automation\]/,/^\[/p' supabase/config.toml)
           grep -Fq '[functions.jd-mcp]' supabase/config.toml
           grep -Fq 'verify_jwt = false' <(sed -n '/\[functions.jd-mcp\]/,/^\[/p' supabase/config.toml)
-          echo "JWT contract verified: worker=false, automation=true, MCP=false."
+          grep -Fq '[functions.jd-connect]' supabase/config.toml
+          grep -Fq 'verify_jwt = false' <(sed -n '/\[functions.jd-connect\]/,/^\[/p' supabase/config.toml)
+          echo "JWT contract verified: worker=false, automation=true, MCP=false, connect=false (function validates callers itself)."
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
@@ -66,11 +68,13 @@ jobs:
           deno cache --frozen --node-modules-dir=auto --lock=deno.lock \
             supabase/functions/jd-automation/index.ts \
             supabase/functions/jd-execution-worker/index.ts \
-            supabase/functions/jd-mcp/index.ts
+            supabase/functions/jd-mcp/index.ts \
+            supabase/functions/jd-connect/index.ts
           deno check --frozen --node-modules-dir=auto \
             supabase/functions/jd-automation/index.ts \
             supabase/functions/jd-execution-worker/index.ts \
-            supabase/functions/jd-mcp/index.ts
+            supabase/functions/jd-mcp/index.ts \
+            supabase/functions/jd-connect/index.ts
 
       - name: Install pinned Supabase CLI
         uses: supabase/setup-cli@v3
@@ -86,6 +90,9 @@ jobs:
       - name: Deploy jd-mcp
         run: supabase functions deploy jd-mcp --use-api --yes --remote="$PROJECT_REF"
 
+      - name: Deploy jd-connect
+        run: supabase functions deploy jd-connect --use-api --yes --remote="$PROJECT_REF"
+
       - name: Record release boundary
         if: success()
         run: |
@@ -93,8 +100,8 @@ jobs:
             echo "## JD production function release"
             echo "- Project: $PROJECT_REF"
             echo "- Source SHA: $RELEASE_SHA"
-            echo "- Functions deployed: jd-execution-worker, jd-automation, jd-mcp"
-            echo "- JWT: worker=false, automation=true, MCP=false"
+            echo "- Functions deployed: jd-execution-worker, jd-automation, jd-mcp, jd-connect"
+            echo "- JWT: worker=false, automation=true, MCP=false, connect=false (function validates callers itself)"
             echo "- Migrations: not run"
             echo "- Worker invocation: not run"
             echo "- Deployments are sequential, not atomic."
