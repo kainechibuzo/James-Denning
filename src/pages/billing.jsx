@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, CalendarDays, CheckCircle2, Clock3, CreditCard, FileText, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, Wallet } from "lucide-react";
 import { supabase } from "../supabaseClient.js";
+import { PLATFORM_PLANS } from "../config/billing.mjs";
 import { discoveryRequest } from "../software-factory/discovery-client.mjs";
 import "./billing.css";
 
@@ -35,6 +36,8 @@ export function BillingPage({ ctx }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
+  const [selectedPlanKey, setSelectedPlanKey] = useState("builder_1m");
+  const selectedPlan = PLATFORM_PLANS[selectedPlanKey] || PLATFORM_PLANS.builder_1m;
   const workspaceName = ctx?.selectedSchool?.name || "Your organisation";
 
   const call = useCallback(async (body) => {
@@ -141,7 +144,7 @@ export function BillingPage({ ctx }) {
   const checkout = async () => {
     setWorking("checkout"); setError(""); setNotice("");
     try {
-      const result = await call({ action: "billing.checkout.create", requestId: crypto.randomUUID() });
+      const result = await call({ action: "billing.checkout.create", requestId: crypto.randomUUID(), planKey: selectedPlan.key });
       if (result?.verified && result?.status === "succeeded") {
         setNotice("Your previous payment was already completed and has now been verified.");
         await refresh();
@@ -167,7 +170,7 @@ export function BillingPage({ ctx }) {
   }, [trialActive, subscription, status, checkoutDue]);
 
   const periodEnd = subscription?.current_period_end;
-  const planAmount = subscription?.amount_minor ?? 1900;
+  const planAmount = subscription?.amount_minor ?? selectedPlan.amountMinor;
   const currency = subscription?.currency || "USD";
 
   return <main className="jd-billing-page">
@@ -192,6 +195,25 @@ export function BillingPage({ ctx }) {
     </nav>
 
     {activeTab === "overview" ? <>
+      <section className="jd-billing-periods" aria-label="Choose Builder billing period">
+        <div className="jd-billing-periods-heading">
+          <div><div className="jd-billing-kicker">BUILDER PLAN</div><h2>Choose your billing period</h2>
+          <p>Longer commitments cost less per month. One payment covers the selected period.</p></div>
+          <span className="jd-billing-period-selected">{selectedPlan.label} selected</span>
+        </div>
+        <div className="jd-billing-period-options">
+          {Object.values(PLATFORM_PLANS).map(plan => <button type="button" key={plan.key}
+            className={selectedPlanKey === plan.key ? "jd-billing-period-option selected" : "jd-billing-period-option"}
+            aria-pressed={selectedPlanKey === plan.key}
+            onClick={() => setSelectedPlanKey(plan.key)}>
+            <span className="jd-billing-period-label">{plan.label}</span>
+            <strong>{money(plan.amountMinor, plan.currency)}</strong>
+            <small>{money(Math.round(plan.amountMinor / plan.months), plan.currency)} / month</small>
+            {plan.savingsPercent ? <em>Save {plan.savingsPercent}%</em> : <em>Flexible</em>}
+          </button>)}
+        </div>
+      </section>
+
       <section className="jd-billing-hero">
         <div className="jd-billing-plan-card">
           <div className="jd-billing-plan-top">
