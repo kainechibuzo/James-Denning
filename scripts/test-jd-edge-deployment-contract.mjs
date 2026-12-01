@@ -10,7 +10,7 @@ const projects = read("../supabase/functions/_shared/jd-projects-service.ts");
 const businesses = read("../supabase/functions/_shared/jd-businesses-service.ts");
 const directRelease = read("../.github/workflows/jd-production-functions-direct.yml");
 const deployWorkflow = read("../.github/workflows/deploy.yml");
-const attachmentMigrationPath = "../supabase/migrations_pending/20261129233000_jd_chat_attachments.sql";
+const attachmentMigrationPath = "../supabase/migrations/20261130054525_jd_chat_attachments.sql";
 const attachmentMigration = read(attachmentMigrationPath);
 
 test("production direct-release commands pass the optional --remote value with equals syntax", () => {
@@ -55,7 +55,7 @@ test("chat submit validates ready attachment IDs and binds them to one conversat
   assert.match(chatSubmit, /attachmentIds: payload\.attachmentIds/);
 });
 
-test("attachment schema remains pending until staged rehearsal and approval", () => {
+test("attachment schema is tracked as the applied private migration", () => {
   assert.equal(existsSync(new URL(attachmentMigrationPath, import.meta.url)), true);
   assert.match(attachmentMigration, /create table if not exists public\.jd_chat_attachments/);
   assert.match(attachmentMigration, /alter table public\.jd_chat_attachments enable row level security/);
