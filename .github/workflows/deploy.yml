@@ -53,6 +53,9 @@ jobs:
           echo "Target project: $JD_PRODUCTION_PROJECT_REF"
           echo "Source commit: $GITHUB_SHA"
 
+      - name: Test source comparison logic
+        run: node --test scripts/test-jd-edge-function-sync.mjs
+
       - name: Download production source and compare every repository function
         id: plan
         shell: bash
