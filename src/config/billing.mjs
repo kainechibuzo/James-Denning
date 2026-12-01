@@ -1,11 +1,17 @@
 // Commercial billing defaults. These are display/quote defaults only;
 // checkout, invoicing and charging remain server-side and explicitly gated.
 export const BILLING_CURRENCY = "USD";
+export const PLATFORM_PLANS = Object.freeze({
+  builder_1m: Object.freeze({ key: "builder_1m", name: "Builder", months: 1, amountMinor: 2500, currency: "USD", label: "1 month" }),
+  builder_2m: Object.freeze({ key: "builder_2m", name: "Builder", months: 2, amountMinor: 4500, currency: "USD", label: "2 months", savingsPercent: 10 }),
+  builder_3m: Object.freeze({ key: "builder_3m", name: "Builder", months: 3, amountMinor: 6500, currency: "USD", label: "3 months", savingsPercent: 13 }),
+  builder_12m: Object.freeze({ key: "builder_12m", name: "Builder", months: 12, amountMinor: 24000, currency: "USD", label: "Yearly", savingsPercent: 20 }),
+});
 export const PLATFORM_PLAN = Object.freeze({
-  key: "platform_monthly_v1",
-  name: "James-Denning",
-  interval: "monthly",
-  amountMinor: 1900,
+  key: "builder_1m",
+  name: "Builder",
+  interval: "one_time",
+  amountMinor: 2500,
   trialDays: 3,
 });
 export const EMPLOYEE_USAGE_PRICE = Object.freeze({
