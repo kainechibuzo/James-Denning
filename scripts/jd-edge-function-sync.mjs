@@ -47,7 +47,10 @@ function readRemote(functionName,key){
  if(relative(remoteRoot,path).startsWith('..'))throw new Error('Remote path escaped download directory.');
  return exists(path)?readFileSync(path,'utf8'):null;
 }
-const deploy=[],upToDate=[],missing=[],unverified=[];\n// These deployed handlers were previously returned only as inlined bundles by\n// the platform source API. Do not redeploy them on a packaging-only mismatch.\nconst bundledSourceOnly=new Set(['jd-business-platform','jd-connect-oauth','jd-business-oauth-callback']);
+const deploy=[],upToDate=[],missing=[],unverified=[];
+// These deployed handlers were previously returned only as inlined bundles by
+// the platform source API. Do not redeploy them on a packaging-only mismatch.
+const bundledSourceOnly=new Set(['jd-business-platform','jd-connect-oauth','jd-business-oauth-callback']);
 for(const name of localNames){
  if(!remoteNames.has(name)){deploy.push(name);missing.push(name);continue;}
  const expected=collectExpected(name);

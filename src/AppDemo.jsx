@@ -1190,6 +1190,7 @@ function AppInner(){
   const [sidebarSearch,setSidebarSearch] = useState("");
   const sidebarRef = useRef(null);
   const navigationToggleRef = useRef(null);
+  const tourTriggerRef = useRef(null);
   const workspaceSwitchRef = useRef(null);
   const [showWorkspaceSwitch,setShowWorkspaceSwitch] = useState(false);
   const [toasts,setToasts]     = useState([]);
@@ -1822,7 +1823,7 @@ function AppInner(){
           </div>
           <div className="reference-header-controls jd-shell-topbar-right" style={{display:"flex",gap:4,alignItems:"center",flexShrink:0}}>
             <DarkToggle compact/>
-            <button data-tour="tour-trigger"
+            <button data-tour="tour-trigger" ref={tourTriggerRef}
               onClick={()=>setShowTour(true)}
               title="Help / Product Tour" aria-label="Help / Product Tour">
               <HelpCircle size={19}/>
@@ -2144,6 +2145,7 @@ function AppInner(){
         show={showTour}
         onClose={()=>{
           setShowTour(false);
+          requestAnimationFrame(()=>tourTriggerRef.current?.focus());
           const uid=user._authUserId||user.id;
           try{ localStorage.setItem(`jd_tour_done_${uid}`,"1"); }catch(e){}
         }}/>
