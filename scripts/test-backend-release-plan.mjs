@@ -7,10 +7,20 @@ import {validateBackendRelease,collectBackendReleaseFiles,writeBackendArtifact,v
 const sourceSha='a'.repeat(40),otherSha='b'.repeat(40),staging='abcdefghijklmnopqrst';
 const input={sourceSha,expectedSha:sourceSha,approvedSha:sourceSha,stage:'staging',projectRef:staging,stagingProjectRef:staging,confirmation:'deploy-reviewed-jd-backend',approvalReference:'https://github.com/kainechibuzo/James-Denning/pull/92#issuecomment-6940420006'};
 const prod={...input,stage:'production',projectRef:'thklwiybjuhrjqrrxyid',stagingVerifiedSha:sourceSha};
+const directProd={...prod,releaseProfile:'parity',releaseMode:'direct-production',directProductionApproval:true,confirmation:'deploy-reviewed-jd-backend-direct-production'};
 for(const [name,patch] of [
  ['missing stage',{stage:undefined}],['unknown release profile',{releaseProfile:'all'}],['unknown stage',{stage:'preview'}],['short SHA',{sourceSha:'abc'}],['different source SHA',{expectedSha:otherSha}],['missing approval',{approvedSha:undefined}],['wrong approved SHA',{approvedSha:otherSha}],['missing confirmation',{confirmation:''}],['missing evidence reference',{approvalReference:''}],['unrelated repository evidence',{approvalReference:'https://github.com/elsewhere/project/pull/1'}],['URL instead of project ref',{projectRef:'https://abcdefghijklmnopqrst.supabase.co'}],['target flag injection',{projectRef:'--project-ref prod'}],['missing independent staging allowlist',{stagingProjectRef:undefined}],['mismatched staging allowlist',{stagingProjectRef:'bcdefghijklmnopqrstu'}],['production as staging',{projectRef:'thklwiybjuhrjqrrxyid',stagingProjectRef:'thklwiybjuhrjqrrxyid'}],['legacy production as staging',{projectRef:'mcdcwdfdpqzrzsixmrcg',stagingProjectRef:'mcdcwdfdpqzrzsixmrcg'}],
 ])test(`release refuses ${name}`,()=>assert.throws(()=>validateBackendRelease({...input,...patch})));
 for(const [name,patch] of [['missing same-SHA staging acceptance',{stagingVerifiedSha:undefined}],['different tested SHA',{stagingVerifiedSha:otherSha}],['different production target',{projectRef:staging}],['unapproved SHA',{approvedSha:otherSha}]])test(`production refuses ${name}`,()=>assert.throws(()=>validateBackendRelease({...prod,...patch})));
+test('direct production requires a separate explicit approval, exact parity profile and production target',()=>{
+ const plan=validateBackendRelease(directProd);
+ assert.equal(plan.releaseMode,'direct-production');
+ assert.equal(plan.stage,'production');
+ assert.equal(plan.projectRef,'thklwiybjuhrjqrrxyid');
+ assert.deepEqual(plan.functions,[...PARITY_REPAIR_FUNCTIONS]);
+ assert.equal(plan.migrations,'excluded');
+ for(const patch of [{directProductionApproval:false},{confirmation:'deploy-reviewed-jd-backend'},{releaseProfile:'core'},{stage:'staging'},{projectRef:staging},{approvedSha:otherSha},{applyMigrations:true}]) assert.throws(()=>validateBackendRelease({...directProd,...patch}));
+});
 test('valid staged and production plans are narrow source-pinned attestations, not deployments',()=>{
  for(const item of [input,prod]){const plan=validateBackendRelease(item);assert.equal(plan.assignmentRelease,'legacy');assert.equal(plan.cancellationRelease,'legacy');assert.equal(plan.migrations,'excluded');assert.deepEqual(plan.functions,['jd-automation','jd-execution-worker','jd-mcp']);assert.equal(plan.sourceSha,sourceSha);}
 });
@@ -100,13 +110,18 @@ test('manual workflow defaults to artifact-only with migrations as an explicit o
  assert.match(workflow,/JD_BACKEND_RELEASE_APPROVED_SHA: \$\{\{ inputs\.approved_sha \|\| vars\.JD_BACKEND_RELEASE_APPROVED_SHA \}\}/);
  assert.match(workflow,/JD_BACKEND_APPROVAL_REFERENCE: \$\{\{ inputs\.approval_reference \|\| vars\.JD_BACKEND_APPROVAL_REFERENCE \}\}/);
  assert.match(workflow,/JD_BACKEND_STAGING_VERIFIED_SHA: \$\{\{ inputs\.staging_verified_sha \|\| vars\.JD_BACKEND_STAGING_VERIFIED_SHA \}\}/);
+ assert.match(workflow,/direct_production:/);
+ assert.match(workflow,/JD_RELEASE_MODE:.*direct-production/);
+ assert.match(workflow,/JD_DIRECT_PRODUCTION_APPROVAL:.*inputs\\.direct_production/);
+ assert.match(workflow,/JD_APPLY_MIGRATIONS:.*inputs\\.apply_migrations/);
+ assert.match(workflow,/if: inputs\.apply_migrations && !inputs\.direct_production/);
  assert.ok(workflow.includes('release_profile:'));
  assert.match(workflow,/supabase functions deploy "\$function_name" --project-ref "\$JD_BACKEND_PROJECT_REF" --workdir build\/jd-backend-release/);
  // Migration application is an explicit per-dispatch opt-in, gated behind the
  // reviewed SHA and a dry-run preview; the secret bundle is still never used.
  assert.doesNotMatch(workflow,/--include-all|--no-verify-jwt|JD_SECRETS_JSON/);
  assert.doesNotMatch(workflow,/supabase db(?! push --remote="\$JD_BACKEND_PROJECT_REF")/);
- assert.match(workflow,/if: inputs\.apply_migrations\n/);
+ assert.match(workflow,/if: inputs\.apply_migrations && !inputs\.direct_production/);
  assert.match(workflow,/supabase db push --remote="\$JD_BACKEND_PROJECT_REF" --password "\$SUPABASE_DB_PASSWORD" --dry-run --skip-vault --yes/);
  assert.ok(workflow.indexOf('node scripts/jd-backend-release.mjs --prepare')<workflow.indexOf('SUPABASE_ACCESS_TOKEN:'));
  assert.equal(existsSync('.github/workflows/deploy.yml.'),false);

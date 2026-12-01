@@ -16,20 +16,28 @@ const sha=value=>typeof value==='string'&&/^[0-9a-f]{40}$/.test(value);
 const fail=message=>{throw Error(message);};
 export function validateBackendRelease(input){
  if(!['staging','production'].includes(input.stage))fail('Choose an explicit staging or production release.');
+ const releaseMode=input.releaseMode||'staged';
+ if(!['staged','direct-production'].includes(releaseMode))fail('Choose an explicit supported release mode.');
+ if(releaseMode==='direct-production'&&input.applyMigrations===true)fail('Direct production parity releases must not apply database migrations.');
  const releaseProfile=input.releaseProfile||'core';
  const selectedFunctions=functionsForProfile(releaseProfile);
  if(!sha(input.sourceSha)||input.sourceSha!==input.expectedSha)fail('Release SHA must match the checked-out commit exactly.');
  if(input.approvedSha!==input.sourceSha)fail('Independent release approval for this exact SHA is missing.');
- if(input.confirmation!=='deploy-reviewed-jd-backend')fail('Explicit release confirmation is required.');
+ const expectedConfirmation=releaseMode==='direct-production'?'deploy-reviewed-jd-backend-direct-production':'deploy-reviewed-jd-backend';
+ if(input.confirmation!==expectedConfirmation)fail('Explicit release confirmation does not match the selected release mode.');
  if(typeof input.approvalReference!=='string'||!/^https:\/\/github\.com\/kainechibuzo\/James-Denning\/(?:issues|pull)\/\d+(?:#(?:issuecomment|discussion_r|pullrequestreview)-\d+)?$/.test(input.approvalReference))fail('A repository review/evidence reference is required.');
  if(typeof input.projectRef!=='string'||!/^[a-z]{20}$/.test(input.projectRef))fail('A canonical project reference is required.');
  if(input.stage==='staging'){
   if(protectedProjects.has(input.projectRef)||input.projectRef!==input.stagingProjectRef)fail('Staging must be an independently allowlisted non-production project.');
  }else{
   if(input.projectRef!==production)fail('Production project does not match this application.');
-  if(input.stagingVerifiedSha!==input.sourceSha)fail('Independent isolated-staging acceptance for this exact SHA is missing.');
+  if(releaseMode==='direct-production'){
+   if(input.directProductionApproval!==true)fail('Explicit direct-production approval is required.');
+   if(releaseProfile!=='parity')fail('Direct production mode is restricted to the five-function parity repair profile.');
+  }else if(input.stagingVerifiedSha!==input.sourceSha)fail('Independent isolated-staging acceptance for this exact SHA is missing.');
  }
- return {format:1,sourceSha:input.sourceSha,stage:input.stage,projectRef:input.projectRef,approvalReference:input.approvalReference,releaseProfile,assignmentRelease:releaseProfile==='core'?'legacy':'not-applicable',cancellationRelease:releaseProfile==='core'?'legacy':'not-applicable',functions:[...selectedFunctions],migrations:'excluded'};
+ if(releaseMode==='direct-production'&&input.stage!=='production')fail('Direct-production mode can target production only.');
+ return {format:1,sourceSha:input.sourceSha,stage:input.stage,releaseMode,projectRef:input.projectRef,approvalReference:input.approvalReference,releaseProfile,assignmentRelease:releaseProfile==='core'?'legacy':'not-applicable',cancellationRelease:releaseProfile==='core'?'legacy':'not-applicable',functions:[...selectedFunctions],migrations:'excluded'};
 }
 const hash=data=>createHash('sha256').update(data).digest('hex');
 function safeRead(root,path){
@@ -85,7 +93,7 @@ export function writeBackendArtifact(root,plan){
  if(existsSync(resolve(root,'build'))&&lstatSync(resolve(root,'build')).isSymbolicLink())fail('Release output parent must not be a symlink.');
  mkdirSync(output,{recursive:true});
  for(const [path,data] of files){const full=resolve(output,path);mkdirSync(dirname(full),{recursive:true});writeFileSync(full,data);}
- const manifest={...plan,dependencyResolution:'Repository deno.lock is included in the source artifact; runtime dependency resolution and deployed dependency hashes still require staging verification.',files:[...files].sort(([a],[b])=>a.localeCompare(b)).map(([path,data])=>({path,sha256:hash(data)}))};
+ const manifest={...plan,dependencyResolution:'Repository deno.lock is included in the source artifact; runtime dependency resolution and deployed dependency hashes require post-deployment verification.',files:[...files].sort(([a],[b])=>a.localeCompare(b)).map(([path,data])=>({path,sha256:hash(data)}))};
  writeFileSync(resolve(output,'release-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  verifyBackendArtifact(root,plan);return {output,manifest};
 }
@@ -104,7 +112,7 @@ export function verifyBackendArtifact(root,plan){
  return manifest;
 }
 export function releaseInputFromEnvironment(env,sourceSha){
- return {stage:env.JD_RELEASE_STAGE,releaseProfile:env.JD_RELEASE_PROFILE||'core',sourceSha,expectedSha:env.JD_RELEASE_EXPECTED_SHA,approvedSha:env.JD_BACKEND_RELEASE_APPROVED_SHA,confirmation:env.JD_RELEASE_CONFIRMATION,approvalReference:env.JD_BACKEND_APPROVAL_REFERENCE,projectRef:env.JD_BACKEND_PROJECT_REF,stagingProjectRef:env.JD_STAGING_PROJECT_REF,stagingVerifiedSha:env.JD_BACKEND_STAGING_VERIFIED_SHA};
+ return {stage:env.JD_RELEASE_STAGE,releaseMode:env.JD_RELEASE_MODE||'staged',directProductionApproval:env.JD_DIRECT_PRODUCTION_APPROVAL==='true',applyMigrations:env.JD_APPLY_MIGRATIONS==='true',releaseProfile:env.JD_RELEASE_PROFILE||'core',sourceSha,expectedSha:env.JD_RELEASE_EXPECTED_SHA,approvedSha:env.JD_BACKEND_RELEASE_APPROVED_SHA,confirmation:env.JD_RELEASE_CONFIRMATION,approvalReference:env.JD_BACKEND_APPROVAL_REFERENCE,projectRef:env.JD_BACKEND_PROJECT_REF,stagingProjectRef:env.JD_STAGING_PROJECT_REF,stagingVerifiedSha:env.JD_BACKEND_STAGING_VERIFIED_SHA};
 }
 function main(){
  const action=process.argv[2];if(!['--prepare','--verify'].includes(action)||process.argv.length!==3)fail('Use --prepare or --verify only. No deployment or migration command is supported.');

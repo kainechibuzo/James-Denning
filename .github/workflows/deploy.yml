@@ -13,8 +13,12 @@ on:
         options: [core, parity]
         default: core
         required: true
+      direct_production:
+        description: "Explicitly authorise a direct-to-production parity repair without staging (production environment approval still required)"
+        type: boolean
+        default: false
       release_stage:
-        description: "Reviewed environment (production requires same-SHA staging acceptance)"
+        description: "Reviewed environment (direct_production explicitly permits parity-only production without staging)"
         type: choice
         options: [staging, production]
         default: staging
@@ -24,7 +28,7 @@ on:
         type: string
         required: true
       confirmation:
-        description: "Type deploy-reviewed-jd-backend after reviewing the release plan"
+        description: "Staged: deploy-reviewed-jd-backend. Direct production: deploy-reviewed-jd-backend-direct-production"
         type: string
         required: true
       deploy_functions:
@@ -64,6 +68,9 @@ jobs:
     timeout-minutes: 20
     env:
       JD_RELEASE_STAGE: ${{ inputs.release_stage }}
+      JD_RELEASE_MODE: ${{ inputs.direct_production && 'direct-production' || 'staged' }}
+      JD_DIRECT_PRODUCTION_APPROVAL: ${{ inputs.direct_production }}
+      JD_APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
       JD_RELEASE_PROFILE: ${{ inputs.release_profile }}
       JD_RELEASE_EXPECTED_SHA: ${{ inputs.release_sha }}
       JD_RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
@@ -109,7 +116,7 @@ jobs:
           version: 3.2.0
       - name: Apply reviewed database migrations (explicit opt-in)
         id: migrations
-        if: inputs.apply_migrations
+        if: inputs.apply_migrations && !inputs.direct_production
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -159,6 +166,7 @@ jobs:
         if: success()
         run: |
           echo "Artifact validated. Deployment commands, if selected, completed."
+          echo "Release mode: $JD_RELEASE_MODE"
           echo "This workflow does not invoke workers or certify authenticated runtime/business acceptance."
           echo "Migrations apply only when apply_migrations is selected for this dispatch."
           echo "Migration apply outcome: ${{ steps.migrations.outputs.migrations || 'not-selected' }}"
