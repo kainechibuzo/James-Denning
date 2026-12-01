@@ -1,8 +1,7 @@
 // Static contract for the merge-to-master auto release workflow: it must
 // trigger only on master, carry the permissions it needs to record the
-// approval variables and dispatch the deploy, set exactly the three reviewed
-// variables, dispatch the reviewed workflow with the required inputs, and
-// honour the kill switch. This keeps the automation honest without running it.
+// approval evidence and dispatch only a single exact Edge Function profile
+// when that profile's entrypoint source changed. It must honour the kill switch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -37,7 +36,7 @@ test('the release approval evidence is carried as dispatch inputs, not variable 
 
 test('the dispatch uses the reviewed workflow with the exact release inputs', () => {
   assert.match(workflow, /gh workflow run deploy\.yml --ref master/);
-  assert.match(workflow, /release_stage=production/);
+  assert.match(workflow, /release_profile="\\$\\{\\{ steps\\.pr\\.outputs\\.profile \\}\\}"/);\n  assert.match(workflow, /release_stage=production/);
   assert.match(workflow, /confirmation=deploy-reviewed-jd-backend/);
   assert.match(workflow, /deploy_functions=true/);
   // The deploy workflow still owns its own gates; nothing is bypassed.
@@ -55,11 +54,16 @@ test('the owner keeps a kill switch and direct pushes safely skip deployment', (
 });
 
 
-test('CI-only workflow, test-source and lockfile PRs never dispatch production deployment', () => {
+test('automatic deployment requires an unambiguous changed function source profile', () => {
   assert.ok(workflow.includes('pulls/$NUMBER/files'));
-  assert.ok(workflow.includes('jd-edge-bundle-validation|auto-release|ci|verify|deploy'));
-  assert.ok(workflow.includes('scripts/test-[^/]+[.]mjs'));
-  assert.ok(workflow.includes('supabase/functions/_shared/[^/]+[.]test[.]ts'));
-  assert.ok(workflow.includes('deno[.]lock'));
-  assert.ok(workflow.includes("steps.pr.outputs.skip != 'true'"));
+  assert.match(workflow,/CORE_FILES=.*jd-automation\\|jd-execution-worker\\|jd-mcp/);
+  assert.match(workflow,/PARITY_FILES=.*jd-connect\\|scheduled-digest\\|send-email\\|send-email-batch\\|manage-account/);
+  assert.match(workflow,/PROFILE=core/);
+  assert.match(workflow,/PROFILE=parity/);
+  assert.match(workflow,/both profiles changed/);
+  assert.match(workflow,/steps.pr.outputs.skip != 'true'/);
+  assert.match(workflow,/release_profile=/);
+  assert.match(deploy,/options: \\[core, parity\\]/);
+  // A PR that only changes workflows, tests, config, migrations or docs has no
+  // function entrypoint in either allowlist and therefore cannot redeploy core.
 });
