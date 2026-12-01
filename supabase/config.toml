@@ -6,6 +6,10 @@ project_id = "thklwiybjuhrjqrrxyid"
 [functions.manage-account]
 verify_jwt = false
 
+[functions.public-careers]
+# Public careers listings are intentionally accessible without a user session.
+verify_jwt = false
+
 [functions.jd-automation]
 verify_jwt = true
 
