@@ -106,6 +106,7 @@ export function collectBackendReleaseFiles(root,profile='core'){
  if(!automation.includes('import { handleExecutionCancellation } from "../_shared/jd-execution-cancellation.mjs";')||!automation.includes('return handleExecutionCancellation({admin,profile,actorId:authData.user.id,payload,json});'))fail('Cancellation release router is not wired as reviewed.');
  }
  const shared='supabase/functions/_shared';
+ files.set('deno.lock',safeRead(root,'deno.lock'));
  for(const name of readdirSync(resolve(root,shared)).sort()){
   if(!/\.(?:ts|mjs)$/.test(name)||name.endsWith('.test.ts'))continue;
   const data=safeRead(root,`${shared}/${name}`);
@@ -134,7 +135,7 @@ export function writeBackendArtifact(root,plan){
  if(existsSync(resolve(root,'build'))&&lstatSync(resolve(root,'build')).isSymbolicLink())fail('Release output parent must not be a symlink.');
  mkdirSync(output,{recursive:true});
  for(const [path,data] of files){const full=resolve(output,path);mkdirSync(dirname(full),{recursive:true});writeFileSync(full,data);}
- const manifest={...plan,dependencyResolution:'Source artifact only; remote npm dependency resolution is not locked or independently verified by this manifest.',files:[...files].sort(([a],[b])=>a.localeCompare(b)).map(([path,data])=>({path,sha256:hash(data)}))};
+ const manifest={...plan,dependencyResolution:'Repository deno.lock is included in the source artifact; runtime dependency resolution and deployed dependency hashes still require staging verification.',files:[...files].sort(([a],[b])=>a.localeCompare(b)).map(([path,data])=>({path,sha256:hash(data)}))};
  writeFileSync(resolve(output,'release-manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  verifyBackendArtifact(root,plan);return {output,manifest};
 }
