@@ -104,19 +104,19 @@ test('CLI with no approvals fails before artifact creation and has no network/de
 });
 test('production catch-up workflow is manual, master-only, source-compared and never applies migrations or prunes remote functions',()=>{
  const workflow=readFileSync('.github/workflows/deploy.yml','utf8');
- const events=workflow.slice(workflow.indexOf('on:'),workflow.indexOf('\\nconcurrency:'));
- assert.match(events,/workflow_dispatch/);
- assert.doesNotMatch(events,/^\\s+(push|pull_request|schedule):/m);
+ const events=workflow.slice(workflow.indexOf('on:'),workflow.indexOf('\nconcurrency:'));
+ assert.ok(events.includes('workflow_dispatch'));
+ assert.ok(!/^\s+(push|pull_request|schedule):/m.test(events));
  assert.ok(workflow.includes("if: github.ref == 'refs/heads/master'"));
- assert.match(workflow,/environment: supabase-production/);
- assert.match(workflow,/JD_PRODUCTION_PROJECT_REF: thklwiybjuhrjqrrxyid/);
- assert.match(workflow,/SUPABASE_ACCESS_TOKEN: \\$\\{\\{ secrets\\.SUPABASE_ACCESS_TOKEN \\}\\}/);
- assert.match(workflow,/node scripts\\/jd-edge-function-sync\\.mjs --plan/);
- assert.match(workflow,/supabase functions download --project-ref/);
- assert.match(workflow,/supabase functions deploy/);
- assert.match(workflow,/verify_jwt/);
- assert.match(workflow,/cancel-in-progress: false/);
- assert.doesNotMatch(workflow,/supabase db push|apply_migrations|--prune|functions delete/);
+ assert.ok(workflow.includes('environment: supabase-production'));
+ assert.ok(workflow.includes('JD_PRODUCTION_PROJECT_REF: thklwiybjuhrjqrrxyid'));
+ assert.ok(workflow.includes('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}'));
+ assert.ok(workflow.includes('node scripts/jd-edge-function-sync.mjs --plan'));
+ assert.ok(workflow.includes('supabase functions download --project-ref'));
+ assert.ok(workflow.includes('supabase functions deploy'));
+ assert.ok(workflow.includes('verify_jwt'));
+ assert.ok(workflow.includes('cancel-in-progress: false'));
+ for(const forbidden of ['supabase db push','apply_migrations','--prune','functions delete']) assert.ok(!workflow.includes(forbidden));
 });
 // Exercise the executable CLI with a synthetic git adapter, not a real release
 // approval or an extra repository/branch. No credentials or network are present.
