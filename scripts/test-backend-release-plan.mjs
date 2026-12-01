@@ -7,10 +7,20 @@ import {validateBackendRelease,collectBackendReleaseFiles,writeBackendArtifact,v
 const sourceSha='a'.repeat(40),otherSha='b'.repeat(40),staging='abcdefghijklmnopqrst';
 const input={sourceSha,expectedSha:sourceSha,approvedSha:sourceSha,stage:'staging',projectRef:staging,stagingProjectRef:staging,confirmation:'deploy-reviewed-jd-backend',approvalReference:'https://github.com/kainechibuzo/James-Denning/pull/92#issuecomment-6940420006'};
 const prod={...input,stage:'production',projectRef:'thklwiybjuhrjqrrxyid',stagingVerifiedSha:sourceSha};
+const directProd={...prod,releaseProfile:'parity',releaseMode:'direct-production',directProductionApproval:true,confirmation:'deploy-reviewed-jd-backend-direct-production'};
 for(const [name,patch] of [
  ['missing stage',{stage:undefined}],['unknown release profile',{releaseProfile:'all'}],['unknown stage',{stage:'preview'}],['short SHA',{sourceSha:'abc'}],['different source SHA',{expectedSha:otherSha}],['missing approval',{approvedSha:undefined}],['wrong approved SHA',{approvedSha:otherSha}],['missing confirmation',{confirmation:''}],['missing evidence reference',{approvalReference:''}],['unrelated repository evidence',{approvalReference:'https://github.com/elsewhere/project/pull/1'}],['URL instead of project ref',{projectRef:'https://abcdefghijklmnopqrst.supabase.co'}],['target flag injection',{projectRef:'--project-ref prod'}],['missing independent staging allowlist',{stagingProjectRef:undefined}],['mismatched staging allowlist',{stagingProjectRef:'bcdefghijklmnopqrstu'}],['production as staging',{projectRef:'thklwiybjuhrjqrrxyid',stagingProjectRef:'thklwiybjuhrjqrrxyid'}],['legacy production as staging',{projectRef:'mcdcwdfdpqzrzsixmrcg',stagingProjectRef:'mcdcwdfdpqzrzsixmrcg'}],
 ])test(`release refuses ${name}`,()=>assert.throws(()=>validateBackendRelease({...input,...patch})));
 for(const [name,patch] of [['missing same-SHA staging acceptance',{stagingVerifiedSha:undefined}],['different tested SHA',{stagingVerifiedSha:otherSha}],['different production target',{projectRef:staging}],['unapproved SHA',{approvedSha:otherSha}]])test(`production refuses ${name}`,()=>assert.throws(()=>validateBackendRelease({...prod,...patch})));
+test('direct production requires a separate explicit approval, exact parity profile and production target',()=>{
+ const plan=validateBackendRelease(directProd);
+ assert.equal(plan.releaseMode,'direct-production');
+ assert.equal(plan.stage,'production');
+ assert.equal(plan.projectRef,'thklwiybjuhrjqrrxyid');
+ assert.deepEqual(plan.functions,[...PARITY_REPAIR_FUNCTIONS]);
+ assert.equal(plan.migrations,'excluded');
+ for(const patch of [{directProductionApproval:false},{confirmation:'deploy-reviewed-jd-backend'},{releaseProfile:'core'},{stage:'staging'},{projectRef:staging},{approvedSha:otherSha}]) assert.throws(()=>validateBackendRelease({...directProd,...patch}));
+});
 test('valid staged and production plans are narrow source-pinned attestations, not deployments',()=>{
  for(const item of [input,prod]){const plan=validateBackendRelease(item);assert.equal(plan.assignmentRelease,'legacy');assert.equal(plan.cancellationRelease,'legacy');assert.equal(plan.migrations,'excluded');assert.deepEqual(plan.functions,['jd-automation','jd-execution-worker','jd-mcp']);assert.equal(plan.sourceSha,sourceSha);}
 });
