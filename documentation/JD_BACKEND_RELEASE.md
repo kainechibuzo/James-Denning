@@ -22,13 +22,23 @@ Migrations are an explicit per-dispatch opt-in: behind all of the reviewed-SHA g
 
 The database-side dispatch heartbeat (migration `20261125120000_jd_dispatch_tick`) keeps retries dispatching from inside Postgres when GitHub's scheduler cron skips ticks. It reads the worker secret from Supabase Vault (`jd_worker_secret`) and stays a documented no-op until that secret is inserted; the GitHub dispatcher cron remains enabled as defence in depth.
 
-Only these three functions are in the source bundle, because they import the updated agent runtime:
+The workflow now supports two explicit, mutually exclusive function profiles. It never deploys all 20 functions:
 
+**Core runtime profile (3 functions)** — only for reviewed changes to the core agent runtime:
 - `jd-automation` — user JWT required at the gateway; internal actor/profile checks remain.
 - `jd-execution-worker` — its dedicated server-side secret validation remains; no dispatcher invocation is performed by this workflow.
 - `jd-mcp` — its existing OAuth/user authentication remains.
 
-Shared `.ts` and `.mjs` helpers are copied, excluding test files; the worker's nested `./_shared` layout is staged explicitly. The generated config carries only these functions' unchanged JWT settings and a local project label. It has no production project binding, migrations or auth configuration. Every source file is hashed. Source/manifest mismatch, unexpected files, symlinks, early mode switches and JWT-setting drift stop packaging/verification.
+**Parity repair profile (5 functions)** — only for the five confirmed deployed-source drift candidates:
+- `jd-connect` — Agent200 MCP endpoint/configuration support; gateway JWT remains disabled because the handler verifies user JWTs and service-role calls itself.
+- `scheduled-digest` — fixes the deployed Bearer-token whitespace parsing discrepancy; gateway JWT remains enabled.
+- `send-email` — adds the repository's optional SES `ReplyTo` support; gateway JWT remains enabled.
+- `send-email-batch` — fixes the deployed Bearer-token whitespace parsing discrepancy; gateway JWT remains enabled.
+- `manage-account` — deduplicates standard and preset settings before the `school_settings` upsert; gateway JWT remains disabled because public registration and authenticated admin actions are handled inside the function.
+
+The parity profile is allowlisted to exactly those five names. Its generated config explicitly preserves the live JWT values: `jd-connect=false`, `scheduled-digest=true`, `send-email=true`, `send-email-batch=true`, and `manage-account=false`. The core profile retains its original three names and JWT settings. Shared `.ts` and `.mjs` helpers are copied, excluding test files; the worker's nested `./_shared` layout is included only for the core profile. The generated config has a local project label and no production project binding, migrations or auth configuration. Every source file is hashed. Source/manifest mismatch, unexpected files, symlinks, early mode switches and JWT-setting drift stop packaging/verification.
+
+The merge-to-master auto-release workflow now dispatches only when the PR changes entrypoint source for exactly one allowlisted profile. It selects `core` or `parity` from those paths; if neither or both groups changed, it skips automatic deployment and requires a protected manual dispatch. In particular, this audit PR changes neither profile's entrypoint files, so merging it must not automatically redeploy the three already-matching core functions.
 
 **This is a source artifact, not a fully reproducible compiled bundle.** Existing remote npm imports include ranges, and dependency resolution is not locked by the manifest. Review dependency changes and capture deployed function metadata/code hashes during staging and release. The pinned deployment CLI is 3.2.0; its official release was checked on GitHub. Revalidate the artifact and dependency assumptions before deployment. Do not treat a source SHA as proof of identical resolved runtime dependencies.
 
@@ -54,7 +64,7 @@ The variables are operator attestations, not cryptographic proof or live accepta
 
 1. Review the exact source commit and require its PR/post-merge CI, including `test:backend-release`, task, execution, capability and browser tests. Inspect the full diff from the currently deployed functions, not just the newest PR: earlier merged backend changes may also be undeployed.
 2. Establish a separate Supabase staging project, synthetic two-tenant accounts/records and staging-only integrations. Do not repurpose a production tenant or an unrelated project. Reconcile schema history deliberately; this workflow never pushes SQL.
-3. Approve that exact master commit for staging and set the variables above. Dispatch **Supabase Deploy** on master with matching `release_sha`, `release_stage=staging`, confirmation `deploy-reviewed-jd-backend`, and `deploy_functions=false`.
+3. Approve that exact master commit for staging and set the variables above. Dispatch **Supabase Deploy** on master with matching `release_sha`, the intended `release_profile` (`parity` for the five source-drift repairs), `release_stage=staging`, confirmation `deploy-reviewed-jd-backend`, and `deploy_functions=false`.
 4. Review the uploaded source manifest/artifact. Ensure the database contains the existing RPC/schema dependencies. The artifact includes the gated checked handler, but must not invoke the undeployed checked RPC in legacy mode.
 5. After independent approval, dispatch the same commit with `deploy_functions=true`. If master has changed, the expected-SHA check refuses an old SHA against a newer checkout; review the new commit instead. This workflow does not silently deploy a moving branch or check out an arbitrary input revision.
 6. Verify in staging with actual authenticated users: legacy manual/auto assignment; list read-back; denied roles; cross-tenant task/member attempts; malformed/spoofed inputs; uncertain responses; capability inventory and actual safe reads; requested internal task/memory persistence; preview-only outputs; approval requests versus execution; and consistent chat/worker/MCP behaviour. Do not use a real hire, publication, payment or legal commitment as a test.
@@ -64,7 +74,7 @@ For production, independently approve the same exact tested SHA in the productio
 
 ## 5. Partial deployment, rollback and checked-mode transition
 
-The three CLI deploys are sequential, **not atomic**. On failure, the workflow stops; it does not retry in a weaker mode or automatically roll back. Record exactly which functions changed, avoid further unrelated changes, and have the release owner assess in-flight workers and client compatibility. Retain the prior known-good function source/dependency artifact and deployed metadata *before* releasing. Artifacts expire after 30 days in the default workflow; archive approved recovery evidence in the organisation's protected release storage.
+The selected profile's CLI deploys are sequential, **not atomic** (three functions for `core`, five for `parity`). On failure, the workflow stops; it does not retry in a weaker mode or automatically roll back. Record exactly which functions changed, avoid further unrelated changes, and have the release owner assess in-flight workers and client compatibility. Retain the prior known-good function source/dependency artifact and deployed metadata *before* releasing. Artifacts expire after 30 days in the default workflow; archive approved recovery evidence in the organisation's protected release storage.
 
 This workflow is not a general rollback engine: it requires the exact current master SHA and legacy mode. A rollback requires a separately reviewed procedure/artifact and explicit authorisation; never change JWT settings, run broad migrations or invoke workers as a workaround. Restoring legacy behaviour after a future checked-mode rollout would reduce guarantees and must not be an automatic fallback.
 
