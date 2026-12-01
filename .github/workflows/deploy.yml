@@ -123,8 +123,8 @@ jobs:
             echo "migrations=skipped-missing-db-password" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          supabase db push --remote "$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --dry-run --skip-vault --yes
-          supabase db push --remote "$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
+          supabase db push --remote="$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --dry-run --skip-vault --yes
+          supabase db push --remote="$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
           echo "migrations=applied" >> "$GITHUB_OUTPUT"
       - name: Deploy only the approved compatibility bundle
         if: inputs.deploy_functions

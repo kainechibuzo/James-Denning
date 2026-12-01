@@ -48,7 +48,7 @@ jobs:
             exit 0
           fi
           FILES=$(gh api "repos/${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
-          NON_CI_FILES=$(printf '%s\n' "$FILES" | grep -Ev '^(deno[.]lock|\.github/workflows/jd-edge-bundle-validation[.]yml|\.github/workflows/auto-release[.]yml|scripts/test-auto-release[.]mjs)$' || true)
+          NON_CI_FILES=$(printf '%s\n' "$FILES" | grep -Ev '^(deno[.]lock|\.github/workflows/(jd-edge-bundle-validation|auto-release|ci|verify|deploy)[.]yml|scripts/test-[^/]+[.]mjs|supabase/functions/_shared/[^/]+[.]test[.]ts)$' || true)
           if [ -z "$NON_CI_FILES" ]; then
             echo "This pull request changes only CI validation and dependency-lock files; automatic production deployment is intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
