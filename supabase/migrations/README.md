@@ -18,9 +18,9 @@ Reconciled against the live `supabase_migrations.schema_migrations` history on 2
 ## Reconciliation result (post-2026-11-26 remediation)
 
 - Remote production migration records: 135 (verified against the live ledger on 2026-12-01)
-- Local forward migration files in `supabase/migrations/`: 100 (99 previously reconciled files plus the chat-attachments migration now aligned to production version `20261130054525`; 0 local-only versions)
+- Local forward migration files in `supabase/migrations/`: 124 (all 124 filenames match production versions; 0 local-only versions)
 - Pending/unapplied migration SQL files in `supabase/migrations_pending/`: 0
-- Remote records without a standalone local forward SQL file: 35 (legacy baseline, inline hardening/backfill, and pause/release records; recheck the live version list before future reconciliation)
+- Remote records without a standalone local forward SQL file: 11 (9 inline hardening/backfill records plus 2 skill-import pause records; each is listed below)
 
 ## Filename corrections (`e248518`)
 
@@ -76,7 +76,7 @@ All 8 previously isolated files in `supabase/migrations_pending/` were audited a
 
 ## Production-applied versions without local forward SQL
 
-The following 9 versions exist in production history as inline hardening or backfill records without a standalone forward SQL file in this repository snapshot:
+The following 11 versions exist in production history without a standalone forward SQL file in this repository snapshot. The first 9 are inline hardening or backfill records; the final 2 are skill-import pause controls. Their exact SQL source was not recoverable from the current repository branch, so no placeholder or reconstructed forward migration has been added:
 
 - `20261124072310` — `harden_workforce_assignment_rpc_and_trigger_search_path`
 - `20261124104630` — `harden_auth_identity_helpers_search_path`
@@ -87,6 +87,8 @@ The following 9 versions exist in production history as inline hardening or back
 - `20261124195625` — `jd_workforce_team_budgets_backfill`
 - `20261124195801` — `jd_workforce_assignment_lifecycle_backfill`
 - `20261124195807` — `harden_workforce_assignment_read_rpc_backfill`
+- `20261127082045` — `pause_skill_import_completion_during_conflict_investigation`
+- `20261127082112` — `pause_skill_import_creation_during_conflict_investigation`
 
 ## Edge Function alignment (2026-11-29)
 
