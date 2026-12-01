@@ -57,7 +57,7 @@ test('migrations apply only through the reviewed release gates',()=>{
   assert.match(deploy,/supabase db push --remote="\$JD_BACKEND_PROJECT_REF" --password "\$SUPABASE_DB_PASSWORD" --skip-vault --yes/);
   assert.match(deploy,/needs SUPABASE_ACCESS_TOKEN configured in the release environment/);
   assert.doesNotMatch(deploy,/This workflow does not invoke workers, apply migrations/);
-  assert.match(autoRelease,/apply_migrations=true/);
+  assert.match(autoRelease,/No deployment was dispatched/);\n  assert.doesNotMatch(autoRelease,/gh workflow run|deploy_functions=true|apply_migrations=true/);
 });
 
 test('a missing db password skips loudly and never blocks a function release',()=>{
@@ -66,7 +66,7 @@ test('a missing db password skips loudly and never blocks a function release',()
   assert.match(deploy,/migrations=skipped-missing-db-password/);
   assert.match(deploy,/exit 0\n          fi\n          supabase db push/);
   const migrationIdx=deploy.indexOf('Apply reviewed database migrations');
-  const functionsIdx=deploy.indexOf('Deploy only the approved compatibility bundle');
+  const functionsIdx=deploy.indexOf('Deploy only the approved function set');
   assert.ok(migrationIdx>-1 && functionsIdx>migrationIdx,'schema changes run before function code');
   assert.match(deploy,/Migration apply outcome: \$\{\{ steps\.migrations\.outputs\.migrations \|\| 'not-selected' \}\}/);
 });
