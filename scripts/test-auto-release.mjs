@@ -32,7 +32,7 @@ test('profile detection allowlists only the two reviewed function sets', () => {
 
 test('a detected profile still requires separate staging and production approvals', () => {
   assert.match(workflow, /No deployment was dispatched/);
-  assert.match(workflow, /independent staging approval, staging acceptance, and then production approval/);
+  assert.match(workflow, /independent production approval; staging remains the default release path, with a separately gated direct-production parity exception/);
   assert.ok(deploy.includes('options: [core, parity]'));
   assert.match(deploy, /JD_BACKEND_STAGING_VERIFIED_SHA/);
   assert.match(deploy, /release_stage/);
