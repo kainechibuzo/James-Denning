@@ -102,29 +102,21 @@ test('CLI with no approvals fails before artifact creation and has no network/de
  const script=readFileSync('scripts/jd-backend-release.mjs','utf8');assert.doesNotMatch(script,/\bfetch\s*\(|SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD/);
  assert.throws(()=>execFileSync(process.execPath,['scripts/jd-backend-release.mjs','--deploy'],{stdio:'pipe'}));
 });
-test('manual workflow defaults to artifact-only with migrations as an explicit opt-in; exact SHA, independent approvals and narrow deployment are retained',()=>{
- const workflow=readFileSync('.github/workflows/deploy.yml','utf8');const events=workflow.slice(workflow.indexOf('\non:'),workflow.indexOf('\nconcurrency:'));
- assert.doesNotMatch(events,/^\s+(push|pull_request|schedule):/m);assert.match(events,/deploy_functions:[\s\S]*?default: false/);
- assert.match(workflow,/cancel-in-progress: false/);assert.match(workflow,/if: github.ref == 'refs\/heads\/master'/);
- assert.match(workflow,/environment: supabase-\$\{\{ inputs.release_stage \}\}/);
- assert.match(workflow,/JD_BACKEND_RELEASE_APPROVED_SHA: \$\{\{ inputs\.approved_sha \|\| vars\.JD_BACKEND_RELEASE_APPROVED_SHA \}\}/);
- assert.match(workflow,/JD_BACKEND_APPROVAL_REFERENCE: \$\{\{ inputs\.approval_reference \|\| vars\.JD_BACKEND_APPROVAL_REFERENCE \}\}/);
- assert.match(workflow,/JD_BACKEND_STAGING_VERIFIED_SHA: \$\{\{ inputs\.staging_verified_sha \|\| vars\.JD_BACKEND_STAGING_VERIFIED_SHA \}\}/);
- assert.match(workflow,/direct_production:/);
- assert.match(workflow,/JD_RELEASE_MODE:.*direct-production/);
- assert.match(workflow,/JD_DIRECT_PRODUCTION_APPROVAL:.*inputs\\.direct_production/);
- assert.match(workflow,/JD_APPLY_MIGRATIONS:.*inputs\\.apply_migrations/);
- assert.match(workflow,/if: inputs\.apply_migrations && !inputs\.direct_production/);
- assert.ok(workflow.includes('release_profile:'));
- assert.match(workflow,/supabase functions deploy "\$function_name" --project-ref "\$JD_BACKEND_PROJECT_REF" --workdir build\/jd-backend-release/);
- // Migration application is an explicit per-dispatch opt-in, gated behind the
- // reviewed SHA and a dry-run preview; the secret bundle is still never used.
- assert.doesNotMatch(workflow,/--include-all|--no-verify-jwt|JD_SECRETS_JSON/);
- assert.doesNotMatch(workflow,/supabase db(?! push --remote="\$JD_BACKEND_PROJECT_REF")/);
- assert.match(workflow,/if: inputs\.apply_migrations && !inputs\.direct_production/);
- assert.match(workflow,/supabase db push --remote="\$JD_BACKEND_PROJECT_REF" --password "\$SUPABASE_DB_PASSWORD" --dry-run --skip-vault --yes/);
- assert.ok(workflow.indexOf('node scripts/jd-backend-release.mjs --prepare')<workflow.indexOf('SUPABASE_ACCESS_TOKEN:'));
- assert.equal(existsSync('.github/workflows/deploy.yml.'),false);
+test('production catch-up workflow is manual, master-only, source-compared and never applies migrations or prunes remote functions',()=>{
+ const workflow=readFileSync('.github/workflows/deploy.yml','utf8');
+ const events=workflow.slice(workflow.indexOf('on:'),workflow.indexOf('\\nconcurrency:'));
+ assert.match(events,/workflow_dispatch/);
+ assert.doesNotMatch(events,/^\\s+(push|pull_request|schedule):/m);
+ assert.match(workflow,/if: github.ref == 'refs\\/heads\\/master'/);
+ assert.match(workflow,/environment: supabase-production/);
+ assert.match(workflow,/JD_PRODUCTION_PROJECT_REF: thklwiybjuhrjqrrxyid/);
+ assert.match(workflow,/SUPABASE_ACCESS_TOKEN: \\$\\{\\{ secrets\\.SUPABASE_ACCESS_TOKEN \\}\\}/);
+ assert.match(workflow,/node scripts\\/jd-edge-function-sync\\.mjs --plan/);
+ assert.match(workflow,/supabase functions download --project-ref/);
+ assert.match(workflow,/supabase functions deploy/);
+ assert.match(workflow,/verify_jwt/);
+ assert.match(workflow,/cancel-in-progress: false/);
+ assert.doesNotMatch(workflow,/supabase db push|apply_migrations|--prune|functions delete/);
 });
 // Exercise the executable CLI with a synthetic git adapter, not a real release
 // approval or an extra repository/branch. No credentials or network are present.
