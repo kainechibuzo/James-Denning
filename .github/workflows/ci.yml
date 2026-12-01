@@ -56,6 +56,9 @@ jobs:
       - name: Test workspace shell launcher renders standalone
         run: npm run test:shell-ui
 
+      - name: Test production Edge Function source catch-up planner
+        run: node --test scripts/test-jd-edge-function-sync.mjs
+
       - name: Test backend assignment compatibility and release safety
         run: npm run test:backend-release
 
