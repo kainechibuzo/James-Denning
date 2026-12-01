@@ -9,7 +9,8 @@ const chatSubmit = read("../supabase/functions/_shared/jd-chat-submission.mjs");
 const projects = read("../supabase/functions/_shared/jd-projects-service.ts");
 const businesses = read("../supabase/functions/_shared/jd-businesses-service.ts");
 const directRelease = read("../.github/workflows/jd-production-functions-direct.yml");
-const attachmentMigrationPath = "../supabase/migrations_pending/20261129233000_jd_chat_attachments.sql";
+const deployWorkflow = read("../.github/workflows/deploy.yml");
+const attachmentMigrationPath = "../supabase/migrations/20261130054525_jd_chat_attachments.sql";
 const attachmentMigration = read(attachmentMigrationPath);
 
 test("production direct-release commands pass the optional --remote value with equals syntax", () => {
@@ -20,6 +21,15 @@ test("production direct-release commands pass the optional --remote value with e
   assert.match(directRelease, /supabase\/functions\/jd-connect\/index\.ts/);
   assert.match(directRelease, /\[functions\.jd-connect\]/);
   assert.match(directRelease, /Functions deployed: jd-execution-worker, jd-automation, jd-mcp, jd-connect/);
+});
+
+test("migration dry-run and apply use the CLI's explicit --remote value syntax", () => {
+  const commands=deployWorkflow.split(/\r?\n/).filter(line=>line.trim().startsWith('supabase db push '));
+  assert.equal(commands.length,2);
+  assert.ok(commands.every(command=>command.includes('--remote="$JD_BACKEND_PROJECT_REF"')));
+  assert.ok(commands[0].includes('--dry-run'));
+  assert.ok(!commands[1].includes('--dry-run'));
+  assert.doesNotMatch(deployWorkflow,/supabase db push --remote\s+\"/);
 });
 
 test("jd-automation source routes project and business APIs", () => {
@@ -45,7 +55,7 @@ test("chat submit validates ready attachment IDs and binds them to one conversat
   assert.match(chatSubmit, /attachmentIds: payload\.attachmentIds/);
 });
 
-test("attachment schema remains pending until staged rehearsal and approval", () => {
+test("attachment schema is tracked as the applied private migration", () => {
   assert.equal(existsSync(new URL(attachmentMigrationPath, import.meta.url)), true);
   assert.match(attachmentMigration, /create table if not exists public\.jd_chat_attachments/);
   assert.match(attachmentMigration, /alter table public\.jd_chat_attachments enable row level security/);

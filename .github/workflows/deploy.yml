@@ -7,6 +7,12 @@ name: Supabase Deploy
 on:
   workflow_dispatch:
     inputs:
+      release_profile:
+        description: "Exact function set: core runtime or five-function source-parity repair"
+        type: choice
+        options: [core, parity]
+        default: core
+        required: true
       release_stage:
         description: "Reviewed environment (production requires same-SHA staging acceptance)"
         type: choice
@@ -22,7 +28,7 @@ on:
         type: string
         required: true
       deploy_functions:
-        description: "Deploy the three reviewed functions after preparing the artifact"
+        description: "Deploy only the selected allowlisted functions after preparing the artifact"
         type: boolean
         default: false
       apply_migrations:
@@ -58,6 +64,7 @@ jobs:
     timeout-minutes: 20
     env:
       JD_RELEASE_STAGE: ${{ inputs.release_stage }}
+      JD_RELEASE_PROFILE: ${{ inputs.release_profile }}
       JD_RELEASE_EXPECTED_SHA: ${{ inputs.release_sha }}
       JD_RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
       JD_BACKEND_RELEASE_APPROVED_SHA: ${{ inputs.approved_sha || vars.JD_BACKEND_RELEASE_APPROVED_SHA }}
@@ -123,10 +130,10 @@ jobs:
             echo "migrations=skipped-missing-db-password" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          supabase db push --remote "$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --dry-run --skip-vault --yes
-          supabase db push --remote "$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
+          supabase db push --remote="$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --dry-run --skip-vault --yes
+          supabase db push --remote="$JD_BACKEND_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
           echo "migrations=applied" >> "$GITHUB_OUTPUT"
-      - name: Deploy only the approved compatibility bundle
+      - name: Deploy only the approved function set
         if: inputs.deploy_functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -137,13 +144,15 @@ jobs:
             echo "::error::The release environment needs its Supabase connection configured."
             exit 1
           fi
-          # The output directory has only these three entrypoints and reviewed JWT settings.
+          # The manifest is generated from the selected, allowlisted release profile
+          # and re-verified against this exact checkout immediately before deployment.
           # CLI calls are sequential, NOT atomic. On a failure stop; review partial release
           # metadata before an explicitly approved rollback. Never fall back automatically.
-          # --yes answers the CLI v3 non-interactive guard: every human approval gate
-          # (approved SHA, confirmation phrase, staging-verified SHA) has already run in
-          # the steps above, and CI has no terminal for the prompt to ask.
-          for function_name in jd-automation jd-execution-worker jd-mcp; do
+          # --yes answers the CLI v3 non-interactive guard only after all independent
+          # SHA, confirmation and environment approval gates have passed.
+          mapfile -t function_names < <(node -e 'const m=require("./build/jd-backend-release/release-manifest.json"); for (const name of m.functions) console.log(name)')
+          test "${#function_names[@]}" -gt 0
+          for function_name in "${function_names[@]}"; do
             supabase functions deploy "$function_name" --project-ref "$JD_BACKEND_PROJECT_REF" --workdir build/jd-backend-release --yes
           done
       - name: Release boundary summary

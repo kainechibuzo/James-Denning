@@ -6,6 +6,10 @@ project_id = "thklwiybjuhrjqrrxyid"
 [functions.manage-account]
 verify_jwt = false
 
+[functions.public-careers]
+# Public careers listings are intentionally accessible without a user session.
+verify_jwt = false
+
 [functions.jd-automation]
 verify_jwt = true
 
@@ -43,6 +47,17 @@ verify_jwt = false
 [functions.jd-connect]
 # The function validates user JWTs and internal service-role calls itself.
 verify_jwt = false
+
+# These legacy email/digest handlers authenticate their own server-side callers
+# only where applicable; preserve the currently deployed gateway JWT defaults.
+[functions.scheduled-digest]
+verify_jwt = true
+
+[functions.send-email]
+verify_jwt = true
+
+[functions.send-email-batch]
+verify_jwt = true
 
 # OAuth 2.1 identity provider for ChatGPT and other MCP clients.
 # Dynamic client registration is required by MCP clients; each grant still

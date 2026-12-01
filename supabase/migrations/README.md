@@ -2,7 +2,7 @@
 
 Project: `thklwiybjuhrjqrrxyid` (James-Denning, production)
 
-Reconciled against the live `supabase_migrations.schema_migrations` history on 2026-11-29.
+Reconciled against the live `supabase_migrations.schema_migrations` history on 2026-12-01.
 
 ## Rules
 
@@ -17,10 +17,10 @@ Reconciled against the live `supabase_migrations.schema_migrations` history on 2
 
 ## Reconciliation result (post-2026-11-26 remediation)
 
-- Remote production migration records: 134
-- Local forward migration files in `supabase/migrations/`: 99 (all 99 filenames match a recorded version in `schema_migrations`; 0 local-only versions)
-- Pending/unapplied migration files in `supabase/migrations_pending/`: 1 (`20261129233000_jd_chat_attachments.sql`; not applied to production)
-- Remote records without a standalone local forward SQL file: 35 (legacy baseline, inline hardening/backfill, and pause/release records; recheck the live version list before future reconciliation)
+- Remote production migration records: 137 (verified against the live ledger on 2026-12-01)
+- Local forward migration files in `supabase/migrations/`: 126 (all 126 filenames match production versions; 0 local-only versions)
+- Pending/unapplied migration SQL files in `supabase/migrations_pending/`: 0
+- Remote records without a standalone local forward SQL file: 11 (9 inline hardening/backfill records plus 2 skill-import pause records; each is listed below)
 
 ## Filename corrections (`e248518`)
 
@@ -59,7 +59,10 @@ Two local filenames were corrected to match versions already recorded in product
 - 20261128120000_jd_projects_and_modes.sql → 20261129145733_jd_projects_and_modes.sql
 - 20261127230000_jd_admin_intelligence_snapshot.sql → 20261128101041_jd_admin_intelligence_snapshot.sql
 
-The attachment migration 20261129233000_jd_chat_attachments.sql remains in supabase/migrations_pending/ pending isolated rehearsal and explicit release approval. It has not been applied to production.
+The chat-attachments migration was reconciled without reapplying SQL: the pending file `20261129233000_jd_chat_attachments.sql` was moved to `supabase/migrations/20261130054525_jd_chat_attachments.sql`, matching the production ledger. Live checks on 2026-12-01 confirmed the table columns, constraints, indexes, RLS enablement, service-role-only table grants, private bucket, size limit, and MIME allowlist. No production migration was executed during this reconciliation.
+
+
+A production security fix was applied on 2026-12-01 as migration `20261201091817_revoke_client_execute_team_usage_trigger`: the `SECURITY DEFINER` trigger function `public.jd_workforce_apply_team_usage_budget()` had its `EXECUTE` grant revoked from `PUBLIC`, `anon`, and `authenticated`; its existing `service_role` grant and trigger remain intact. Live privilege checks confirmed `anon` and `authenticated` cannot execute it, while `service_role` and `postgres` can. The migration file uses the exact version returned by the production ledger.
 
 ## Rehearsed & applied migrations (2026-11-26)
 
@@ -76,7 +79,7 @@ All 8 previously isolated files in `supabase/migrations_pending/` were audited a
 
 ## Production-applied versions without local forward SQL
 
-The following 9 versions exist in production history as inline hardening or backfill records without a standalone forward SQL file in this repository snapshot:
+The following 11 versions exist in production history without a standalone forward SQL file in this repository snapshot. The first 9 are inline hardening or backfill records; the final 2 are skill-import pause controls. Their exact SQL source was not recoverable from the current repository branch, so no placeholder or reconstructed forward migration has been added:
 
 - `20261124072310` — `harden_workforce_assignment_rpc_and_trigger_search_path`
 - `20261124104630` — `harden_auth_identity_helpers_search_path`
@@ -87,11 +90,51 @@ The following 9 versions exist in production history as inline hardening or back
 - `20261124195625` — `jd_workforce_team_budgets_backfill`
 - `20261124195801` — `jd_workforce_assignment_lifecycle_backfill`
 - `20261124195807` — `harden_workforce_assignment_read_rpc_backfill`
+- `20261127082045` — `pause_skill_import_completion_during_conflict_investigation`
+- `20261127082112` — `pause_skill_import_creation_during_conflict_investigation`
 
 ## Edge Function alignment (2026-11-29)
 
 - Deployed `jd-billing` (`verify_jwt: true`) and `jd-paystack-webhook` (`verify_jwt: false`); live checkout remains gated until `PAYSTACK_PLATFORM_PLAN_CODE`, `PAYSTACK_WEBHOOK_SECRET`, `JD_APP_URL`, `JD_BILLING_CHECKOUT_ENABLED`, and `JD_BILLING_CANCEL_FLOW_ENABLED` are configured.
 - Deleted confirmed-obsolete legacy Edge Functions (`preauth-lookup`, `verify-payment`, and `clever-processor`) from `thklwiybjuhrjqrrxyid`; active `manage-account` (v19) remains untouched. The 20 deployed functions are ACTIVE, but ACTIVE status is not source parity. On 2026-11-29, production `jd-automation` v37 was confirmed behind master: its bundle lacks the `projects.*` and `businesses.*` imports/routes. Do not mark this release complete until the reviewed release workflow deploys the exact source SHA and authenticated smoke tests pass.
+
+## Historical migration source recovery (2026-12-01)
+
+All 11 records listed above are already applied in production; they are not pending migrations. A GitHub commit-history lookup for each exact expected migration path returned zero commits, so the original SQL files cannot be recovered from this repository's Git history. The following is a classification of their **current live effects**, not a byte-for-byte reconstruction of the original SQL:
+
+| Production version | Classification | Live evidence / recovery result |
+|---|---|---|
+| `20261124072310` — workforce assignment RPC/trigger search-path hardening | Security hardening | Current workforce assignment RPCs use an empty function search path (`search_path = ''`) and schema-qualified object references. Exact original ALTER/CREATE statements unavailable. |
+| `20261124104630` — auth identity helper search-path hardening | Security hardening | `auth_role()`, `auth_school_id()`, `auth_student_id()`, and `auth_teacher_id()` currently have `search_path=pg_catalog`. |
+| `20261124180657` — explicit deny policies for internal tables | RLS hardening | 89 policies named `internal_service_only_deny_client_roles` currently exist across `public`; the inspected policy definitions deny `anon` and `authenticated` with false USING/WITH CHECK expressions. |
+| `20261124195540` — business foundation backfill | Data backfill | Current snapshot: 0 `jd_businesses` rows and 7 `jd_business_memory` rows. The live rows cannot be attributed to this migration without the original SQL/audit record. |
+| `20261124195549` — employee assignment attribution backfill | Data backfill | Current snapshot: 0 workforce assignment, employee, and team rows; there are no current records from which to reconstruct the historical UPDATE/INSERT. |
+| `20261124195605` — workforce shadow usage backfill | Data backfill | Current snapshot: 0 employee-usage, usage-run, and usage-event rows. Original source unavailable. |
+| `20261124195625` — workforce team-budget backfill | Data backfill | Current snapshot: 0 workforce team and team-budget rows. Original source unavailable. |
+| `20261124195801` — workforce assignment lifecycle backfill | Data backfill | Current snapshot: 0 workforce assignment-lifecycle rows. Original source unavailable. |
+| `20261124195807` — workforce assignment read-RPC hardening backfill | RPC/security hardening | `jd_read_workforce_assignments` and `jd_read_workforce_assignment_lifecycle` currently exist as tenant/role-checked SECURITY DEFINER read RPCs with an empty search path. Exact original migration SQL unavailable. |
+| `20261127082045` — pause skill-import completion | Temporary operational control | Current `jd_complete_skill_import` is executable only by `service_role`; its present function body contains no explicit pause guard. The current automation route gates `skills.*` through `JD_SKILLS_ENABLED`, whose configured value cannot be read through the available secret inventory. 20 skill-import rows currently exist. The original temporary pause implementation and its removal/supersession point are not recoverable. |
+| `20261127082112` — pause skill-import creation | Temporary operational control | Current `jd_create_skill_import` is executable only by `service_role`; its present function body contains no explicit pause guard. The same runtime feature-flag limitation applies. The original temporary pause implementation and its removal/supersession point are not recoverable. |
+
+The 11 original SQL files must remain classified as **historical source unavailable** until an archived deployment artifact, operator export, or backup containing their exact SQL is found. Do not create executable placeholder migrations or reapply reconstructed statements against production. The catalog observations above are evidence of current state only; they do not prove the exact historical order or row-level changes.
+
+## Edge Function source-parity audit (2026-12-01)
+
+Production lists 20 ACTIVE functions, and the repository contains matching directories for all 20; no missing function names were found. Source retrieval for `jd-billing` and `jd-paystack-webhook` failed repeatedly through the Supabase management API, so their source parity remains unverified.
+
+Direct source comparisons identified five clear drift candidates:
+
+- `jd-connect`: production v22 lacks the repository's Agent200 MCP endpoint/configuration import.
+- `scheduled-digest`: deployed source has a double-escaped whitespace expression in Bearer-token parsing; repository source has the correct whitespace expression.
+- `send-email-batch`: same double-escaped Bearer-token parsing discrepancy.
+- `send-email`: production v14 lacks the repository's optional SES `ReplyTo` support.
+- `manage-account`: production v20 lacks the repository's deduplication of standard and preset settings before the `school_settings` upsert.
+
+Three apparent differences are deployment-root import rewrites only (`jd-business-document-worker`, `jd-business-ops-worker`, and `jd-business-monitor-worker`); the deployed paths use `./_shared` where the repository uses `../_shared`. `jd-business-report-share` matches exactly. The `jd-business-platform`, `jd-connect-oauth`, and `jd-business-oauth-callback` payloads are returned as bundled output with inlined shared modules, so a raw text comparison to their source entrypoints is not a valid parity test. Their bundle-level dependency comparison remains a separate verification item.
+
+The three core functions `jd-mcp`, `jd-automation`, and `jd-execution-worker` have exact entrypoint matches and the inspected shared runtime modules also match the repository. The 20 live JWT settings match the intended handler model except that `public-careers` was deployed with `verify_jwt=false` but had no explicit repository config entry; an explicit `[functions.public-careers]` setting has now been added to `supabase/config.toml`.
+
+Secret values are not exposed by the available Supabase management interface. The source-level environment-variable references were inventoried, but presence/value of each project secret must be confirmed in the Supabase dashboard or an authorized secrets inventory. Recent function edge logs showed no 5xx responses in the inspected 24-hour window; this is not a substitute for authenticated smoke tests.
 
 ## Deployment discipline
 

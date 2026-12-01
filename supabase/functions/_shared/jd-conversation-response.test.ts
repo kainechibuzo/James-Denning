@@ -7,7 +7,7 @@ Deno.test('runtime supplies interaction instructions, streams safely and carries
  const envelope={version:1,blocks:[{id:'name',type:'form',title:'Name your business',fields:[{id:'business_name',label:'Business name',type:'text',required:true}]}]};
  let round=0;
  globalThis.fetch=async(_url,init)=>{
-  requests.push(JSON.parse(String(init?.body)));round++;
+  requests.push(JSON.parse(String((init as {body?:unknown}|undefined)?.body)));round++;
   const content=round===1?JSON.stringify(envelope):'Your chosen business name is Acme.';
   const pieces=[content.slice(0,12),content.slice(12)];
   const chunks=pieces.map(part=>'data: '+JSON.stringify({id:'test-response',choices:[{delta:{content:part},finish_reason:null}]})+'\n\n');

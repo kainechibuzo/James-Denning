@@ -51,18 +51,30 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Resolve all runtime dependencies and update lockfile
+      - name: Resolve all eight runtime dependency graphs and update lockfile
         run: |
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             deno cache --frozen --node-modules-dir=auto --lock=deno.lock \
               supabase/functions/jd-automation/index.ts \
               supabase/functions/jd-execution-worker/index.ts \
-              supabase/functions/jd-mcp/index.ts
+              supabase/functions/jd-mcp/index.ts \
+              supabase/functions/jd-connect/index.ts \
+              supabase/functions/scheduled-digest/index.ts \
+              supabase/functions/send-email/index.ts \
+              supabase/functions/send-email-batch/index.ts \
+              supabase/functions/manage-account/index.ts
           else
-            deno cache --node-modules-dir=auto --lock=deno.lock \
+            # Refresh remote ESM hashes on PRs; upstream esm.sh content can change
+            # without the URL changing. Commit the new exact hashes before frozen checks.
+            deno cache --reload --node-modules-dir=auto --lock=deno.lock \
               supabase/functions/jd-automation/index.ts \
               supabase/functions/jd-execution-worker/index.ts \
-              supabase/functions/jd-mcp/index.ts
+              supabase/functions/jd-mcp/index.ts \
+              supabase/functions/jd-connect/index.ts \
+              supabase/functions/scheduled-digest/index.ts \
+              supabase/functions/send-email/index.ts \
+              supabase/functions/send-email-batch/index.ts \
+              supabase/functions/manage-account/index.ts
           fi
 
       - name: Commit resolved lockfile to the PR branch
@@ -81,12 +93,17 @@ jobs:
             echo "JD_LOCK_CHANGED=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Verify frozen dependency graph and type-check all three functions
+      - name: Verify frozen dependency graph and type-check all eight release candidates
         run: |
           deno check --frozen --node-modules-dir=auto \
-            supabase/functions/jd-automation/index.ts \
-            supabase/functions/jd-execution-worker/index.ts \
-            supabase/functions/jd-mcp/index.ts
+              supabase/functions/jd-automation/index.ts \
+              supabase/functions/jd-execution-worker/index.ts \
+              supabase/functions/jd-mcp/index.ts \
+              supabase/functions/jd-connect/index.ts \
+              supabase/functions/scheduled-digest/index.ts \
+              supabase/functions/send-email/index.ts \
+              supabase/functions/send-email-batch/index.ts \
+              supabase/functions/manage-account/index.ts
 
       - name: Assemble deployable source bundle (without deploying)
         shell: bash
