@@ -90,7 +90,7 @@ test("the legacy recurring webhook path cannot accept an NGN Builder charge", ()
 test("cancellation never pretends a prepaid Builder plan will be charged again", () => {
   assert.match(endpoint, /prepaid: true/);
   assert.match(endpoint, /does not renew automatically/);
-  assert.match(page, /no automatic renewal/);
+  assert.match(page, /no auto-renewal/);
 });
 
 test("the snapshot reports NGN plans and the persisted Builder plan", () => {

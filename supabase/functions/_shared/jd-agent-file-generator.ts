@@ -79,7 +79,7 @@ export async function generateJdDocument(format: JdDocumentFormat, rawContent: s
   }
 
   if (format === "xlsx") {
-    const XLSX = await import("https://esm.sh/xlsx@0.18.5");
+    const XLSX = await import("npm:xlsx@0.18.5");
     const spec = JSON.parse(content);
     const workbook = XLSX.utils.book_new();
     for (const sheet of spec.sheets) {
@@ -92,8 +92,21 @@ export async function generateJdDocument(format: JdDocumentFormat, rawContent: s
   }
 
   if (format === "pptx") {
-    const module = await import("https://esm.sh/pptxgenjs@3.12.0");
-    const PptxGenJS = module.default;
+    const module = await import("npm:pptxgenjs@3.12.0");
+    // pptxgenjs ships UMD ambient typings ("export as namespace PptxGenJS"), so its
+    // default export is typed as a namespace object rather than the class it really is
+    // at runtime (dist/pptxgen.cjs.js ends with `module.exports = PptxGenJS`). Narrow it
+    // to the constructor shape this generator actually uses.
+    type PptxSlide = {
+      background: { color: string };
+      addText(text: string | Array<{ text: string; options?: Record<string, unknown> }>, options?: Record<string, unknown>): void;
+    };
+    type PptxPresentation = {
+      layout: string;
+      addSlide(): PptxSlide;
+      write(options: { outputType: string }): Promise<unknown>;
+    };
+    const PptxGenJS = module.default as unknown as new () => PptxPresentation;
     const presentation = new PptxGenJS();
     presentation.layout = "LAYOUT_WIDE";
     const spec = JSON.parse(content);
@@ -108,7 +121,7 @@ export async function generateJdDocument(format: JdDocumentFormat, rawContent: s
     return { bytes: new Uint8Array(output as Uint8Array), mimeType: JD_DOCUMENT_MIME.pptx, extension: "pptx", textContent: content };
   }
 
-  const module = await import("https://esm.sh/docx@8.5.0");
+  const module = await import("npm:docx@8.5.0");
   const children: any[] = [];
   children.push(new module.Paragraph({ text: title, heading: module.HeadingLevel.TITLE }));
   const lines = content.split(/\r?\n/).slice(0, 500);

@@ -64,8 +64,23 @@ jobs:
               supabase/functions/send-email-batch/index.ts \
               supabase/functions/manage-account/index.ts
           else
-            # Refresh remote ESM hashes on PRs; upstream esm.sh content can change
-            # without the URL changing. Commit the new exact hashes before frozen checks.
+            # Refresh the lockfile for all eight release-candidate graphs.
+            #
+            # INVARIANT: these entrypoints must resolve only from the immutable
+            # npm registry and jsr — never from a floating esm.sh alias.
+            #
+            # The legacy imports used "https://esm.sh/@supabase/supabase-js@2".
+            # esm.sh re-resolves that floating "@2" alias to the newest 2.x on
+            # every request, so once supabase-js shipped 2.120.0 the bytes no
+            # longer matched the 2.119.0 hashes pinned here. --reload re-fetches
+            # and re-checks integrity but cannot repair an existing-but-wrong
+            # remote hash, so the step died with exit code 10 on every run.
+            #
+            # They now import "npm:@supabase/supabase-js@2", whose resolution is
+            # pinned exactly by the specifiers map below and whose tarball hash
+            # can never drift, and the deprecated deno.land/std@0.168.0 serve()
+            # helper was replaced with native Deno.serve() — matching the other
+            # sixteen Edge Functions that were already migrated.
             deno install --entrypoint --lockfile-only --reload --node-modules-dir=auto --lock=deno.lock \
               supabase/functions/jd-automation/index.ts \
               supabase/functions/jd-execution-worker/index.ts \
