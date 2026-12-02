@@ -48,7 +48,7 @@ before(async () => {
   await db.query(`insert into public.jd_approvals(
     id,school_id,run_id,requested_by,status,execution_status,execution_result_json,
     expires_at,decided_by,decided_at
-  ) values($1,$2,$3,$4,'approved','queued',jsonb_build_object('job_id',$5),
+  ) values($1,$2,$3,$4,'approved','queued',jsonb_build_object('job_id',$5::uuid),
     now()+interval '1 hour',$4,now())`,
     [ids.staleApproval,ids.school,ids.staleRun,ids.actor,ids.staleJob]);
   await db.exec(migration);
