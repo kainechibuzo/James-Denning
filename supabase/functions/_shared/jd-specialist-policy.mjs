@@ -107,8 +107,28 @@ export const SPECIALIST_ROLES = Object.freeze([
 const DIRECT_HANDLING_PATTERNS = [
   /^(hi|hello|hey|good\s+(morning|afternoon|evening)|thanks|thank\s+you|ok|okay|got\s+it)\b[!.,?\s]*$/i,
   /^(what\s+can\s+you\s+do|help|who\s+are\s+you|what\s+tools\s+do\s+you\s+have)\b[?.!\s]*$/i,
+
   /^(how\s+many|count|show|list|check|what\s+is\s+the\s+status\s+of)\s+(my|our|the|current|open|pending|active)\s+(tasks?|approvals?|departments?|members?|staff|emails?|announcements?|runs?)\b[?.!\s]*$/i,
 ];
+
+/**
+ * Capability questions ask ABOUT an agent or specialist rather than asking it to
+ * do work ("what can the research agent do?", "how does the research analyst
+ * work?"). These must answer from the registry: no run, no quote, no brief.
+ *
+ * The rule needs both halves — a question shape AND an agent-as-subject — so a
+ * genuine request that happens to start with a question word ("can you research
+ * our pricing?") still routes to specialist work.
+ */
+const AGENT_SUBJECT = /\b(agents?|specialists?|ai\s+employees?|workforce|research\s+analyst|finance\s+analyst|business\s+advisor|operations\s+planner|product\s+designer|software\s+engineer|security\s+reviewer|quality\s+assurance)\b/i;
+const CAPABILITY_SHAPE = /\b(what\s+can|what\s+does|what\s+do|how\s+does|how\s+do|who\s+is|who\s+are|tell\s+me\s+about|explain|describe|what\s+is|what\s+are|which\s+(agents?|specialists?)|what\s+tools|capabilit(?:y|ies)|good\s+at|when\s+should\s+i\s+use|sounds?\s+(?:nice|good|interesting|useful)|worth\s+(?:using|it)|is\s+(?:it|that)\s+(?:any\s+)?(?:good|useful|worth))\b/i;
+
+/**
+ * Work cues that mean the user wants output, not an explanation. These win over
+ * a capability shape, so "can you research the EV market in Nigeria" is treated
+ * as a request rather than a question about the research agent.
+ */
+const WORK_REQUEST_CUES = /\b(analyse|analyze|size\s+the\s+market|market\s+siz\w*|compare|competitor\s+breakdown|forecast|build|draft|write|create|produce|model\s+the|review\s+our|audit\s+our|plan\s+the|benchmark|estimate\s+the|summari[sz]e|validate|research\s+(?:the|our|this|that|a|an|into|on|for)\b)/i;
 
 const MULTI_DOMAIN_CUES = /\b(end-to-end|full\s+launch|complete\s+plan|from\s+scratch|build\s+and\s+launch|go-to-market\s+and|architecture\s+and|research\s+and|comprehensive|multi-step|across\s+departments)\b/i;
 
@@ -146,6 +166,29 @@ export function assessSpecialistNeed(prompt, options = {}) {
         task: value.slice(0, 1200),
       };
     }
+  }
+
+  // A question about a specialist's capabilities is answered from the registry,
+  // never dispatched and never turned into a quote. Checked before the generic
+  // direct-handling patterns so the reason is precise and testable.
+  if (AGENT_SUBJECT.test(value) && CAPABILITY_SHAPE.test(value) && !WORK_REQUEST_CUES.test(value)) {
+    // Match the role id, its display name, or the domain word its id is built
+    // from ("research" -> research_analyst), so "the research agent" resolves.
+    const subject = SPECIALIST_ROLES.find((role) => {
+      const domain = role.id.split("_")[0];
+      return new RegExp(`\\b${role.id}\\b|\\b${role.name}\\b|\\b${domain}\\b`, "i").test(value);
+    });
+    return {
+      decision: "capability_question",
+      shouldCallSpecialist: false,
+      mode: "none",
+      primary: subject ? { id: subject.id, name: subject.name, displayLabel: subject.displayLabel } : null,
+      matchedSpecialists: [],
+      reason: subject
+        ? `The user is asking what ${subject.displayLabel} does, not requesting work. Answer from the specialist registry: describe ${subject.displayLabel}'s scope, when it is worth calling, and what it will not do. Do not dispatch a run, quote a price, or request a brief.`
+        : "The user is asking about agent capabilities, not requesting work. Answer from the specialist registry and do not dispatch a run or quote a price.",
+      task: "",
+    };
   }
 
   if (value.length < 18 || DIRECT_HANDLING_PATTERNS.some((pattern) => pattern.test(value))) {
@@ -231,6 +274,9 @@ export function buildTurnSpecialistGuidance(prompt, options = {}) {
   const assessment = assessSpecialistNeed(prompt, options);
   if (assessment.decision === "execute_approved_specialist" && assessment.primary) {
     return `Current turn specialist triage: APPROVED SPECIALIST RUN (${assessment.primary.id} — ${assessment.primary.name}). Invoke delegate_to_specialist_agent for "${assessment.primary.id}" on the resolved user objective, then independently verify and synthesise its report.`;
+  }
+  if (assessment.decision === "capability_question") {
+    return `Current turn specialist triage: CAPABILITY QUESTION. ${assessment.reason} Do not call delegate_to_specialist_agent, do not present a quote, and do not ask the user for a brief.`;
   }
   if (assessment.decision === "handle_directly") {
     return "Current turn specialist triage: DIRECT JD HANDLING. Complete this turn directly using your own reasoning and relevant read-only workspace tools; do not call delegate_to_specialist_agent or push unnecessary specialist recommendations.";
