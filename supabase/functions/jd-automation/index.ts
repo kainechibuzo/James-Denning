@@ -586,19 +586,43 @@ Deno.serve(async (req) => {
   const note=typeof payload.note==="string"?payload.note.trim().slice(0,2000):null;
   if(!approvalId||!decision) return json({error:"approvalId and a valid decision are required"},400);
   const {data:before,error:beforeError}=await admin.from("jd_approvals")
-   .select("id,run_id,action_key,proposal_json,school_id").eq("id",approvalId).eq("school_id",profile.school_id).maybeSingle();
+   .select("id,run_id,action_key,proposal_json,school_id,execution_status,execution_result_json").eq("id",approvalId).eq("school_id",profile.school_id).maybeSingle();
   if(beforeError||!before) return json({error:"Approval request not found"},404);
   if(before.action_key==="agent.publication.review") return json({error:"Review this definition in Business Builder → Agent registry. That review pins the exact evaluation and requires an independent reviewer; the generic approval action cannot publish an agent."},409);
   if(before.action_key==="agent.execution.grant") return json({error:"Decide this execution-authority request in Business Builder → Agent registry. That review pins the exact definition evidence and requires an independent reviewer; the generic approval action cannot grant execution authority."},409);
+  let refererOrigin:string|null=null;
+  try { const referer=req.headers.get("referer"); if(referer) refererOrigin=new URL(referer).origin; } catch {}
+  const decisionTrace={
+   request_id:crypto.randomUUID(),approval_id:approvalId,actor_id:authData.user.id,decision,
+   origin:(req.headers.get("origin")||"").slice(0,200)||null,referer_origin:refererOrigin,
+   client_info:(req.headers.get("x-client-info")||"").slice(0,160)||null,
+   user_agent:(req.headers.get("user-agent")||"").slice(0,200)||null,
+   caller:(req.headers.get("x-jd-caller")||"").slice(0,80)||null
+  };
+  console.info("JD_APPROVAL_DECISION_ATTEMPT",JSON.stringify(decisionTrace));
   const {data:result,error:decisionErr}=await admin.rpc("jd_decide_approval",{
    p_approval_id:approvalId,p_actor_id:authData.user.id,p_decision:decision,p_note:note
   });
   if(decisionErr){
    const code=String(decisionErr.code||"");
+   console.warn("JD_APPROVAL_DECISION_REJECTED",JSON.stringify({...decisionTrace,error_code:code}));
    if(code==="P0002") return json({error:"Approval request not found"},404);
    if(code==="40001") return json({error:"This request has already been decided"},409);
    if(code==="42501") return json({error:"Only workspace admins can decide approval requests"},403);
    return json({error:"Could not record the approval decision and audit event"},500);
+  }
+  if(result?.idempotent_replay===true){
+   console.info("JD_APPROVAL_DECISION_REPLAY",JSON.stringify({...decisionTrace,execution_status:result.execution_status}));
+   const {data:run}=await admin.from("jd_automation_runs").select("conversation_id").eq("id",before.run_id).eq("school_id",profile.school_id).maybeSingle();
+   return json({
+    approval:result,
+    execution:{
+     status:before.execution_status||"not_executed",
+     jobId:before.execution_result_json?.job_id||null,
+     message:"This decision was already recorded. No execution, dispatch or audit side effects were repeated."
+    },
+    conversationId:before.proposal_json?.conversation_id||run?.conversation_id||null
+   });
   }
   if(result?.status==="expired"){
    const {error:auditError}=await admin.from("jd_audit_events").insert({
