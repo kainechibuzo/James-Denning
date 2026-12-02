@@ -29,3 +29,77 @@
 @media(max-width:1000px){.jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.jd-billing-plans{padding:17px}.jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.jd-billing-summary-action{align-items:stretch;flex-basis:100%}.jd-billing-summary-total{text-align:left}.jd-billing-summary-secure{text-align:left}}
 @media(max-width:430px){.jd-billing-plan-grid{grid-template-columns:1fr}.jd-billing-plan-option{padding:14px}.jd-billing-plans-head{flex-direction:column}.jd-billing-summary-action .jd-billing-primary{width:100%}}
+
+
+/* Mobile billing polish: keep prepaid options readable at phone/tablet widths. */
+.jd-billing-plan-option{
+  min-width:0;
+  min-height:176px;
+  border-radius:14px;
+  overflow-wrap:anywhere;
+}
+.jd-billing-plan-option-head{min-width:0}
+.jd-billing-plan-option-duration{min-width:0}
+.jd-billing-plan-option-price{overflow-wrap:anywhere}
+.jd-billing-plan-option-foot{min-height:30px}
+.jd-billing-plan-option-billing{
+  display:block;
+  margin-top:auto;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.jd-billing-summary-row>span:last-child{
+  min-width:0;
+  text-align:right;
+  overflow-wrap:anywhere;
+}
+@media(max-width:760px){
+  .jd-billing-plan-grid{grid-template-columns:minmax(0,1fr)}
+  .jd-billing-plan-option{min-height:0;padding:16px}
+  .jd-billing-plan-option-foot{min-height:0}
+  .jd-billing-plan-option-billing{padding-top:10px}
+  .jd-billing-plans-head{align-items:flex-start}
+}
+@media(min-width:761px) and (max-width:1000px){
+  .jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jd-billing-plan-option{min-height:184px}
+}
+
+
+/* Billing refresh: remove the dark current-plan banner and keep the plan grid compact on phones. */
+.jd-billing-usage-only{margin:0 0 14px;min-width:0}
+.jd-billing-usage-only .jd-billing-usage-card{min-height:0;width:100%}
+.jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.jd-billing-plan-option{
+  min-width:0;
+  min-height:174px;
+  border-radius:16px !important;
+  padding:clamp(10px,2vw,16px);
+  gap:7px;
+}
+.jd-billing-plan-option-head{min-width:0;gap:5px}
+.jd-billing-plan-option-duration{font-size:clamp(10px,1.5vw,12px)}
+.jd-billing-plan-option-savings{font-size:8px;padding:3px 5px}
+.jd-billing-plan-option-price{font-size:clamp(17px,2.5vw,22px);letter-spacing:-.6px}
+.jd-billing-plan-option-meta,.jd-billing-plan-option-foot{font-size:clamp(9px,1.2vw,10px);line-height:1.4}
+.jd-billing-plan-option-foot{min-height:28px}
+.jd-billing-plan-option-billing{font-size:8px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.jd-billing-summary-row>span:last-child{max-width:58%}
+@media(max-width:760px){
+  .jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .jd-billing-plan-option{min-height:170px;padding:11px 9px;border-radius:15px !important}
+  .jd-billing-plan-option-price{font-size:clamp(17px,5vw,21px)}
+  .jd-billing-plan-option-head{align-items:flex-start}
+  .jd-billing-plan-option-savings{margin-left:auto}
+  .jd-billing-plan-option-foot{min-height:36px}
+  .jd-billing-plans{padding:14px}
+  .jd-billing-plans-head{flex-direction:row;align-items:flex-start}
+}
+@media(max-width:360px){
+  .jd-billing-plan-grid{gap:6px}
+  .jd-billing-plan-option{padding:9px 7px}
+  .jd-billing-plan-option-price{font-size:16px}
+  .jd-billing-plan-option-duration{font-size:10px}
+  .jd-billing-plan-option-savings{font-size:7px}
+  .jd-billing-plan-option-billing{font-size:7px}
+}

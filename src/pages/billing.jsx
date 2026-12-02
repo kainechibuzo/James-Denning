@@ -15,17 +15,15 @@ import "./billing.css";
 
 /**
  * Format any billing amount. Builder prices are NGN; historical invoices may
- * still be USD, and those records must keep displaying in their own currency.
+ * still be USD, and are converted to a Naira display equivalent without mutating records.
  */
-const money = (minor, currency = "NGN") => {
-  const code = String(currency || "NGN").toUpperCase();
-  const locale = code === "NGN" ? "en-NG" : "en-US";
-  return new Intl.NumberFormat(locale, {
-    style: "currency", currency: code, maximumFractionDigits: code === "NGN" ? 0 : 2,
-    minimumFractionDigits: code === "NGN" ? 0 : 2,
-  }).format((Number(minor) || 0) / 100);
-};
+const DISPLAY_USD_NGN_RATE = 1357.12; // Reference rate for display only; never used for payment calculation.
 const naira = (minor) => formatNairaMinor(minor);
+const moneyInNaira = (minor, currency = "NGN") => {
+  const code = String(currency || "NGN").toUpperCase();
+  const nairaValue = code === "USD" ? ((Number(minor) || 0) / 100) * DISPLAY_USD_NGN_RATE : (Number(minor) || 0) / 100;
+  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(nairaValue);
+};
 const dateTime = (value) => value ? new Date(value).toLocaleDateString("en-NG", { year: "numeric", month: "short", day: "numeric" }) : "—";
 const remaining = (value) => {
   if (!value) return "";
@@ -43,22 +41,6 @@ const planLabel = (planKey, months) => {
 
 const KNOWN_STATUSES = Object.freeze(["trialing", "checkout_required", "active", "past_due", "cancelled", "expired", "incomplete"]);
 
-function Status({ status }) {
-  // An unknown status means the snapshot has not loaded yet. That must never be
-  // rendered as a confident negative ("Not started") for a paying workspace.
-  if (!KNOWN_STATUSES.includes(status)) {
-    return <span className="jd-billing-status status-unknown">
-      <span className="jd-billing-status-dot"/>
-      Loading status
-    </span>;
-  }
-  const label = ({ trialing: "Free trial", checkout_required: "Payment required", active: "Active",
-    past_due: "Payment overdue", cancelled: "Ended", expired: "Expired", incomplete: "Incomplete" })[status];
-  return <span className={`jd-billing-status status-${status || "not_started"}`}>
-    <span className="jd-billing-status-dot"/>
-    {label}
-  </span>;
-}
 
 function PlanOption({ plan, selected, onSelect, disabled }) {
   const savings = savingsPercent(plan);
@@ -96,7 +78,6 @@ export function BillingPage({ ctx }) {
   const [working, setWorking] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [confirmCancel, setConfirmCancel] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedPlanKey, setSelectedPlanKey] = useState(BUILDER_DEFAULT_PLAN_KEY);
@@ -187,7 +168,6 @@ export function BillingPage({ ctx }) {
   const checkoutGateKnown = snapshotReady && snapshot?.checkout_enabled === false;
   const plans = BUILDER_PLANS;
   const selectedPlan = findBuilderPlan(selectedPlanKey) || findBuilderPlan(BUILDER_DEFAULT_PLAN_KEY);
-  const isPrepaid = Boolean(subscription) && !subscription?.provider_subscription_code;
 
   // The expiry preview is a mirror of the finalisation RPC, never its substitute.
   const projectedPeriod = useMemo(() => {
@@ -201,42 +181,6 @@ export function BillingPage({ ctx }) {
       });
     } catch { return null; }
   }, [selectedPlan, subscription?.current_period_end, status]);
-
-  const startTrial = async () => {
-    setWorking("trial"); setError(""); setNotice("");
-    try {
-      await call({ action: "billing.trial.start", requestId: crypto.randomUUID() });
-      setNotice("Your 3-day trial has started. No payment has been taken.");
-      await refresh();
-    } catch (err) { setError(err?.message || "Could not start the trial"); }
-    finally { setWorking(""); }
-  };
-
-  const managePaymentMethod = async () => {
-    setWorking("manage"); setError(""); setNotice("");
-    try {
-      const result = await call({ action: "billing.subscription.manage_link" });
-      if (!result?.url || !result.url.startsWith("https://paystack.com/manage/subscriptions/")) {
-        throw new Error("Paystack returned an invalid payment-method management link");
-      }
-      window.location.assign(result.url);
-    } catch (err) { setError(err?.message || "Could not open payment-method management"); setWorking(""); }
-  };
-
-  const cancelSubscription = async () => {
-    setWorking("cancel"); setError(""); setNotice("");
-    try {
-      const result = await call({ action: "billing.subscription.cancel" });
-      setNotice(result?.prepaid
-        ? `This prepaid plan has no automatic renewal, so no further charge will be taken. Partner access runs to ${dateTime(result.current_period_end)}.`
-        : result?.cancelled
-          ? `Subscription cancelled. No further automatic renewals are scheduled. Current paid period ends ${dateTime(result.current_period_end)}.`
-          : "Cancellation status is being reconciled.");
-      setConfirmCancel(false);
-      await refresh();
-    } catch (err) { setError(err?.message || "Could not cancel the subscription"); }
-    finally { setWorking(""); }
-  };
 
   const checkout = async () => {
     if (!selectedPlan) { setError("Select a Builder plan first"); return; }
@@ -271,15 +215,6 @@ export function BillingPage({ ctx }) {
   const subscriptionCurrency = subscription?.currency || "NGN";
   const purchasedPlan = findBuilderPlan(subscription?.plan_key);
 
-  const statusDescription = useMemo(() => {
-    if (trialActive) return `Your free trial ends ${dateTime(subscription.trial_ends_at)}. No payment has been taken. Builder plans start after the trial.`;
-    if (status === "cancelled") return `This plan has ended. Nothing renews automatically. The last paid period ended ${dateTime(periodEnd)}.`;
-    if (status === "active") return `Your Builder access is prepaid and runs to ${dateTime(periodEnd)}. It does not renew automatically — purchase another plan whenever you want to extend it.`;
-    if (status === "expired") return `Your prepaid Builder period ended ${dateTime(periodEnd)}. Choose a plan below to restore access; nothing is charged automatically.`;
-    if (checkoutDue) return "Choose a prepaid Builder plan below. You pay once in Naira and access runs for the plan's full duration — no automatic renewal.";
-    return "Start with a 3-day trial, or purchase a Builder plan. No payment is taken when the trial starts.";
-  }, [trialActive, status, periodEnd, checkoutDue, subscription?.trial_ends_at]);
-
   return <main className="jd-billing-page">
     <header className="jd-billing-header">
       <div className="jd-billing-heading">
@@ -302,67 +237,12 @@ export function BillingPage({ ctx }) {
     </nav>
 
     {activeTab === "overview" ? <>
-      <section className="jd-billing-hero">
-        <div className="jd-billing-plan-card">
-          <div className="jd-billing-plan-top">
-            <span className="jd-billing-kicker">YOUR CURRENT PLAN</span>
-            <Status status={status}/>
-          </div>
-          <div className="jd-billing-plan-name">
-            {subscription ? <>James-Denning <span>Builder</span></> : <>James-Denning <span>Builder</span></>}
-          </div>
-          <div className="jd-billing-price">
-            {!snapshotReady
-              ? <span className="jd-billing-price-unknown">—</span>
-              : <>
-                  {money(subscription?.amount_minor ?? selectedPlan?.amountMinor ?? 0, subscriptionCurrency)}
-                  <span>{subscription?.period_months ? ` / ${subscription.period_months} month${subscription.period_months === 1 ? "" : "s"}` : subscription?.plan_key === "platform_monthly_v1" ? " / month" : " prepaid"}</span>
-                </>}
-          </div>
-          <p className="jd-billing-plan-copy">
-            {snapshotState === "loading" ? "Loading your current plan…"
-              : snapshotState === "unavailable" ? "We could not load your current plan. Your existing access is unaffected — retry to refresh."
-              : statusDescription}
-          </p>
-          <div className="jd-billing-plan-bottom">
-            <div className="jd-billing-renewal">
-              <CalendarDays size={15}/>
-              <span>
-                {!snapshotReady
-                  ? "Checking your access period…"
-                  : trialActive
-                    ? `Trial ends ${dateTime(subscription.trial_ends_at)}`
-                    : periodEnd
-                      ? `${checkoutDue ? "Last period ended" : "Access until"} ${dateTime(periodEnd)} · no auto-renewal`
-                      : "No paid period yet · plans do not renew automatically"}
-              </span>
-            </div>
-            {!snapshotReady ? <span className="jd-billing-muted">
-                {snapshotState === "loading" ? "Loading…" : <button className="jd-billing-secondary" onClick={refresh} disabled={loading}>Retry</button>}
-              </span> :
-              !subscription ? <button className="jd-billing-primary" onClick={startTrial} disabled={Boolean(working)}>
-                {working === "trial" ? <LoaderCircle size={15} className="jd-billing-spin"/> : <Sparkles size={15}/>} Start 3-day free trial <ArrowUpRight size={15}/>
-              </button> :
-              trialActive ? <span className="jd-billing-trial-live"><CheckCircle2 size={15}/> Trial active · {remaining(subscription.trial_ends_at)}</span> :
-              <div className="jd-billing-plan-actions">
-                <button className="jd-billing-primary" onClick={checkout} disabled={!checkoutEnabled || Boolean(working)} title={!checkoutEnabled ? "Checkout is not enabled yet" : `Pay ${naira(selectedPlan.amountMinor)} for ${selectedPlan.label}`}>
-                  {working === "checkout" ? <LoaderCircle size={15} className="jd-billing-spin"/> : <CreditCard size={15}/>} {checkoutDue ? "Buy Builder plan" : "Extend plan"} · {naira(selectedPlan.amountMinor)} <ArrowUpRight size={15}/>
-                </button>
-                {subscription?.provider_subscription_code && !subscription?.cancel_at_period_end && ["active","past_due"].includes(status) && <>
-                  <button className="jd-billing-secondary" onClick={managePaymentMethod} disabled={Boolean(working)}>{working === "manage" ? <LoaderCircle size={14} className="jd-billing-spin"/> : <CreditCard size={14}/>} Update payment method</button>
-                  <button className="jd-billing-text-button" onClick={()=>setConfirmCancel(true)} disabled={Boolean(working)}>Cancel renewal</button>
-                </>}
-              </div>}
-          </div>
-          {checkoutGateKnown && <div className="jd-billing-gate-note">Secure checkout is currently being prepared. No payment can be taken until provider configuration and release checks are complete.</div>}
-          {periodEnd && !trialActive && <div className="jd-billing-gate-note">Prepaid plan: access ends {dateTime(periodEnd)} unless you purchase another plan. No card is charged automatically.</div>}
-        </div>
-
+      <section className="jd-billing-usage-only" aria-label="AI employee usage information">
         <div className="jd-billing-usage-card">
           <div className="jd-billing-usage-icon"><Sparkles size={18}/></div>
           <div className="jd-billing-kicker">AI EMPLOYEE USAGE</div>
-          <div className="jd-billing-usage-price">$1 <span>/ active hour</span></div>
-          <p>Separate usage metering for each AI employee while actively working. It is not part of the Builder plan price and is currently not collected.</p>
+          <div className="jd-billing-usage-price">₦1,357 <span>/ active hour</span></div>
+          <p>Indicative Naira equivalent of the separate AI employee active-time rate. It is not part of Builder and is not currently collected. Display reference: USD 1 = ₦1,357.12; not a live charge quote.</p>
           <div className="jd-billing-usage-rules">
             <div><CheckCircle2 size={14}/> Active work only</div>
             <div><CheckCircle2 size={14}/> Idle and queued time excluded</div>
@@ -370,6 +250,7 @@ export function BillingPage({ ctx }) {
           </div>
           <div className="jd-billing-usage-foot">You will see usage charges here before collection is enabled.</div>
         </div>
+
       </section>
 
       <section className="jd-billing-plans" aria-labelledby="jd-builder-plans-title">
@@ -422,10 +303,10 @@ export function BillingPage({ ctx }) {
             {agentic ? (
               <>
                 <p>Agent time is metered by actual work seconds; queued and waiting time is excluded. Access: <strong>{agentic.subscription_status || "not verified"}</strong> · autonomy: <strong>{agentic.mode}</strong> · specialist runs: <strong>{agentic.specialist_runs || 0}</strong>. Measured work: <strong>{Math.round((agentic.actual_seconds || 0) / 60)} min</strong> · approved estimates in flight: <strong>{Math.round((agentic.confirmed_estimate_seconds || 0) / 60)} min</strong> · workspace ceiling: <strong>{Math.round((agentic.spend_ceiling_seconds || 0) / 60)} min</strong>.</p>
-                <p style={{ fontWeight: 700 }}>Measured usage value (not charged): {money(agentic.amount_minor_actual, agentic.currency || "USD")} <span style={{ fontWeight: 400, fontSize: 11 }}>({money(agentic.agentic_rate_minor_per_hour, agentic.currency || "USD")}/agent-hour)</span></p>
+                <p style={{ fontWeight: 700 }}>Measured usage value (not charged): {moneyInNaira(agentic.amount_minor_actual, agentic.currency || "USD")} <span style={{ fontWeight: 400, fontSize: 11 }}>({moneyInNaira(agentic.agentic_rate_minor_per_hour, agentic.currency || "USD")}/agent-hour)</span></p>
                 <p style={{ fontSize: 11 }}>Usage metering is separate from the prepaid Builder plan and is not collected while charging is disabled.</p>
               </>
-            ) : <p>Agentic-time metering could not be read in this workspace. Runs still meter in the background; reload later.</p>}
+            ) : <p>Agentic-time metering could not be read in this workspace. Reload later to view usage.</p>}
           </div>
         </article>
         <article className="jd-billing-detail-card">
@@ -438,18 +319,6 @@ export function BillingPage({ ctx }) {
         </article>
       </section>
 
-      {confirmCancel && <section className="jd-billing-cancel-panel">
-        <div>
-          <strong>{isPrepaid ? "End your prepaid access early?" : "Cancel recurring renewal?"}</strong>
-          <p>{isPrepaid
-            ? `Prepaid Builder plans have no automatic renewal, so there is no future charge to cancel. Access is recorded through ${dateTime(periodEnd)} and no refund is issued for unused time.`
-            : `This asks Paystack to stop future automatic renewals. It does not refund previous payments. Your current paid period is recorded through ${dateTime(periodEnd)}.`}</p>
-        </div>
-        <div className="jd-billing-cancel-actions">
-          <button className="jd-billing-danger" onClick={cancelSubscription} disabled={Boolean(working)}>{working === "cancel" ? <LoaderCircle size={14} className="jd-billing-spin"/> : null} {isPrepaid ? "Confirm" : "Confirm cancellation"}</button>
-          <button className="jd-billing-secondary" onClick={()=>setConfirmCancel(false)} disabled={Boolean(working)}>Keep plan</button>
-        </div>
-      </section>}
     </> : <section className="jd-billing-invoices">
       <div className="jd-billing-invoices-head">
         <div><div className="jd-billing-kicker">YOUR RECORDS</div><h2>Invoices & payment history</h2><p>Each prepaid Builder purchase produces one paid invoice in the currency it was charged.</p></div>
@@ -464,8 +333,8 @@ export function BillingPage({ ctx }) {
             <td>{dateTime(invoice.issued_at || invoice.period_start)}</td>
             <td><span className={`jd-billing-invoice-status status-${invoice.status}`}>{invoice.status}</span></td>
             <td>{dateTime(invoice.period_start)} – {dateTime(invoice.period_end)}</td>
-            <td>{money(invoice.total_minor, invoice.currency)}</td>
-            <td>{money(invoice.paid_minor, invoice.currency)}</td>
+            <td>{moneyInNaira(invoice.total_minor, invoice.currency)}</td>
+            <td>{moneyInNaira(invoice.paid_minor, invoice.currency)}</td>
           </tr>)}</tbody>
         </table></div>}
       {payments.length > 0 && <div className="jd-billing-table-wrap" style={{ marginTop: 18 }}>
@@ -474,13 +343,13 @@ export function BillingPage({ ctx }) {
           <tbody>{payments.map(payment=><tr key={payment.id}>
             <td><strong>{payment.provider_reference}</strong></td>
             <td>{payment.plan_key ? planLabel(payment.plan_key, payment.period_months) : "Legacy monthly"}</td>
-            <td>{money(payment.amount_minor, payment.currency)}</td>
+            <td>{moneyInNaira(payment.amount_minor, payment.currency)}</td>
             <td><span className={`jd-billing-invoice-status status-${payment.status}`}>{payment.status}</span></td>
             <td>{dateTime(payment.paid_at)}</td>
           </tr>)}</tbody>
         </table>
       </div>}
-      <div className="jd-billing-record-foot">Builder plans are prepaid and non-recurring. Historical invoices keep the currency they were issued in.</div>
+      <div className="jd-billing-record-foot">Builder plans are prepaid and non-recurring. Historical USD amounts are shown as Naira equivalents using the reference display rate.</div>
     </section>}
 
     <footer className="jd-billing-footer">
