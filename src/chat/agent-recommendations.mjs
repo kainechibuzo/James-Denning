@@ -6,11 +6,8 @@ import {
   buildTurnSpecialistGuidance,
 } from "../../supabase/functions/_shared/jd-specialist-policy.mjs";
 
-const DEFAULT_AGENTIC_HOURLY_USD = Number(AGENTIC_TIME_PRICE?.defaultRateMinorPerHour ?? 10_000) / 100;
-const formatUsd = (amount) => {
-  const rounded = Math.round(amount * 100) / 100;
-  return Number.isInteger(rounded) ? `$${rounded}` : `$${rounded.toFixed(2)}`;
-};
+const DEFAULT_AGENTIC_HOURLY_NGN = Number(AGENTIC_TIME_PRICE?.defaultRateMinorPerHour ?? 150_000) / 100;
+const formatNaira = (amount) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount);
 
 export { SPECIALIST_DECISION_POLICY, assessSpecialistNeed, buildTurnSpecialistGuidance };
 
@@ -108,13 +105,13 @@ export function formatTeamEstimate(team) {
 
 export function formatSingleAgentEstimate(seconds = 1800) {
   const hours = Math.max(0.25, Number(seconds || 1800) / 3600);
-  const cost = DEFAULT_AGENTIC_HOURLY_USD * hours;
+  const cost = DEFAULT_AGENTIC_HOURLY_NGN * hours;
   const mins = Math.round(hours * 60);
   return {
-    hourlyRate: DEFAULT_AGENTIC_HOURLY_USD,
-    rateLabel: `${formatUsd(DEFAULT_AGENTIC_HOURLY_USD)} / hour (indicative default)`,
+    hourlyRate: DEFAULT_AGENTIC_HOURLY_NGN,
+    rateLabel: `${formatNaira(DEFAULT_AGENTIC_HOURLY_NGN)} / hour (indicative default)`,
     estTimeLabel: mins >= 60 ? `${hours % 1 === 0 ? hours : hours.toFixed(1)} ${hours === 1 ? "hr" : "hrs"}` : `${mins} mins`,
-    estCostLabel: `${formatUsd(cost)} (indicative only)`,
+    estCostLabel: `${formatNaira(cost)} (indicative only)`,
   };
 }
 

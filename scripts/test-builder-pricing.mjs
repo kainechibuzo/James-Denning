@@ -122,9 +122,9 @@ test("the exposed plan catalogue carries no rounding or free-text charge inputs"
   }
 });
 
-test("employee usage metering stays a separate USD product", () => {
-  assert.equal(EMPLOYEE_USAGE_PRICE.currency, "USD");
-  assert.equal(EMPLOYEE_USAGE_PRICE.amountMinorPerHour, 100);
+test("employee usage metering is a separate NGN product", () => {
+  assert.equal(EMPLOYEE_USAGE_PRICE.currency, "NGN");
+  assert.equal(EMPLOYEE_USAGE_PRICE.amountMinorPerHour, 150000);
   assert.deepEqual(EMPLOYEE_USAGE_PRICE.billablePhases, ["active"]);
 });
 

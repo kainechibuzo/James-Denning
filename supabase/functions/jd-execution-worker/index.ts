@@ -562,6 +562,18 @@ Deno.serve(async (req) => {
     p_stale_after_seconds: 60,
     p_batch_size: 25,
   });
+
+  // Close specialist proposals whose parent run is already terminal. This is
+  // the recovery path for a worker lease expiring before the specialist's
+  // finally block could persist settlement. Unknown outcomes are zero-charge.
+  const { data: specialistReconciled, error: specialistReconcileError } = await admin.rpc("jd_specialist_run_reconcile_terminal", {
+    p_limit: 100,
+  });
+  if (specialistReconcileError) {
+    console.error("JD specialist orphan reconciliation failed", String(specialistReconcileError.message || "unknown").slice(0, 160));
+  } else if (Number(specialistReconciled) > 0) {
+    console.info("JD specialist orphan proposals reconciled", Number(specialistReconciled));
+  }
   if (recoveryError) return json({ error: "Could not recover stale execution jobs" }, 503);
 
   for (let index = 0; index < MAX_JOBS_PER_INVOCATION; index += 1) {

@@ -1683,7 +1683,7 @@ function getOptionalEnv(name: string): string | undefined {
   try { return Deno.env.get(name); } catch { return undefined; }
 }
 
-async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl: string, onTextDelta?: (delta: string) => void, signal?: AbortSignal) {
+async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl: string, onTextDelta?: (delta: string) => void, signal?: AbortSignal, maxAttemptsOverride?: number) {
   // One sanitisation pass here protects every request path — fresh turns,
   // continuations, checkpoint resumes and specialist assignments — because
   // all model traffic flows through this function. Broken tool-call history
@@ -1696,7 +1696,7 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
   const endpoint = useChatCompletions
     ? `${baseUrl.replace(/\/$/, "")}/chat/completions`
     : `${baseUrl.replace(/\/$/, "")}/responses`;
-  const maxAttempts = 3;
+  const maxAttempts = Math.min(3, Math.max(1, Math.trunc(maxAttemptsOverride || 3)));
   let lastNetworkError: unknown = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -2379,14 +2379,14 @@ export async function runAgent(input: {
   let activeModel = restored?.activeModel ||
     resolveFollowupModel(input.model, input.model, modelRequests[modelRequests.length - 1]?.model);
 
-  const requestModel = async (payload: Record<string, unknown>, options?: { silent?: boolean; signal?: AbortSignal }) => {
+  const requestModel = async (payload: Record<string, unknown>, options?: { silent?: boolean; signal?: AbortSignal; maxAttempts?: number }) => {
     await input.onUsagePhase?.("external_wait");
     const startedAt = performance.now();
     let firstTokenMs: number | null = null;
     const result = await callModel({ ...payload, model: activeModel }, input.apiKey, baseUrl, options?.silent ? undefined : (delta) => {
       if (firstTokenMs === null) firstTokenMs = Math.max(0, Math.round(performance.now() - startedAt));
       input.onTextDelta?.(delta);
-    }, options?.signal);
+    }, options?.signal, options?.maxAttempts);
     const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
     await input.onUsagePhase?.("active");
     requestIndex += 1;
@@ -2520,11 +2520,13 @@ export async function runAgent(input: {
             throw new Error("No valid, approved, priced specialist authorisation is linked to this run");
           }
           let specialistResponse: any = null;
-          let specialistOutcome = "failed";
-          let specialistError: unknown = null;
-          const allocatedMs = Math.max(60_000, Math.min(86_400_000, Number(authorization.allocated_seconds) * 1000));
           let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
           const specialistAbort = new AbortController();
+          // The parent Edge worker has a 105-second execution budget. A 30-minute
+          // approval is a spend ceiling, not permission to keep one HTTP worker alive
+          // for 30 minutes. Bound this reasoning-only call to 75 seconds and one
+          // provider attempt so its parent can persist the result and settle safely.
+          const specialistDeadlineMs = Math.min(75_000, Math.max(20_000, Number(authorization.allocated_seconds) * 1000));
           try {
             specialistResponse = await Promise.race([
               requestModel({
@@ -2541,34 +2543,34 @@ export async function runAgent(input: {
                 max_output_tokens:2500,
                 tool_choice:"none",
                 store:false
-              }, { silent: true, signal: specialistAbort.signal }),
-              new Promise((_, reject) => { timeoutHandle = setTimeout(() => { specialistAbort.abort(new Error("Specialist time allocation reached")); reject(new Error("Specialist time allocation reached")); }, allocatedMs); }),
+              }, { silent: true, signal: specialistAbort.signal, maxAttempts: 1 }),
+              new Promise((_, reject) => { timeoutHandle = setTimeout(() => { specialistAbort.abort(new Error("Specialist execution deadline reached")); reject(new Error("Specialist execution deadline reached")); }, specialistDeadlineMs); }),
             ]);
-            specialistOutcome = "completed";
-          } catch (error) {
-            specialistError = error;
-            specialistOutcome = error instanceof Error && error.message.includes("time allocation") ? "timed_out" : "failed";
-          } finally {
-            if (timeoutHandle) clearTimeout(timeoutHandle);
+            const report = responseOutputText(specialistResponse);
+            if (!report) throw new Error("Specialist returned no readable report");
             const { data: settlement, error: settlementError } = await input.context.admin.rpc("jd_specialist_run_settle", {
-              p_actor: input.context.userId, p_run: input.context.runId, p_outcome: specialistOutcome,
+              p_actor: input.context.userId, p_run: input.context.runId, p_outcome: "completed",
+            });
+            if (settlementError || !settlement || settlement.status !== "completed") {
+              explicitToolFailure = false;
+              throw new Error("Specialist report was generated but its usage ledger could not be reconciled; outcome remains unknown");
+            }
+            result = {agent_id:"jd-specialist-"+specialist,agent_role:specialist,status:"report_returned",execution_scope:"reasoning_only_no_tools",allocated_seconds:authorization.allocated_seconds,actual_seconds:settlement.actual_seconds,actual_amount_minor:settlement.actual_amount_minor,currency:settlement.currency,report};
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : "Specialist execution failed";
+            const outcome = /deadline reached|time allocation/i.test(detail) ? "timed_out" : "failed";
+            const { data: settlement, error: settlementError } = await input.context.admin.rpc("jd_specialist_run_settle", {
+              p_actor: input.context.userId, p_run: input.context.runId, p_outcome: outcome,
             });
             if (settlementError || !settlement) {
               explicitToolFailure = false;
-              throw new Error("Specialist result could not be reconciled with its usage ledger; inspect the run before retrying");
+              throw new Error("Specialist outcome is unknown and settlement could not be reconciled; no retry was attempted");
             }
-            if (settlement.status === "timed_out") specialistOutcome = "timed_out";
-          }
-          if (specialistError) {
-            explicitToolFailure = specialistOutcome === "failed";
-            throw specialistError;
-          }
-          const report = responseOutputText(specialistResponse);
-          if (!report) {
             explicitToolFailure = true;
-            throw new Error("Specialist returned no readable report");
+            throw error;
+          } finally {
+            if (timeoutHandle) clearTimeout(timeoutHandle);
           }
-          result = {agent_id:"jd-specialist-"+specialist,agent_role:specialist,status:specialistOutcome==="timed_out"?"time_limit_reached":"report_returned",execution_scope:"reasoning_only_no_tools",allocated_seconds:authorization.allocated_seconds,report};
         } else if (tool.name === "deploy_specialist_workforce") {
           explicitToolFailure = true;
           throw new Error("Multi-agent workforce deployment is blocked here until every assigned agent has its own approved quote and time budget. No team was deployed.");
