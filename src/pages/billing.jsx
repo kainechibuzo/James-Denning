@@ -17,6 +17,7 @@ import "./billing.css";
  * Format any billing amount. Builder prices are NGN; historical invoices may
  * still be USD, and those records must keep displaying in their own currency.
  */
+const DISPLAY_USD_NGN_RATE = 1357.12; // Reference rate for display only; never used for payment calculation.
 const money = (minor, currency = "NGN") => {
   const code = String(currency || "NGN").toUpperCase();
   const locale = code === "NGN" ? "en-NG" : "en-US";
@@ -26,6 +27,11 @@ const money = (minor, currency = "NGN") => {
   }).format((Number(minor) || 0) / 100);
 };
 const naira = (minor) => formatNairaMinor(minor);
+const moneyInNaira = (minor, currency = "NGN") => {
+  const code = String(currency || "NGN").toUpperCase();
+  const nairaValue = code === "USD" ? ((Number(minor) || 0) / 100) * DISPLAY_USD_NGN_RATE : (Number(minor) || 0) / 100;
+  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(nairaValue);
+};
 const dateTime = (value) => value ? new Date(value).toLocaleDateString("en-NG", { year: "numeric", month: "short", day: "numeric" }) : "—";
 const remaining = (value) => {
   if (!value) return "";
@@ -302,67 +308,12 @@ export function BillingPage({ ctx }) {
     </nav>
 
     {activeTab === "overview" ? <>
-      <section className="jd-billing-hero">
-        <div className="jd-billing-plan-card">
-          <div className="jd-billing-plan-top">
-            <span className="jd-billing-kicker">YOUR CURRENT PLAN</span>
-            <Status status={status}/>
-          </div>
-          <div className="jd-billing-plan-name">
-            {subscription ? <>James-Denning <span>Builder</span></> : <>James-Denning <span>Builder</span></>}
-          </div>
-          <div className="jd-billing-price">
-            {!snapshotReady
-              ? <span className="jd-billing-price-unknown">—</span>
-              : <>
-                  {money(subscription?.amount_minor ?? selectedPlan?.amountMinor ?? 0, subscriptionCurrency)}
-                  <span>{subscription?.period_months ? ` / ${subscription.period_months} month${subscription.period_months === 1 ? "" : "s"}` : subscription?.plan_key === "platform_monthly_v1" ? " / month" : " prepaid"}</span>
-                </>}
-          </div>
-          <p className="jd-billing-plan-copy">
-            {snapshotState === "loading" ? "Loading your current plan…"
-              : snapshotState === "unavailable" ? "We could not load your current plan. Your existing access is unaffected — retry to refresh."
-              : statusDescription}
-          </p>
-          <div className="jd-billing-plan-bottom">
-            <div className="jd-billing-renewal">
-              <CalendarDays size={15}/>
-              <span>
-                {!snapshotReady
-                  ? "Checking your access period…"
-                  : trialActive
-                    ? `Trial ends ${dateTime(subscription.trial_ends_at)}`
-                    : periodEnd
-                      ? `${checkoutDue ? "Last period ended" : "Access until"} ${dateTime(periodEnd)} · no auto-renewal`
-                      : "No paid period yet · plans do not renew automatically"}
-              </span>
-            </div>
-            {!snapshotReady ? <span className="jd-billing-muted">
-                {snapshotState === "loading" ? "Loading…" : <button className="jd-billing-secondary" onClick={refresh} disabled={loading}>Retry</button>}
-              </span> :
-              !subscription ? <button className="jd-billing-primary" onClick={startTrial} disabled={Boolean(working)}>
-                {working === "trial" ? <LoaderCircle size={15} className="jd-billing-spin"/> : <Sparkles size={15}/>} Start 3-day free trial <ArrowUpRight size={15}/>
-              </button> :
-              trialActive ? <span className="jd-billing-trial-live"><CheckCircle2 size={15}/> Trial active · {remaining(subscription.trial_ends_at)}</span> :
-              <div className="jd-billing-plan-actions">
-                <button className="jd-billing-primary" onClick={checkout} disabled={!checkoutEnabled || Boolean(working)} title={!checkoutEnabled ? "Checkout is not enabled yet" : `Pay ${naira(selectedPlan.amountMinor)} for ${selectedPlan.label}`}>
-                  {working === "checkout" ? <LoaderCircle size={15} className="jd-billing-spin"/> : <CreditCard size={15}/>} {checkoutDue ? `Buy ${selectedPlan.label} plan` : `Extend by ${selectedPlan.label}`} · {naira(selectedPlan.amountMinor)} <ArrowUpRight size={15}/>
-                </button>
-                {subscription?.provider_subscription_code && !subscription?.cancel_at_period_end && ["active","past_due"].includes(status) && <>
-                  <button className="jd-billing-secondary" onClick={managePaymentMethod} disabled={Boolean(working)}>{working === "manage" ? <LoaderCircle size={14} className="jd-billing-spin"/> : <CreditCard size={14}/>} Update payment method</button>
-                  <button className="jd-billing-text-button" onClick={()=>setConfirmCancel(true)} disabled={Boolean(working)}>Cancel renewal</button>
-                </>}
-              </div>}
-          </div>
-          {checkoutGateKnown && <div className="jd-billing-gate-note">Secure checkout is currently being prepared. No payment can be taken until provider configuration and release checks are complete.</div>}
-          {periodEnd && !trialActive && <div className="jd-billing-gate-note">Prepaid plan: access ends {dateTime(periodEnd)} unless you purchase another plan. No card is charged automatically.</div>}
-        </div>
-
+      <section className="jd-billing-usage-only" aria-label="AI employee usage information">
         <div className="jd-billing-usage-card">
           <div className="jd-billing-usage-icon"><Sparkles size={18}/></div>
           <div className="jd-billing-kicker">AI EMPLOYEE USAGE</div>
-          <div className="jd-billing-usage-price">US$1 <span>/ active hour</span></div>
-          <p>Indicative USD usage metering for each AI employee while actively working. This is separate from Builder, is not currently collected, and will be disclosed before any charging is enabled.</p>
+          <div className="jd-billing-usage-price">₦1,357 <span>/ active hour</span></div>
+          <p>Indicative Naira equivalent of the separate AI employee active-time rate. It is not part of Builder and is not currently collected. The reference conversion is fixed for display, not a live charge quote.</p>
           <div className="jd-billing-usage-rules">
             <div><CheckCircle2 size={14}/> Active work only</div>
             <div><CheckCircle2 size={14}/> Idle and queued time excluded</div>
@@ -370,6 +321,7 @@ export function BillingPage({ ctx }) {
           </div>
           <div className="jd-billing-usage-foot">You will see usage charges here before collection is enabled.</div>
         </div>
+
       </section>
 
       <section className="jd-billing-plans" aria-labelledby="jd-builder-plans-title">
@@ -422,10 +374,10 @@ export function BillingPage({ ctx }) {
             {agentic ? (
               <>
                 <p>Agent time is metered by actual work seconds; queued and waiting time is excluded. Access: <strong>{agentic.subscription_status || "not verified"}</strong> · autonomy: <strong>{agentic.mode}</strong> · specialist runs: <strong>{agentic.specialist_runs || 0}</strong>. Measured work: <strong>{Math.round((agentic.actual_seconds || 0) / 60)} min</strong> · approved estimates in flight: <strong>{Math.round((agentic.confirmed_estimate_seconds || 0) / 60)} min</strong> · workspace ceiling: <strong>{Math.round((agentic.spend_ceiling_seconds || 0) / 60)} min</strong>.</p>
-                <p style={{ fontWeight: 700 }}>Measured usage value (not charged): {money(agentic.amount_minor_actual, agentic.currency || "USD")} <span style={{ fontWeight: 400, fontSize: 11 }}>({money(agentic.agentic_rate_minor_per_hour, agentic.currency || "USD")}/agent-hour)</span></p>
+                <p style={{ fontWeight: 700 }}>Measured usage value (not charged): {moneyInNaira(agentic.amount_minor_actual, agentic.currency || "USD")} <span style={{ fontWeight: 400, fontSize: 11 }}>({moneyInNaira(agentic.agentic_rate_minor_per_hour, agentic.currency || "USD")}/agent-hour)</span></p>
                 <p style={{ fontSize: 11 }}>Usage metering is separate from the prepaid Builder plan and is not collected while charging is disabled.</p>
               </>
-            ) : <p>Agentic-time metering could not be read in this workspace. Runs still meter in the background; reload later.</p>}
+            ) : <p>Agentic-time metering could not be read in this workspace. Reload later to view usage.</p>}
           </div>
         </article>
         <article className="jd-billing-detail-card">
