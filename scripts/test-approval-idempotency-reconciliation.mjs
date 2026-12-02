@@ -112,7 +112,7 @@ async function seedRunningJob({approvalId,runId,jobId,leaseToken,executionStatus
   await db.query(`insert into public.jd_approvals(
     id,school_id,run_id,requested_by,status,execution_status,execution_result_json,
     expires_at,decided_by,decided_at
-  ) values($1,$2,$3,$4,'approved',$5,jsonb_build_object('job_id',$6),
+  ) values($1,$2,$3,$4,'approved',$5,jsonb_build_object('job_id',$6::uuid),
     now()+interval '1 hour',$4,now())`,
     [approvalId,ids.school,runId,ids.actor,executionStatus,jobId]);
   await db.query(`insert into public.jd_execution_jobs(
