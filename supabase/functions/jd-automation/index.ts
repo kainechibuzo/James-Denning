@@ -586,8 +586,20 @@ Deno.serve(async (req) => {
   const note=typeof payload.note==="string"?payload.note.trim().slice(0,2000):null;
   if(!approvalId||!decision) return json({error:"approvalId and a valid decision are required"},400);
   const {data:before,error:beforeError}=await admin.from("jd_approvals")
-   .select("id,run_id,action_key,proposal_json,school_id").eq("id",approvalId).eq("school_id",profile.school_id).maybeSingle();
+   .select("id,run_id,action_key,proposal_json,school_id,status,decided_by,decided_at,decision_note,execution_status").eq("id",approvalId).eq("school_id",profile.school_id).maybeSingle();
   if(beforeError||!before) return json({error:"Approval request not found"},404);
+  // Treat a repeated submission of the same decision by the original reviewer as
+  // an idempotent read. Never call the decision RPC or release work a second time.
+  if(before.status!=="pending"){
+   if(before.status===decision&&before.decided_by===authData.user.id){
+    return json({
+     approval:{id:before.id,status:before.status,execution_status:before.execution_status,decided_by:before.decided_by,decided_at:before.decided_at,decision_note:before.decision_note},
+     execution:{status:before.execution_status||"not_executed",message:"This decision was already recorded. No duplicate execution was started."},
+     duplicate:true
+    });
+   }
+   return json({error:"This request has already been decided",approval:{id:before.id,status:before.status,execution_status:before.execution_status}},409);
+  }
   if(before.action_key==="agent.publication.review") return json({error:"Review this definition in Business Builder → Agent registry. That review pins the exact evaluation and requires an independent reviewer; the generic approval action cannot publish an agent."},409);
   if(before.action_key==="agent.execution.grant") return json({error:"Decide this execution-authority request in Business Builder → Agent registry. That review pins the exact definition evidence and requires an independent reviewer; the generic approval action cannot grant execution authority."},409);
   const {data:result,error:decisionErr}=await admin.rpc("jd_decide_approval",{
