@@ -115,7 +115,7 @@ test("no USD 19 monthly messaging remains in the Builder purchase flow", () => {
   assert.doesNotMatch(catalogue, /19\.00|1900/);
   assert.doesNotMatch(page, /\\\$19\b|USD 19|1900/);
   assert.doesNotMatch(page, /per month<\/span>.*19/);
-  assert.match(config, /currency: "USD",\n  hourlyMicrodollars/, "employee usage stays a separate USD product");
+  assert.match(config, /currency: "NGN",\n  hourlyMicros: 1_500_000_000/, "employee usage is priced separately in NGN");
 });
 
 test("billing endpoint keeps JWT verification and the webhook stays public", () => {
