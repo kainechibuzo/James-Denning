@@ -21,13 +21,12 @@ import { BUILDER_CURRENCY, findBuilderPlan } from "../../supabase/functions/_sha
 
 export const BILLING_CURRENCY = BUILDER_CURRENCY;
 
-// Legacy USD employee-usage pricing. Kept separate from Builder plan pricing:
-// Nigerian payment currency and employee-usage metering are different features.
+// Nigeria-first employee-usage pricing. Amounts are stored in kobo per active hour.
 export const EMPLOYEE_USAGE_PRICE = Object.freeze({
   policy: "employee-active-v1",
-  currency: "USD",
-  hourlyMicrodollars: 1_000_000,
-  amountMinorPerHour: 100,
+  currency: "NGN",
+  hourlyMicros: 1_500_000_000,
+  amountMinorPerHour: 150_000,
   billablePhases: Object.freeze(["active"]),
   excludedPhases: Object.freeze(["queued", "idle", "approval_wait", "external_wait", "paused"]),
 });
@@ -40,8 +39,8 @@ export const EMPLOYEE_USAGE_PRICE = Object.freeze({
 // ledger records measured wall-clock work, not elapsed time.
 export const AGENTIC_TIME_PRICE = Object.freeze({
   policy: "agentic-seconds-v1",
-  currency: "USD",
-  defaultRateMinorPerHour: 10_000,
+  currency: "NGN",
+  defaultRateMinorPerHour: 150_000,
   billableBasis: "actual_agent_work_seconds",
   excludedBasis: Object.freeze(["queued", "approval_wait", "external_wait", "paused"]),
 });
