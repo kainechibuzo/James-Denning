@@ -67,7 +67,7 @@ assert.ok(tour.includes("supabase.auth.updateUser({password:pw})"), "Profile pas
 assert.ok(profileMigration.toLowerCase().includes("grant update (full_name) on table public.profiles to authenticated"), "Authenticated profile updates must be narrowly granted to the full_name column");
 assert.match(app, /authListener\.subscription\.unsubscribe\(\)/, "Auth listener must be cleaned up");
 
-// ── Responsive layout foundation guard ────────────────────────────────────
+// ── Responsive layout foundation guard ───────────────────────────────────────
 // Regression guard for the "site is broken on mobile" class of bug.
 //
 // Components declare layout with inline styles (gridTemplateColumns:"1fr 1fr").
