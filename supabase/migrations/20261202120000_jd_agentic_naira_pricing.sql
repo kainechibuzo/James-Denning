@@ -151,7 +151,7 @@ begin
  into skill_tally from public.jd_agent_time_ledger where school_id=tenant;
  select coalesce(sum(actual_seconds),0)::integer as actual_seconds,
   coalesce(sum(allocated_seconds) filter(where status in ('approved','linked','running')),0)::integer as confirmed_seconds,
-  coalesce(sum(actual_amount_minor),0)::bigint as amount_minor,
+  coalesce(sum(case when currency='USD' then actual_amount_minor*1357.12 else actual_amount_minor end),0)::bigint as amount_minor,
   count(*) filter(where status in ('linked','running','completed','timed_out','failed'))::integer as specialist_runs
  into specialist_tally from public.jd_specialist_run_proposals where school_id=tenant;
  return jsonb_build_object('mode',coalesce(a.mode,'assisted'),'spend_ceiling_seconds',coalesce(a.spend_ceiling_seconds,3600),
