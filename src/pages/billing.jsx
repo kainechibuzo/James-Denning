@@ -395,11 +395,12 @@ export function BillingPage({ ctx }) {
             <div className="jd-billing-kicker">ORDER SUMMARY</div>
             <div className="jd-billing-summary-row"><span>{planLabel(selectedPlan.planKey, selectedPlan.periodMonths)}</span><strong>{naira(selectedPlan.amountMinor)}</strong></div>
             <div className="jd-billing-summary-row"><span>Billing</span><span>One-time payment in Naira</span></div>
-            <div className="jd-billing-summary-row"><span>{projectedPeriod?.extended ? "Extended access from" : "Access starts"}</span><span>{dateTime(projectedPeriod?.periodStart)}</span></div>
+            <div className="jd-billing-summary-row"><span>{projectedPeriod?.extended ? "Paid today" : "Access starts"}</span><span>{projectedPeriod?.extended ? naira(selectedPlan.amountMinor) : dateTime(projectedPeriod?.periodStart)}</span></div>
+            <div className="jd-billing-summary-row"><span>{projectedPeriod?.extended ? "Extension begins" : "Access ends"}</span><span>{projectedPeriod?.extended ? `after ${dateTime(projectedPeriod?.periodStart)}` : dateTime(projectedPeriod?.periodEnd)}</span></div>
             <div className="jd-billing-summary-row"><span>Access ends</span><span>{dateTime(projectedPeriod?.periodEnd)}</span></div>
             <p className="jd-billing-summary-note">
               {projectedPeriod?.extended
-                ? "Your current prepaid time is kept: the new period starts where your existing access ends."
+                ? `You are charged today, but no access is lost and none is wasted: your current plan keeps running until ${dateTime(projectedPeriod?.periodStart)}, and the ${selectedPlan.periodMonths} new month${selectedPlan.periodMonths === 1 ? "" : "s"} begin the moment it ends.`
                 : "This is a prepaid, fixed-duration plan. It does not renew automatically and no card is stored for future charges."}
             </p>
           </div>

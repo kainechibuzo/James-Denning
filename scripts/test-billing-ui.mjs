@@ -157,3 +157,13 @@ test("an unloaded or failed snapshot never renders a paid workspace as an empty 
   assert.match(page, /checkoutGateKnown && <div className="jd-billing-gate-note">/);
   assert.doesNotMatch(page, /\{!checkoutEnabled && <div className="jd-billing-gate-note">/);
 });
+
+test("an extension purchase states that payment happens now and access starts later", () => {
+  // Extending an active plan defers the new period to current_period_end. The
+  // summary must say the charge is taken today and no access is lost, rather
+  // than implying the customer receives extra time immediately.
+  assert.match(page, /"Paid today"/);
+  assert.match(page, /"Extension begins"/);
+  assert.match(page, /You are charged today, but no access is lost/);
+  assert.doesNotMatch(page, /"Extended access from"/);
+});
