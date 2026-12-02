@@ -1,7 +1,7 @@
 {
   "name": "james-denning",
   "version": "1.0.0",
-  "description": "JAMES-DENNING \u2014 Organization Operations Workspace",
+  "description": "JAMES-DENNING — Organization Operations Workspace",
   "private": true,
   "scripts": {
     "dev": "vite",
@@ -33,7 +33,7 @@
     "test:foundation": "node --experimental-strip-types --test scripts/test-business-foundation.mjs scripts/test-foundation-database.mjs scripts/test-foundation-ui.mjs && npm run test:billing",
     "test:agents": "node --experimental-strip-types --test scripts/test-agent-architect.mjs scripts/test-agent-studio-ui.mjs",
     "test:settings": "node --experimental-strip-types --test scripts/test-settings-review.mjs scripts/test-settings-review-database.mjs",
-    "test:approvals": "node --test scripts/test-approval-expiry-database.mjs scripts/test-approved-execution-release.mjs",
+    "test:approvals": "node --test scripts/test-approval-expiry-database.mjs scripts/test-approved-execution-release.mjs scripts/test-approval-idempotency-reconciliation.mjs",
     "test:execution": "node --test scripts/test-execution-monitor.mjs scripts/test-execution-monitor-ui.mjs scripts/test-execution-endpoint.mjs scripts/test-execution-retry-database.mjs scripts/test-execution-cancellation.mjs scripts/test-cancellation-acceptance.mjs && node --test scripts/test-jd-worker-provider.mjs",
     "test:history": "node --test scripts/test-run-history.mjs scripts/test-run-monitor-ui.mjs",
     "test:admin-intelligence": "node --test scripts/test-admin-intelligence.mjs",
@@ -62,7 +62,8 @@
     "test:mode-sheet": "node --test scripts/test-mode-sheet.mjs",
     "test:billing-database": "node --test scripts/test-builder-billing-database.mjs",
     "test:billing-migration": "node --test scripts/test-builder-migration-rehearsal.mjs",
-    "test:paystack-acceptance": "node --experimental-strip-types --no-warnings --test scripts/test-paystack-acceptance.mjs"
+    "test:paystack-acceptance": "node --experimental-strip-types --no-warnings --test scripts/test-paystack-acceptance.mjs",
+    "test:approval-reconciliation": "node --test scripts/test-approval-idempotency-reconciliation.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",
