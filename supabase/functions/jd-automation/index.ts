@@ -593,7 +593,7 @@ Deno.serve(async (req) => {
   let refererOrigin:string|null=null;
   try { const referer=req.headers.get("referer"); if(referer) refererOrigin=new URL(referer).origin; } catch {}
   const decisionTrace={
-   request_id:crypto.randomUUID(),approval_id:approvalId,actor_id:authData.user.id,decision,
+   request_id:(req.headers.get("x-jd-request-id")||crypto.randomUUID()).slice(0,128),approval_id:approvalId,actor_id:authData.user.id,decision,
    origin:(req.headers.get("origin")||"").slice(0,200)||null,referer_origin:refererOrigin,
    client_info:(req.headers.get("x-client-info")||"").slice(0,160)||null,
    user_agent:(req.headers.get("user-agent")||"").slice(0,200)||null,
