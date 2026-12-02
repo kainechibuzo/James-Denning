@@ -675,7 +675,7 @@ export function AgentAutonomyCard({ctx,C,Card,Btn,Badge}){
   const [autonomy,setAutonomy]=useState(null);
   const [mode,setMode]=useState("assisted");
   const [ceilingHours,setCeilingHours]=useState("1");
-  const [ratePerHour,setRatePerHour]=useState("100.00");
+  const [ratePerHour,setRatePerHour]=useState("1500.00");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -724,7 +724,7 @@ export function AgentAutonomyCard({ctx,C,Card,Btn,Badge}){
           <input type="number" min="0.02" max="24" step="0.02" value={ceilingHours} onChange={e=>setCeilingHours(e.target.value)}
             style={{width:"100%",padding:"10px 12px",border:`1.5px solid ${C.border}`,borderRadius:9,fontSize:13,marginTop:6}}/>
         </label>
-        <label style={{display:"block",fontSize:11,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:.5}}>Rate ({autonomy.currency} per agent-hour)
+        <label style={{display:"block",fontSize:11,fontWeight:700,color:C.muted,textTransform:"uppercase",letterSpacing:.5}}>Rate (₦ per agent-hour)
           <input type="number" min="1" max="1000000" step="0.5" value={ratePerHour} onChange={e=>setRatePerHour(e.target.value)}
             style={{width:"100%",padding:"10px 12px",border:`1.5px solid ${C.border}`,borderRadius:9,fontSize:13,marginTop:6}}/>
         </label>
