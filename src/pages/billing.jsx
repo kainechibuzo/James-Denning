@@ -15,7 +15,7 @@ import "./billing.css";
 
 /**
  * Format any billing amount. Builder prices are NGN; historical invoices may
- * still be USD, and those records must keep displaying in their own currency.
+ * still be USD, and are converted to a Naira display equivalent without mutating records.
  */
 const DISPLAY_USD_NGN_RATE = 1357.12; // Reference rate for display only; never used for payment calculation.
 const naira = (minor) => formatNairaMinor(minor);
