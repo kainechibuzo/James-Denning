@@ -95,7 +95,7 @@ The following 11 versions exist in production history without a standalone forwa
 
 ## Edge Function alignment (2026-11-29)
 
-- Deployed `jd-billing` (`verify_jwt: true`) and `jd-paystack-webhook` (`verify_jwt: false`); live checkout remains gated until `PAYSTACK_PLATFORM_PLAN_CODE`, `PAYSTACK_WEBHOOK_SECRET`, `JD_APP_URL`, `JD_BILLING_CHECKOUT_ENABLED`, and `JD_BILLING_CANCEL_FLOW_ENABLED` are configured.
+- Deployed `jd-billing` (`verify_jwt: true`) and `jd-paystack-webhook` (`verify_jwt: false`). Since 2026-12-02 checkout is **enabled** in production: `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `JD_APP_URL` and `JD_BILLING_CHECKOUT_ENABLED=true` are all set, and the first `builder_1m` purchase succeeded. `PAYSTACK_PLATFORM_PLAN_CODE` is not needed for prepaid Builder checkout (no recurring `plan` parameter is sent).
 - Deleted confirmed-obsolete legacy Edge Functions (`preauth-lookup`, `verify-payment`, and `clever-processor`) from `thklwiybjuhrjqrrxyid`; active `manage-account` (v19) remains untouched. The 20 deployed functions are ACTIVE, but ACTIVE status is not source parity. On 2026-11-29, production `jd-automation` v37 was confirmed behind master: its bundle lacks the `projects.*` and `businesses.*` imports/routes. Do not mark this release complete until the reviewed release workflow deploys the exact source SHA and authenticated smoke tests pass.
 
 ## Historical migration source recovery (2026-12-01)
@@ -166,7 +166,16 @@ PGlite; no charges).
 
 ### Builder NGN migration rehearsal (2026-12-02)
 
-`20261201120000_jd_builder_ngn_plans.sql` has been **rehearsed, not applied**.
+`20261201120000_jd_builder_ngn_plans.sql` was **rehearsed, then applied to
+production on 2026-12-02** through the Supabase connector. Applied state was
+verified afterwards: currency CHECKs are `('NGN','USD')` on all three tables,
+the new columns exist, both Builder guards exist, the four functions exist and
+are service-role only, and the pre-existing USD subscription row is byte
+identical (`plan_key=platform_monthly_v1`, `plan_key_v2` NULL, `version` 1).
+Note the connector returned no version stamp, so
+`supabase_migrations.schema_migrations` has no row for this migration.
+
+The rehearsal below is the pre-flight evidence and still runs in CI.
 The organisation has one Supabase project (`thklwiybjuhrjqrrxyid`, production)
 and database branching is not provisioned, so no separate development/staging
 database exists to apply it to. Instead,
