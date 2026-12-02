@@ -1,6 +1,7 @@
 name: Web CI
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [master, fix/verify-web-build-module-entry, feat/jd-assistant-first-workspace]
   push:
