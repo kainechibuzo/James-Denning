@@ -202,11 +202,14 @@ unpatched copy, that the patched pong ceiling exists in the installed receiver,
 and that the version predicate rejects 8.22.2 — so a silent downgrade fails CI
 before the `npm audit --audit-level=high` gate.
 
-Use `PAYSTACK_SECRET_KEY` set to a **test-mode** key only, with
-`JD_BILLING_CHECKOUT_ENABLED=false` (the default) until a reviewed release. In
-test mode, Paystack test cards produce success/failure/abandonment without
-moving money. Never enable live keys, and never run a real charge, from CI or a
-local environment.
+For local or CI work use `PAYSTACK_SECRET_KEY` set to a **test-mode** key with
+`JD_BILLING_CHECKOUT_ENABLED=false`. In test mode, Paystack test cards produce
+success/failure/abandonment without moving money. Never put live keys in a local
+environment or CI.
+
+Production is different: checkout is enabled there and the deployed key is the
+live merchant key, so the local defaults above do not describe production. See
+[Production status](#production-status-verified-2026-12-02).
 
 ## Migrations
 
@@ -221,26 +224,53 @@ Historical USD rows are untouched: `plan_key`/`period_months` stay `NULL` and
 the NGN constraints only apply to rows that carry a plan. Legacy USD
 finalisation still works for any historical recurring payment.
 
-## Not production-ready yet
+## Production status (verified 2026-12-02)
 
-- **Live Paystack test-mode acceptance is outstanding.** No `sk_test_…` key is
-  available to this environment and the sandbox has no route to
-  `api.paystack.co`, so the live case is skipped. The offline suite exercises
-  the same code paths against a faithful API double, but only a real test-mode
-  run can confirm merchant configuration. See the note below.
-- **The migration is rehearsed, not applied.** The org has a single Supabase
-  project (`thklwiybjuhrjqrrxyid`), which is production, and database branching
-  is not provisioned, so there is no separate development/staging database to
-  apply to. The rehearsal (`npm run test:billing-migration`) is the evidence
-  available until a staging project or branch exists.
+Builder NGN billing is **live** on `thklwiybjuhrjqrrxyid`.
+
+| Item | State |
+|---|---|
+| Migration `20261201120000_jd_builder_ngn_plans.sql` | **Applied.** Currency CHECKs are `('NGN','USD')` on all three tables; `plan_key`/`period_months`/`plan_key_v2` exist; `jd_builder_plan_amount`/`jd_builder_plan_months`/`jd_billing_expire_prepaid_subscription` exist and are service-role only |
+| `jd-billing` | Deployed with `_shared/jd-builder-*.mjs` in the bundle |
+| `jd-paystack-webhook` | Deployed |
+| `JD_BILLING_CHECKOUT_ENABLED` | `true` |
+| `JD_APP_URL` | Set (must be `https://`; confirm it is the production host, not a preview URL) |
+| `PAYSTACK_WEBHOOK_SECRET` | Set |
+| First purchase | Succeeded — `builder_1m`, NGN 2,990,000 kobo, one invoice, one period grant |
+
+Because checkout is enabled, **anyone clicking Upgrade is charged**. Treat the
+Paystack account key as live from now on.
+
+### Open items
+
+- **Paystack webhooks are not arriving.** `jd_billing_webhook_receipts` is empty
+  after a successful purchase, so finalisation came from the browser's verify
+  call (`payment.verified`), not the webhook (`payment.webhook_verified`). A
+  customer who closes the tab after paying is charged with no access until
+  reconciliation runs. Confirm in Paystack that the webhook URL is
+  `https://thklwiybjuhrjqrrxyid.supabase.co/functions/v1/jd-paystack-webhook`
+  and that its signing secret equals `PAYSTACK_WEBHOOK_SECRET`.
+- **The migration is not in Supabase's migration history.** It was applied
+  through the connector, which returned no version stamp, so
+  `supabase_migrations.schema_migrations` has no row for it. The SQL is
+  idempotent-guarded (definition-based constraint drops, `if not exists`
+  columns), so a re-run should be a no-op — but a future `supabase db push` may
+  attempt it, and this has not been proven on this database.
+- **Live Paystack test-mode acceptance is still outstanding.** The offline suite
+  exercises the real verification and finalisation paths against a faithful API
+  double, but only a test-mode merchant run can confirm provider configuration.
 - Reconcile failed-renewal/recovery policy for any legacy recurring product.
 - Employee/agent usage charging remains disabled (separate product).
+- **Extension purchases take payment now but grant time later.** The UI states
+  this explicitly. Whether to restrict extensions to a remaining-time threshold
+  is an open product decision.
 
-### How to finish the two outstanding items
+### How to finish the outstanding items
 
-1. *Staging database*: create a Supabase branch or a second project, apply
-   `20261201120000_jd_builder_ngn_plans.sql`, then re-run
-   `npm run test:billing-migration` against its schema dump.
+1. *Webhooks*: point Paystack's webhook URL at the function above and match the
+   signing secret, then buy one `builder_1m` and confirm a
+   `jd_billing_webhook_receipts` row appears and the event is
+   `payment.webhook_verified`.
 2. *Live acceptance*: with a test-mode merchant, run
    `PAYSTACK_TEST_SECRET_KEY=sk_test_… PAYSTACK_ACCEPTANCE_LIVE=1 npm run test:paystack-acceptance`
    and complete one manual checkout per plan with Paystack's test cards.
