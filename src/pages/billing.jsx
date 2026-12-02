@@ -346,7 +346,7 @@ export function BillingPage({ ctx }) {
               trialActive ? <span className="jd-billing-trial-live"><CheckCircle2 size={15}/> Trial active · {remaining(subscription.trial_ends_at)}</span> :
               <div className="jd-billing-plan-actions">
                 <button className="jd-billing-primary" onClick={checkout} disabled={!checkoutEnabled || Boolean(working)} title={!checkoutEnabled ? "Checkout is not enabled yet" : `Pay ${naira(selectedPlan.amountMinor)} for ${selectedPlan.label}`}>
-                  {working === "checkout" ? <LoaderCircle size={15} className="jd-billing-spin"/> : <CreditCard size={15}/>} {checkoutDue ? "Buy Builder plan" : "Extend plan"} · {naira(selectedPlan.amountMinor)} <ArrowUpRight size={15}/>
+                  {working === "checkout" ? <LoaderCircle size={15} className="jd-billing-spin"/> : <CreditCard size={15}/>} {checkoutDue ? `Buy ${selectedPlan.label} plan` : `Extend by ${selectedPlan.label}`} · {naira(selectedPlan.amountMinor)} <ArrowUpRight size={15}/>
                 </button>
                 {subscription?.provider_subscription_code && !subscription?.cancel_at_period_end && ["active","past_due"].includes(status) && <>
                   <button className="jd-billing-secondary" onClick={managePaymentMethod} disabled={Boolean(working)}>{working === "manage" ? <LoaderCircle size={14} className="jd-billing-spin"/> : <CreditCard size={14}/>} Update payment method</button>
@@ -361,8 +361,8 @@ export function BillingPage({ ctx }) {
         <div className="jd-billing-usage-card">
           <div className="jd-billing-usage-icon"><Sparkles size={18}/></div>
           <div className="jd-billing-kicker">AI EMPLOYEE USAGE</div>
-          <div className="jd-billing-usage-price">$1 <span>/ active hour</span></div>
-          <p>Separate usage metering for each AI employee while actively working. It is not part of the Builder plan price and is currently not collected.</p>
+          <div className="jd-billing-usage-price">US$1 <span>/ active hour</span></div>
+          <p>Indicative USD usage metering for each AI employee while actively working. This is separate from Builder, is not currently collected, and will be disclosed before any charging is enabled.</p>
           <div className="jd-billing-usage-rules">
             <div><CheckCircle2 size={14}/> Active work only</div>
             <div><CheckCircle2 size={14}/> Idle and queued time excluded</div>
