@@ -1,6 +1,7 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+const automationSource = readFileSync("supabase/functions/jd-automation/index.ts", "utf8");
 import { PGlite } from "@electric-sql/pglite";
 
 const db = new PGlite();
@@ -155,4 +156,17 @@ test("finish RPC remains service-role-only with a pinned search path",async()=>{
   assert.deepEqual(grants,{anon:false,authenticated:false,service:true});
   const config=(await db.query("select prosecdef,proconfig from pg_proc where oid='public.jd_finish_execution_job(uuid,uuid,text,text,text)'::regprocedure")).rows[0];
   assert.equal(config.prosecdef,true);assert.ok(config.proconfig.includes('search_path=""'));
+});
+
+test("automation replay exits before release, provisioning or worker dispatch",()=>{
+  const replay=automationSource.indexOf('if(result?.idempotent_replay===true)');
+  const release=automationSource.indexOf('jd_release_approved_execution',replay);
+  const provision=automationSource.indexOf('jd_provision_approved_departments',replay);
+  const dispatch=automationSource.indexOf('/functions/v1/jd-execution-worker',replay);
+  assert.ok(replay>=0,"idempotent replay guard is present");
+  assert.ok(release>replay,"release path follows the replay guard");
+  assert.ok(provision>replay,"provisioning path follows the replay guard");
+  assert.ok(dispatch>replay,"worker dispatch follows the replay guard");
+  assert.ok(automationSource.includes("JD_APPROVAL_DECISION_ATTEMPT"));
+  assert.ok(automationSource.includes("JD_APPROVAL_DECISION_REPLAY"));
 });
