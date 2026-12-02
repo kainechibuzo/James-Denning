@@ -8,7 +8,12 @@ alter table public.jd_workspace_autonomy
 alter table public.jd_workspace_autonomy
   add constraint jd_workspace_autonomy_currency_check check(currency='NGN');
 update public.jd_workspace_autonomy
- set agentic_rate_minor_per_hour=150000,currency='NGN',updated_at=clock_timestamp();
+ set agentic_rate_minor_per_hour=case
+      when agentic_rate_minor_per_hour=10000 then 150000
+      else round(agentic_rate_minor_per_hour*1357.12)::bigint
+    end,
+    currency='NGN',updated_at=clock_timestamp()
+ where currency='USD';
 
 alter table public.jd_specialist_run_proposals
   alter column currency set default 'NGN';
