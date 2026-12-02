@@ -827,7 +827,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                       <summary><span>Execution records</span><span className="jd-execution-drawer-meta">{String(item.jobStatus||item.run?.status||"recorded").replaceAll("_"," ")}</span></summary>
                       <div className="jd-execution-drawer-body">
                         <div className="jd-execution-drawer-row"><strong>Run status</strong><span>{String(item.jobStatus||item.run?.status||"recorded").replaceAll("_"," ")}</span></div>
-                        {item.specialistUsage && <div className="jd-execution-drawer-row"><strong>Specialist time</strong><span>{Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {(item.specialistUsage.actual_amount_minor/100).toFixed(2)} {item.specialistUsage.currency}</span></div>}
+                        {item.specialistUsage && <div className="jd-execution-drawer-row"><strong>Specialist time</strong><span>{Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)}</span></div>}
                         <button type="button" className="jd-execution-drawer-link" onClick={()=>setShowRuns(true)}>Inspect full execution monitor</button>
                       </div>
                     </details>
