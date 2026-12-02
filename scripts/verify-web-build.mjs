@@ -26,7 +26,7 @@ assert.match(app, /class LazyRouteBoundary/, "Lazy routes need a recoverable err
 // Multi-industry product identity and mobile regression guards.
 assert.match(product, /defaultIndustry:\s*"business"/, "General business is the default workspace type");
 assert.match(product, /defaultModule:\s*"core"/, "The core module is the default");
-assert.match(landing, /Meet James-Denning, your AI-powered operations assistant/i, "Landing page must use the approved reference identity and positioning");
+assert.match(landing, /James-Denning turns business questions into approved, trackable work/i, "Landing page must use the approved-work operating-system positioning");
 assert.match(landing, /revenue, expenses and business performance/i, "Landing artwork must describe its business metrics accessibly");
 for (const asset of ["dashboard-laptop.webp", "dashboard-laptop-front.webp", "jd-monogram.png", "jd-tile.png"]) {
   assert.ok(existsSync(join(root, "public/design", asset)), `Missing supplied reference artwork: ${asset}`);

@@ -86,7 +86,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
           <p className="landing-eyebrow">YOUR BUSINESS. LESS BUSYWORK.</p>
           <h1>Run. Monitor.<br/><em>Grow.</em></h1>
           <HeritageRule/>
-          <p className="reference-lead">Meet James-Denning, your AI-powered operations assistant. Bring scattered tasks, business records and decisions into one conversation. Know what needs attention. Prepare the next step. Keep control of what happens next.</p>
+          <p className="reference-lead">James-Denning turns business questions into approved, trackable work. Bring scattered records, decisions and specialist capacity into one operating conversation — with clear approval gates and evidence when work runs.</p>
           <div className="reference-hero-actions">
             <button className="reference-primary" onClick={onGetStarted}>Get started <ArrowUpRight aria-hidden="true" /></button>
             <a className="reference-explore" href="#product"><span><Play fill="currentColor" aria-hidden="true" /></span>Explore the platform</a>
@@ -118,8 +118,8 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
                   <div className="landing-specialist-preview" aria-label="Interactive specialist team preview">
                     <div className="landing-preview-label">Recommended Specialist Teams</div>
                     {[
-                      {id:"full",letter:"A",title:"Full Product Launch Team",recommended:true,sub:"4-agent team",rate:"$4 / hour",items:["Market & competitor research","Product positioning & UX plan","Frontend & backend architecture"],time:"1.5–2.5 hrs",cost:"$6–$10"},
-                      {id:"mvp",letter:"B",title:"Lean MVP Builder Team",recommended:false,sub:"3-agent team",rate:"$3 / hour",items:["Product & UX design","Core web app development"],time:"1–2 hrs",cost:"$3–$6"},
+                      {id:"full",letter:"A",title:"Full Product Launch Team",recommended:true,sub:"4-agent team",rate:"NGN 6,000 / active hour",items:["Market & competitor research","Product positioning & UX plan","Frontend & backend architecture"],time:"1.5–2.5 hrs",cost:"NGN 9,000–15,000"},
+                      {id:"mvp",letter:"B",title:"Lean MVP Builder Team",recommended:false,sub:"3-agent team",rate:"NGN 4,500 / active hour",items:["Product & UX design","Core web app development"],time:"1–2 hrs",cost:"NGN 4,500–9,000"},
                     ].map(team=>(
                       <div key={team.id} role="option" tabIndex={0} aria-selected={selectedDemoTeam===team.id} className={"landing-preview-card"+(selectedDemoTeam===team.id?" is-selected":"")} onClick={()=>setSelectedDemoTeam(team.id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedDemoTeam(team.id);}}}>
                         <span className="landing-preview-top">
@@ -141,9 +141,9 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
                         <span>Or use one agent:</span>
                       </div>
                       <select aria-label="Sample single specialist agent" value={selectedDemoAgent} onChange={e=>{setSelectedDemoTeam("single");setSelectedDemoAgent(e.target.value);}}>
-                        <option value="frontend">&lt;/&gt; Frontend Developer Agent ($1 / hr)</option>
-                        <option value="research">Market Research Analyst ($1 / hr)</option>
-                        <option value="designer">Product & UX Designer ($1 / hr)</option>
+                        <option value="frontend">&lt;/&gt; Frontend Developer Agent (NGN 1,500 / active hr)</option>
+                        <option value="research">Market Research Analyst (NGN 1,500 / active hr)</option>
+                        <option value="designer">Product & UX Designer (NGN 1,500 / active hr)</option>
                       </select>
                     </div>
                   </div>

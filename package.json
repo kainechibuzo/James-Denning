@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "description": "JAMES-DENNING — Organization Operations Workspace",
   "private": true,
+  "packageManager": "npm@11.19.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -14,6 +19,7 @@
     "android:open": "npx cap open android",
     "android:run": "npx cap run android",
     "verify:web": "npm run build:web && node scripts/verify-web-build.mjs",
+    "verify": "npm run test:foundation && npm run test:guards && npm run test:dependency-security && npm run test:jd-edge-contract && npm run test:admin-intelligence && npm run test:lovable-shell && npm run test:agent-recommendations && npm run test:approval-reconciliation && npm run test:production-readiness && npm run verify:web",
     "test:guards": "node scripts/test-verification-guards.mjs",
     "test:tasks": "node --test scripts/test-operational-task-client.mjs scripts/test-operational-task-database.mjs scripts/test-task-assignment-endpoint.mjs scripts/test-task-assignment-release.mjs scripts/test-operational-task-records.mjs scripts/test-task-workspace-ui.mjs scripts/test-operational-task-writes.mjs scripts/test-task-queue-ui.mjs",
     "test:checklist": "node --test scripts/test-execution-checklist.mjs && node scripts/check-execution-checklist.mjs",
@@ -63,7 +69,8 @@
     "test:billing-database": "node --test scripts/test-builder-billing-database.mjs",
     "test:billing-migration": "node --test scripts/test-builder-migration-rehearsal.mjs",
     "test:paystack-acceptance": "node --experimental-strip-types --no-warnings --test scripts/test-paystack-acceptance.mjs",
-    "test:approval-reconciliation": "node --test scripts/test-approval-idempotency-reconciliation.mjs"
+    "test:approval-reconciliation": "node --test scripts/test-approval-idempotency-reconciliation.mjs",
+    "test:production-readiness": "node --test scripts/test-production-readiness.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",
