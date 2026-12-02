@@ -241,8 +241,8 @@ export function BillingPage({ ctx }) {
         <div className="jd-billing-usage-card">
           <div className="jd-billing-usage-icon"><Sparkles size={18}/></div>
           <div className="jd-billing-kicker">AI EMPLOYEE USAGE</div>
-          <div className="jd-billing-usage-price">₦1,357 <span>/ active hour</span></div>
-          <p>Indicative Naira equivalent of the separate AI employee active-time rate. It is not part of Builder and is not currently collected. Display reference: USD 1 = ₦1,357.12; not a live charge quote.</p>
+          <div className="jd-billing-usage-price">₦1,500 <span>/ active hour</span></div>
+          <p>Indicative Naira equivalent of the separate AI employee active-time rate. It is not part of Builder and is not currently collected. Indicative rate: ₦1,500 per active agent-hour; not a live charge quote.</p>
           <div className="jd-billing-usage-rules">
             <div><CheckCircle2 size={14}/> Active work only</div>
             <div><CheckCircle2 size={14}/> Idle and queued time excluded</div>

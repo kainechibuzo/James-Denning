@@ -60,9 +60,9 @@ test("uses the agentic quote default and never invents a team-wide price from a 
   assert.equal(teams[0].executionAvailable,false);
   assert.equal(teams[0].recommended,true);
   const single=formatSingleAgentEstimate(1800);
-  assert.equal(single.rateLabel,"$100 / hour (indicative default)");
+  assert.equal(single.rateLabel,"₦1,500 / hour (indicative default)");
   assert.equal(single.estTimeLabel,"30 mins");
-  assert.equal(single.estCostLabel,"$50 (indicative only)");
+  assert.equal(single.estCostLabel,"₦750 (indicative only)");
 });
 
 test("does not recommend an agent for short or generic messages",()=>{
@@ -92,6 +92,7 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   const submission=readFileSync(new URL("../supabase/functions/_shared/jd-chat-submission.mjs",import.meta.url),"utf8");
   const migration=readFileSync(new URL("../supabase/migrations/20261124135136_jd_specialist_run_approval_billing.sql",import.meta.url),"utf8");
   const chat=readFileSync(new URL("../src/chat/ChatHome.jsx",import.meta.url),"utf8");
+  const nairaMigration=readFileSync(new URL("../supabase/migrations/20261202120000_jd_agentic_naira_pricing.sql",import.meta.url),"utf8");
   assert.match(runtime,/jd_specialist_run_start/);
   assert.match(runtime,/tool.name !== "deploy_specialist_workforce"/);
   assert.match(runtime,/Multi-agent workforce deployment is blocked/);
@@ -112,6 +113,9 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.match(chat,/prompt\.startsWith\("\[JD APPROVED SPECIALIST RUN\]"\)\|\|prompt\.startsWith\("\[JD TEAM PLANNING PREVIEW\]"\)/);
   assert.match(chat,/value=\{900\}/);
   assert.match(chat,/specialistUsage/);
+  assert.match(chat,/formatMinorAsNaira\(item\.specialistUsage\.actual_amount_minor,item\.specialistUsage\.currency\)/);
+  assert.match(nairaMigration,/agentic_rate_minor_per_hour=150000,currency=\x27NGN\x27/);
+  assert.match(nairaMigration,/currency=\x27NGN\x27/);
   assert.doesNotMatch(chat,/!item\.toolEvents\?\.some\(event=>event\.name==="delegate_to_specialist_agent"\)/);
 });
 

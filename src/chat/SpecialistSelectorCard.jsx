@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Box, Check, Clock3, Code2, Info, Star, UserCheck, Users } from "lucide-react";
+import {formatMinorAsNaira} from "../lib/currency-display.mjs";
 import {
   SPECIALISTS,
   formatSingleAgentEstimate,
@@ -249,9 +250,9 @@ export function SpecialistSelectorCard({
       {proposal?.proposal_id && (
         <div className="jd-agent-quote">
           <strong>Server-verified specialist quote</strong>
-          <div>Rate: {(proposal.rate_minor_per_hour / 100).toFixed(2)} {proposal.currency}/hour</div>
+          <div>Rate: {formatMinorAsNaira(proposal.rate_minor_per_hour,proposal.currency)} / hour</div>
           <div>Allocated time: {Math.round(proposal.allocated_seconds / 60)} minutes</div>
-          <div>Estimated amount for this allocation: {(proposal.estimated_amount_minor / 100).toFixed(2)} {proposal.currency}</div>
+          <div>Estimated amount for this allocation: {formatMinorAsNaira(proposal.estimated_amount_minor,proposal.currency)}</div>
           <div>Spend cap: {Math.round(proposal.spend_cap_seconds / 60)} minutes</div>
           <div>Subscription: {proposal.subscription_status}</div>
           {proposal.status === "quote_only" && (
