@@ -116,7 +116,7 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.match(chat,/value=\{900\}/);
   assert.match(chat,/specialistUsage/);
   assert.match(chat,/formatMinorAsNaira\(item\.specialistUsage\.actual_amount_minor,item\.specialistUsage\.currency\)/);
-  assert.match(nairaMigration,/agentic_rate_minor_per_hour=150000,currency=\x27NGN\x27/);
+  assert.match(nairaMigration,/agentic_rate_minor_per_hour,150000/);
   assert.match(nairaMigration,/currency=\x27NGN\x27/);
   assert.doesNotMatch(chat,/!item\.toolEvents\?\.some\(event=>event\.name==="delegate_to_specialist_agent"\)/);
 });
