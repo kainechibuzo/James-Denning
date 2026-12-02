@@ -41,9 +41,19 @@ const planLabel = (planKey, months) => {
   return "Builder plan";
 };
 
+const KNOWN_STATUSES = Object.freeze(["trialing", "checkout_required", "active", "past_due", "cancelled", "expired", "incomplete"]);
+
 function Status({ status }) {
+  // An unknown status means the snapshot has not loaded yet. That must never be
+  // rendered as a confident negative ("Not started") for a paying workspace.
+  if (!KNOWN_STATUSES.includes(status)) {
+    return <span className="jd-billing-status status-unknown">
+      <span className="jd-billing-status-dot"/>
+      Loading status
+    </span>;
+  }
   const label = ({ trialing: "Free trial", checkout_required: "Payment required", active: "Active",
-    past_due: "Payment overdue", cancelled: "Ended", expired: "Expired", incomplete: "Incomplete" })[status] || "Not started";
+    past_due: "Payment overdue", cancelled: "Ended", expired: "Expired", incomplete: "Incomplete" })[status];
   return <span className={`jd-billing-status status-${status || "not_started"}`}>
     <span className="jd-billing-status-dot"/>
     {label}
@@ -78,6 +88,9 @@ function PlanOption({ plan, selected, onSelect, disabled }) {
 
 export function BillingPage({ ctx }) {
   const [snapshot, setSnapshot] = useState(null);
+  // True once a snapshot request has settled. Until then the page knows nothing
+  // about the tenant's entitlement and must not assert any billing fact.
+  const [snapshotSettled, setSnapshotSettled] = useState(false);
   const [agentic, setAgentic] = useState(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
@@ -110,9 +123,13 @@ export function BillingPage({ ctx }) {
       setSnapshot(result);
       setLastUpdated(new Date());
     } catch (err) {
+      // Keep whatever we already knew. A transient failure must not downgrade a
+      // paid workspace to an empty "not started" state.
+      setSnapshot(previous => previous);
       setError(err?.message || "Could not load billing details");
     } finally {
       setLoading(false);
+      setSnapshotSettled(true);
     }
   }, [call]);
 
@@ -154,12 +171,20 @@ export function BillingPage({ ctx }) {
   }, [call, refresh]);
 
   const subscription = snapshot?.subscription;
-  const status = subscription?.effective_status || subscription?.status || "not_started";
+  // Four render states. Only "ready" may assert billing facts; "loading" and
+  // "unavailable" must render as unknown rather than as an empty subscription.
+  const snapshotState = !snapshotSettled ? "loading" : snapshot ? "ready" : "unavailable";
+  const snapshotReady = snapshotState === "ready";
+  const status = subscription?.effective_status || subscription?.status || (snapshotReady ? "not_started" : null);
   const trialActive = status === "trialing" && subscription?.trial_ends_at && Date.parse(subscription.trial_ends_at) > Date.now();
   const checkoutDue = ["checkout_required", "expired", "past_due", "incomplete", "not_started"].includes(status) ||
     (status === "trialing" && subscription?.trial_ends_at && Date.parse(subscription.trial_ends_at) <= Date.now()) ||
     (status === "active" && subscription?.current_period_end && Date.parse(subscription.current_period_end) <= Date.now());
-  const checkoutEnabled = Boolean(snapshot?.checkout_enabled);
+  // Only a settled snapshot can tell us whether checkout is enabled. While
+  // unknown, the button stays disabled but no "provider not configured"
+  // explanation is shown, because we do not know that to be true.
+  const checkoutEnabled = Boolean(snapshotReady && snapshot?.checkout_enabled);
+  const checkoutGateKnown = snapshotReady && snapshot?.checkout_enabled === false;
   const plans = BUILDER_PLANS;
   const selectedPlan = findBuilderPlan(selectedPlanKey) || findBuilderPlan(BUILDER_DEFAULT_PLAN_KEY);
   const isPrepaid = Boolean(subscription) && !subscription?.provider_subscription_code;
@@ -240,8 +265,8 @@ export function BillingPage({ ctx }) {
     } catch (err) { setError(err?.message || "Could not start checkout"); setWorking(""); }
   };
 
-  const invoices = snapshot?.invoices || [];
-  const payments = snapshot?.payments || [];
+  const invoices = snapshotReady ? (snapshot?.invoices || []) : [];
+  const payments = snapshotReady ? (snapshot?.payments || []) : [];
   const periodEnd = subscription?.current_period_end;
   const subscriptionCurrency = subscription?.currency || "NGN";
   const purchasedPlan = findBuilderPlan(subscription?.plan_key);
@@ -273,7 +298,7 @@ export function BillingPage({ ctx }) {
 
     <nav className="jd-billing-tabs" aria-label="Billing sections">
       <button className={activeTab === "overview" ? "active" : ""} onClick={()=>setActiveTab("overview")}>Overview</button>
-      <button className={activeTab === "invoices" ? "active" : ""} onClick={()=>setActiveTab("invoices")}>Invoices & history <span>{invoices.length}</span></button>
+      <button className={activeTab === "invoices" ? "active" : ""} onClick={()=>setActiveTab("invoices")}>Invoices & history <span>{snapshotReady ? invoices.length : "—"}</span></button>
     </nav>
 
     {activeTab === "overview" ? <>
@@ -287,22 +312,34 @@ export function BillingPage({ ctx }) {
             {subscription ? <>James-Denning <span>Builder</span></> : <>James-Denning <span>Builder</span></>}
           </div>
           <div className="jd-billing-price">
-            {money(subscription?.amount_minor ?? selectedPlan?.amountMinor ?? 0, subscriptionCurrency)}
-            <span>{subscription?.period_months ? ` / ${subscription.period_months} month${subscription.period_months === 1 ? "" : "s"}` : subscription?.plan_key === "platform_monthly_v1" ? " / month" : " prepaid"}</span>
+            {!snapshotReady
+              ? <span className="jd-billing-price-unknown">—</span>
+              : <>
+                  {money(subscription?.amount_minor ?? selectedPlan?.amountMinor ?? 0, subscriptionCurrency)}
+                  <span>{subscription?.period_months ? ` / ${subscription.period_months} month${subscription.period_months === 1 ? "" : "s"}` : subscription?.plan_key === "platform_monthly_v1" ? " / month" : " prepaid"}</span>
+                </>}
           </div>
-          <p className="jd-billing-plan-copy">{statusDescription}</p>
+          <p className="jd-billing-plan-copy">
+            {snapshotState === "loading" ? "Loading your current plan…"
+              : snapshotState === "unavailable" ? "We could not load your current plan. Your existing access is unaffected — retry to refresh."
+              : statusDescription}
+          </p>
           <div className="jd-billing-plan-bottom">
             <div className="jd-billing-renewal">
               <CalendarDays size={15}/>
               <span>
-                {trialActive
-                  ? `Trial ends ${dateTime(subscription.trial_ends_at)}`
-                  : periodEnd
-                    ? `${checkoutDue ? "Last period ended" : "Access until"} ${dateTime(periodEnd)} · no auto-renewal`
-                    : "No paid period yet · plans do not renew automatically"}
+                {!snapshotReady
+                  ? "Checking your access period…"
+                  : trialActive
+                    ? `Trial ends ${dateTime(subscription.trial_ends_at)}`
+                    : periodEnd
+                      ? `${checkoutDue ? "Last period ended" : "Access until"} ${dateTime(periodEnd)} · no auto-renewal`
+                      : "No paid period yet · plans do not renew automatically"}
               </span>
             </div>
-            {loading ? <span className="jd-billing-muted">Loading…</span> :
+            {!snapshotReady ? <span className="jd-billing-muted">
+                {snapshotState === "loading" ? "Loading…" : <button className="jd-billing-secondary" onClick={refresh} disabled={loading}>Retry</button>}
+              </span> :
               !subscription ? <button className="jd-billing-primary" onClick={startTrial} disabled={Boolean(working)}>
                 {working === "trial" ? <LoaderCircle size={15} className="jd-billing-spin"/> : <Sparkles size={15}/>} Start 3-day free trial <ArrowUpRight size={15}/>
               </button> :
@@ -317,7 +354,7 @@ export function BillingPage({ ctx }) {
                 </>}
               </div>}
           </div>
-          {!checkoutEnabled && <div className="jd-billing-gate-note">Secure checkout is currently being prepared. No payment can be taken until provider configuration and release checks are complete.</div>}
+          {checkoutGateKnown && <div className="jd-billing-gate-note">Secure checkout is currently being prepared. No payment can be taken until provider configuration and release checks are complete.</div>}
           {periodEnd && !trialActive && <div className="jd-billing-gate-note">Prepaid plan: access ends {dateTime(periodEnd)} unless you purchase another plan. No card is charged automatically.</div>}
         </div>
 
@@ -358,11 +395,12 @@ export function BillingPage({ ctx }) {
             <div className="jd-billing-kicker">ORDER SUMMARY</div>
             <div className="jd-billing-summary-row"><span>{planLabel(selectedPlan.planKey, selectedPlan.periodMonths)}</span><strong>{naira(selectedPlan.amountMinor)}</strong></div>
             <div className="jd-billing-summary-row"><span>Billing</span><span>One-time payment in Naira</span></div>
-            <div className="jd-billing-summary-row"><span>{projectedPeriod?.extended ? "Extended access from" : "Access starts"}</span><span>{dateTime(projectedPeriod?.periodStart)}</span></div>
+            <div className="jd-billing-summary-row"><span>{projectedPeriod?.extended ? "Paid today" : "Access starts"}</span><span>{projectedPeriod?.extended ? naira(selectedPlan.amountMinor) : dateTime(projectedPeriod?.periodStart)}</span></div>
+            <div className="jd-billing-summary-row"><span>{projectedPeriod?.extended ? "Extension begins" : "Access ends"}</span><span>{projectedPeriod?.extended ? `after ${dateTime(projectedPeriod?.periodStart)}` : dateTime(projectedPeriod?.periodEnd)}</span></div>
             <div className="jd-billing-summary-row"><span>Access ends</span><span>{dateTime(projectedPeriod?.periodEnd)}</span></div>
             <p className="jd-billing-summary-note">
               {projectedPeriod?.extended
-                ? "Your current prepaid time is kept: the new period starts where your existing access ends."
+                ? `You are charged today, but no access is lost and none is wasted: your current plan keeps running until ${dateTime(projectedPeriod?.periodStart)}, and the ${selectedPlan.periodMonths} new month${selectedPlan.periodMonths === 1 ? "" : "s"} begin the moment it ends.`
                 : "This is a prepaid, fixed-duration plan. It does not renew automatically and no card is stored for future charges."}
             </p>
           </div>

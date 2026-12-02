@@ -137,3 +137,33 @@ test("payment-method management links are created server-side and constrained to
   assert.match(endpoint, /parsed\.pathname\.startsWith\("\/manage\/subscriptions\/"\)/);
   assert.doesNotMatch(page, /email_token|PAYSTACK_SECRET_KEY/);
 });
+
+test("an unloaded or failed snapshot never renders a paid workspace as an empty one", () => {
+  // The first render happens with no snapshot. It must not assert entitlement.
+  assert.match(page, /const snapshotState = !snapshotSettled \? "loading" : snapshot \? "ready" : "unavailable"/);
+  assert.match(page, /const snapshotReady = snapshotState === "ready"/);
+  // "Not started" is only reachable from a loaded snapshot with no subscription.
+  assert.match(page, /subscription\?\.status \|\| \(snapshotReady \? "not_started" : null\)/);
+  // Status component refuses to invent a label for an unknown status.
+  assert.match(page, /if \(!KNOWN_STATUSES\.includes\(status\)\)/);
+  assert.match(page, /Loading status/);
+  // A failed refresh keeps the last known good snapshot instead of clearing it.
+  assert.match(page, /setSnapshot\(previous => previous\)/);
+  // Unknown state must not claim "No paid period yet" or show a plan price.
+  assert.match(page, /!snapshotReady\s*\n\s*\? "Checking your access period…"/);
+  assert.match(page, /jd-billing-price-unknown/);
+  // The provider-not-configured note requires an explicit server answer.
+  assert.match(page, /const checkoutGateKnown = snapshotReady && snapshot\?\.checkout_enabled === false/);
+  assert.match(page, /checkoutGateKnown && <div className="jd-billing-gate-note">/);
+  assert.doesNotMatch(page, /\{!checkoutEnabled && <div className="jd-billing-gate-note">/);
+});
+
+test("an extension purchase states that payment happens now and access starts later", () => {
+  // Extending an active plan defers the new period to current_period_end. The
+  // summary must say the charge is taken today and no access is lost, rather
+  // than implying the customer receives extra time immediately.
+  assert.match(page, /"Paid today"/);
+  assert.match(page, /"Extension begins"/);
+  assert.match(page, /You are charged today, but no access is lost/);
+  assert.doesNotMatch(page, /"Extended access from"/);
+});

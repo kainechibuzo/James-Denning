@@ -114,3 +114,41 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.match(chat,/specialistUsage/);
   assert.doesNotMatch(chat,/!item\.toolEvents\?\.some\(event=>event\.name==="delegate_to_specialist_agent"\)/);
 });
+
+test("a question about an agent is a capability lookup, not a work order", () => {
+  // Regression: "Research agent sounds nice" was routed to research_analyst as
+  // a work order, and the model answered with a self-contradicting "the
+  // specialist found no verifiable task" report it was never authorised to run.
+  const capability = assessSpecialistNeed("Research agent sounds nice");
+  assert.equal(capability.decision, "capability_question");
+  assert.equal(capability.shouldCallSpecialist, false);
+  assert.equal(capability.primary?.id, "research_analyst");
+  assert.equal(capability.task, "");
+
+  const named = assessSpecialistNeed("What can the research agent do?");
+  assert.equal(named.decision, "capability_question");
+  assert.equal(named.shouldCallSpecialist, false);
+
+  const finance = assessSpecialistNeed("how does the finance analyst work?");
+  assert.equal(finance.decision, "capability_question");
+  assert.equal(finance.primary?.id, "finance_analyst");
+});
+
+test("a genuine work request still routes to specialist depth", () => {
+  const brief = assessSpecialistNeed("Research the Nigerian EV market for 2027");
+  assert.equal(brief.decision, "recommend_single_specialist");
+  assert.equal(brief.primary?.id, "research_analyst");
+
+  // A question-shaped request that wants output is work, not a capability quiz.
+  const phrased = assessSpecialistNeed("can you research our competitors pricing?");
+  assert.equal(phrased.shouldCallSpecialist, true);
+  assert.equal(phrased.primary?.id, "research_analyst");
+});
+
+test("capability guidance forbids dispatch, quotes and brief requests", () => {
+  const guidance = buildTurnSpecialistGuidance("Research agent sounds nice");
+  assert.match(guidance, /CAPABILITY QUESTION/);
+  assert.match(guidance, /Do not call delegate_to_specialist_agent/);
+  assert.match(guidance, /do not ask the user for a brief/);
+  assert.doesNotMatch(guidance, /invoke delegate_to_specialist_agent/);
+});
