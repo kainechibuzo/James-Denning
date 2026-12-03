@@ -453,7 +453,7 @@ export const db = {
 
   async getRolePermissions(role=null){
 
-    let q=supabase.from('role_permissions').select('*').eq('role',role).order('page_id')
+    let q=supabase.from('role_permissions').select('*').order('role').order('page_id')
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
