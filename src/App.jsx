@@ -31,12 +31,14 @@ export default function App(){
  const isApply=typeof window!=="undefined"&&window.location.pathname.startsWith("/apply/");
  const isOAuthConsent=typeof window!=="undefined"&&window.location.pathname==="/oauth/consent";
  const activate=async({user:authUser,profile,school})=>{
+  if(db.isConfigured===false){setScreen("configuration");return}
   const user=workspaceIdentity({user:authUser,profile,school});
   db.setSchool(school.id,school.student_id_prefix||"SCH",school.name||""); // legacy column names, see docs/LEGACY_SCHEMA.md
   saveSelectedSchool(school);
   saveSession(user);setScreen(isOAuthConsent?"oauth-consent":"app");
  };
  useEffect(()=>{
+  if(db.isConfigured===false){setScreen(isApply||isOAuthConsent?"configuration":"landing");return}
   if(isApply){setScreen("app");return}
   let alive=true;
   let recoveryMode=typeof window!=="undefined"&&(window.location.hash.includes("type=recovery")||window.location.hash.includes("type=invite")||window.location.search.includes("invite=1"));
@@ -72,6 +74,7 @@ export default function App(){
  },[]);
  const onAuthenticated=payload=>activate(payload);
  if(screen==="loading")return <RouteLoading label="Loading James-Denning…"/>;
+ if(screen==="configuration")return <main className="jd-route-state" role="alert" style={{minHeight:"100vh",background:"var(--jd-canvas)",color:"var(--jd-text)",display:"grid",placeItems:"center",padding:24,fontFamily:"'JD Inter',system-ui"}}><div style={{maxWidth:560,textAlign:"center"}}><h1 style={{fontSize:24}}>Workspace services are not configured</h1><p style={{lineHeight:1.7}}>{db.configurationError}</p><button type="button" onClick={()=>window.location.assign("/")} style={{background:"var(--jd-card)",color:"var(--jd-text)",border:"1px solid var(--jd-border)",borderRadius:10,padding:"12px 18px",fontWeight:700,cursor:"pointer"}}>Return to the public site</button></div></main>;
  if(screen==="oauth-consent")return <LazyRoute label="Loading secure authorisation…"><OAuthConsentPage/></LazyRoute>;
  if(screen==="app"||isApply)return <LazyRoute label="Opening your workspace…"><AppDemo/></LazyRoute>;
  if(screen==="auth")return <LazyRoute label="Loading secure account access…"><EmailAuthPage key={authMode} mode={authMode} onBack={()=>setScreen("landing")} onAuthenticated={onAuthenticated}/></LazyRoute>;
