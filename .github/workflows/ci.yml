@@ -314,7 +314,8 @@ jobs:
 
   layout:
     name: Chromium — ${{ matrix.suite.name }}
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 does not yet support the ubuntu-latest 26.04 image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
