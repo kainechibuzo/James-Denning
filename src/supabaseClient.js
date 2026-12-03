@@ -2,20 +2,25 @@ import { createClient } from '@supabase/supabase-js'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+const SUPABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
+const SUPABASE_CONFIG_ERROR =
+  "Account access is unavailable because VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY " +
+  "are not configured. Set only the browser-safe project URL and publishable or anon " +
+  "key, then rebuild. No fallback credentials are used."
 
-if(!SUPABASE_URL || !SUPABASE_ANON_KEY){
-  throw new Error(
-    "Missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY. Set them in your .env " +
-    "(or Vercel project env vars) — there is no fallback. This app used to " +
-    "silently fall back to another project's live credentials, which is a " +
-    "real security problem; it now fails loudly instead."
-  )
+const requireSupabase = () => {
+  if(!SUPABASE_CONFIGURED) throw new Error(SUPABASE_CONFIG_ERROR)
 }
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+// Public pages must remain renderable without backend credentials. Any attempted
+// service operation still fails closed; no placeholder project or key is created.
+export const supabase = SUPABASE_CONFIGURED
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : new Proxy({}, {get(){requireSupabase()}})
 
 const edgePost = async (name, body) => {
   try {
+    requireSupabase()
     const response = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${SUPABASE_ANON_KEY}`},body:JSON.stringify(body)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok)return {data:null,error:{message:data.error||`Request failed (${response.status})`,status:response.status}};
@@ -44,6 +49,10 @@ if(import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY){
 }
 
 export const db = {
+
+  isConfigured: SUPABASE_CONFIGURED,
+
+  configurationError: SUPABASE_CONFIGURED ? '' : SUPABASE_CONFIG_ERROR,
 
   // ── Organisation context (multi-tenant; legacy column names, see docs/LEGACY_SCHEMA.md) ─────────────────────────────────────────
 
@@ -147,7 +156,7 @@ export const db = {
 
     const apps=await this.getHiringApplications()
 
-    if(apps.error) return {data:roles.data,error:null}
+    if(apps.error) return {data:roles.data,error:apps.error}
 
     const counts={}
 
@@ -177,11 +186,7 @@ export const db = {
 
   async getHiringApplication(id){
 
-    let q=supabase.from('hiring_applications')
-
-      .select('*,hiring_roles(id,title,slug)')
-
-      .eq('id',id)
+    let q=supabase.from('hiring_applications').select('*').eq('id',id)
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
@@ -215,9 +220,7 @@ export const db = {
 
   async getHiringMessages(applicationId){
 
-    let q=supabase.from('hiring_messages')
-
-      .select('*').eq('application_id',applicationId).order('id')
+    let q=supabase.from('hiring_messages').select('*').eq('application_id',applicationId)
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
@@ -259,11 +262,7 @@ export const db = {
 
   async getHires(){
 
-    let q=supabase.from('hires')
-
-      .select('*,hiring_roles(id,title,slug)')
-
-      .order('created_at',{ascending:false})
+    let q=supabase.from('hires').select('*')
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
@@ -273,11 +272,7 @@ export const db = {
 
   async getHire(id){
 
-    let q=supabase.from('hires')
-
-      .select('*,hiring_roles(id,title,slug),hiring_applications(id,applicant_name,applicant_email,applicant_phone)')
-
-      .eq('id',id)
+    let q=supabase.from('hires').select('*,hiring_roles(id,title,slug),hiring_applications(id,applicant_name,applicant_email,applicant_phone)').eq('id',id)
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
@@ -287,9 +282,7 @@ export const db = {
 
   async updateHire(id,fields){
 
-    let q=supabase.from('hires')
-
-      .update({...fields,updated_at:new Date().toISOString()}).eq('id',id)
+    let q=supabase.from('hires').update({...fields,updated_at:new Date().toISOString()}).eq('id',id)
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
@@ -299,7 +292,7 @@ export const db = {
 
   async addHireQuotaEntry(hireId,value,note,recordedBy){
 
-    const row={hire_id:hireId, value, note:note||'', recorded_by:recordedBy||'admin'}
+    const row={hire_id:hireId, value, note, recorded_by:recordedBy||'admin'}
 
     if(this._schoolId) row.school_id=this._schoolId
 
@@ -309,9 +302,7 @@ export const db = {
 
   async getHireQuotaEntries(hireId){
 
-    let q=supabase.from('hire_quota_entries')
-
-      .select('*').eq('hire_id',hireId).order('recorded_at',{ascending:false})
+    let q=supabase.from('hire_quota_entries').select('*').eq('hire_id',hireId).order('recorded_at',{ascending:false})
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
@@ -323,7 +314,7 @@ export const db = {
   // table grants to anon; see 017_hiring_roles.sql)
 
   async publicGetRoleBySlug(slug){const {data,error}=await edgePost("public-careers",{action:"role",slug});return {data:(data?.data&&data.data.length)?data.data[0]:null,error};},
-  async publicSubmitApplication({slug,name,email,phone,qualifications,askingPrice,priceNote}){return edgePost("public-careers",{action:"submit",slug,name,email,phone:phone||"",qualifications:qualifications||"",asking_price:askingPrice??null,price_note:priceNote||""});},
+  async publicSubmitApplication({slug,name,email,phone,qualifications,askingPrice,priceNote}){return edgePost("public-careers",{action:"submit",slug,name,email,phone:phone||"",qualifications,asking_price:askingPrice??null,price_note:priceNote||""});},
   async publicGetThread(token){return edgePost("public-careers",{action:"thread",token});},
   async publicPostMessage(token,senderName,body){return edgePost("public-careers",{action:"message",token,sender_name:senderName,body});},
 
@@ -462,7 +453,7 @@ export const db = {
 
   async getRolePermissions(role=null){
 
-    let q=supabase.from('role_permissions').select('*').order('role').order('page_id')
+    let q=supabase.from('role_permissions').select('*').eq('role',role).order('page_id')
 
     if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
@@ -500,7 +491,7 @@ export const db = {
 
       .insert({admin_id:adminId,action,target_role:targetRole||null,
 
-        target_user_id:targetUserId||null,page_id:pageId,
+        target_user_id:targetUserId,page_id:pageId,
 
         old_value:oldVal===undefined?null:String(oldVal),
 
@@ -512,9 +503,7 @@ export const db = {
 
   async getPermissionAuditLog(limit=100){
 
-    return supabase.from('permission_audit_log')
-
-      .select('*').order('created_at',{ascending:false}).limit(limit)
+    return supabase.from('permission_audit_log').select('*').order('created_at',{ascending:false}).limit(limit)
 
   },
 
@@ -522,19 +511,13 @@ export const db = {
 
   async getEmailLogs(limit=100){
 
-    let q=supabase.from('email_logs').select('*').order('sent_at',{ascending:false}).limit(limit)
-
-    if(this._schoolId) q=q.eq('school_id',this._schoolId)
-
-    return q
+    return supabase.from('email_logs').select('*').order('sent_at',{ascending:false}).limit(limit)
 
   },
 
   async logEmail(data){
-
     // data may include: subject, body, recipients, recipient_count, status,
-
-    //   delivered_count, failed_count, failed_recipients (JSONB array), error_message, metadata
+    //   delivered_count, failed_recipients (JSONB array), error_message, metadata
 
     const payload=this._schoolId?{...data,school_id:this._schoolId}:data
 
@@ -544,69 +527,11 @@ export const db = {
 
   async deleteEmailLog(id){
 
-    return supabase.from('email_logs').delete().eq('id',id)
+    let q=supabase.from('email_logs').delete().eq('id',id)
 
-  },
+    if(this._schoolId) q=q.eq('school_id',this._schoolId)
 
-  // Returns all distinct batches with aggregated counts — for email logs batch panel
-
-  async getEmailBatches(){
-
-    const schoolFilter=this._schoolId;
-
-    let q=supabase.from('email_queue')
-
-      .select('batch_id,status,to_email,subject,created_at,processed_at,error_message')
-
-      .order('created_at',{ascending:false})
-
-    if(schoolFilter) q=q.eq('school_id',schoolFilter)
-
-    const{data,error}=await q
-
-    if(error||!data) return{data:[],error}
-
-    // Group by batch_id
-
-    const map={}
-
-    for(const row of data){
-
-      if(!map[row.batch_id]) map[row.batch_id]={
-
-        batch_id:row.batch_id, subject:row.subject,
-
-        total:0, sent:0, failed:0, pending:0,
-
-        created_at:row.created_at,
-
-        failedRecipients:[],
-
-      }
-
-      const b=map[row.batch_id]
-
-      b.total++
-
-      if(row.status==='sent') b.sent++
-
-      else if(row.status==='failed'){b.failed++;b.failedRecipients.push({email:row.to_email,error:row.error_message})}
-
-      else b.pending++
-
-    }
-
-    return{data:Object.values(map).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)),error:null}
-
-  },
-
-  async retriggerBatch(batchId, ratePerMin=10){
-
-    // Re-mark any stuck "sending" rows back to "pending" then re-trigger
-
-    await supabase.from('email_queue').update({status:'pending'}).eq('batch_id',batchId).eq('status','sending')
-
-    return{batchId,error:null}
+    return q
 
   },
 
@@ -656,9 +581,7 @@ export const db = {
 
     if(!this._schoolId)return{data:[]}
 
-    return supabase.from('notifications').select('*')
-
-      .eq('school_id',this._schoolId).eq('recipient_id','admin')
+    return supabase.from('notifications').select('*').eq('school_id',this._schoolId).eq('recipient_id','admin')
 
       .order('created_at',{ascending:false}).limit(limit)
 
@@ -738,4 +661,3 @@ export const db = {
   },
 
 }
-
