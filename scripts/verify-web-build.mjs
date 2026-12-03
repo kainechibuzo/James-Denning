@@ -16,8 +16,8 @@ const jdVisual = read("src/chat/JDVisualWorkspace.jsx");
 const sourceHtml = read("index.html");
 
 assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/AppDemo\.jsx["']\)\)/, "Workspace must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)\)/, "Authentication must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)\)/, "Landing page must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)/, "Authentication must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)/, "Landing page must be lazy-loaded");
 assert.match(app, /<Suspense\s+fallback=/, "Lazy routes need a loading state");
 assert.match(jdChat, /function loadKatexAssets\(/, "KaTeX must load on demand from the chat math renderer");
 assert.match(jdChat, /import\("katex"\)[\s\S]*import\("katex\/dist\/katex.min.css"\)/, "KaTeX must load from locally bundled, on-demand assets");
@@ -35,7 +35,7 @@ for (const asset of ["jd-monogram.png", "jd-tile.png"]) {
   assert.ok(existsSync(join(root, "public/design", asset)), `Missing product identity artwork: ${asset}`);
   assert.ok(existsSync(join(root, "dist/design", asset)), `Product identity artwork missing from build: ${asset}`);
 }
-const embeddedFonts = read("src/styles/font-sources.css");
+const embeddedFonts = ["src/styles/font-sources.css", "src/styles/font-noto.css"].map(read).join("\n");
 assert.equal([...embeddedFonts.matchAll(/data:font\/woff2;base64,/g)].length, 2, "Both editorial fonts must use binary-safe embedded sources");
 for (const license of ["marcellus-LICENSE.txt", "noto-sans-display-LICENSE.txt"]) {
   assert.ok(existsSync(join(root, "public/fonts", license)), `Missing editorial font license: ${license}`);
