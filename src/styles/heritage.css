@@ -1,76 +1,66 @@
-/* ══════════════════════════════════════════════════════════════════════════════
-   HERITAGE SURFACE — the supplied reference design, expressed as tokens.
+/* James-Denning editorial operating system.
+   Primitive palette -> semantic surfaces -> component tokens. Fonts are local so
+   the production CSP remains self-contained. */
 
-   The reference is a warm paper workspace: an ivory canvas, a deep navy ink,
-   a serif voice for anything a human reads, and a narrow blue-white-red rule
-   that appears wherever the product signs its name. This sheet owns those
-   tokens and nothing else; component sheets consume them.
-   ══════════════════════════════════════════════════════════════════════════════ */
-
-@font-face{font-family:'JD Caslon Text';src:url('/fonts/caslon-text-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap}
-@font-face{font-family:'JD Caslon Text';src:url('/fonts/caslon-text-400-italic.woff2') format('woff2');font-style:italic;font-weight:400;font-display:swap}
-@font-face{font-family:'JD Caslon Text';src:url('/fonts/caslon-text-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap}
+@import './font-sources.css';
 
 :root{
-  /* Paper and ink */
-  --jd-paper:#f6efe4;
-  --jd-paper-deep:#efe6d8;
-  --jd-paper-raised:#fcfaf5;
-  --jd-paper-sunk:#f1e9dc;
-  --jd-ink:#22252b;
-  --jd-ink-heading:#1b1e24;
-  --jd-ink-soft:#3d434c;
-  --jd-ink-muted:#62636b;
-  --jd-ink-faint:#6f6a60;
+  /* Primitive palette: warm paper, navy ink, muted brass. */
+  --jd-ivory-50:oklch(0.97983 0.00452 78.3);
+  --jd-ivory-100:oklch(0.95955 0.01311 82.4);
+  --jd-ivory-200:oklch(0.92163 0.01945 80.12);
+  --jd-ivory-raised:oklch(0.992 0.003 78.3);
+  --jd-navy-700:oklch(0.405 0.065 254.34);
+  --jd-navy-800:oklch(0.34426 0.06903 254.34);
+  --jd-navy-900:oklch(0.26375 0.0403 252.24);
+  --jd-brass-500:oklch(0.67257 0.07614 79.68);
+  --jd-brass-300:oklch(0.9214 0.06328 79.32);
+  --jd-ink-900:oklch(0.26396 0.01204 264.34);
+  --jd-ink-700:oklch(0.38081 0.01732 258.37);
+  --jd-ink-500:oklch(0.50157 0.01266 280.24);
 
-  /* The signature tri-colour rule and the navy it echoes */
-  --jd-rule-navy:#1e2a52;
-  --jd-rule-red:#c8372d;
-  --jd-rule-white:#f8f5ef;
-  --jd-navy-deep:#121c38;
-
-  /* Hairlines: engravings and cards use ink at low opacity, never grey. */
-  --jd-hairline:rgba(34,37,43,.16);
-  --jd-hairline-soft:rgba(34,37,43,.10);
-  --jd-hairline-strong:rgba(34,37,43,.26);
-
-  /* Voice: serif for reading, Inter for control-room labels. */
-  --jd-font-display:'JD Caslon Text',Georgia,'Times New Roman',serif;
-  --jd-font-body:'JD Caslon Text',Georgia,'Times New Roman',serif;
-  --jd-font-ui:'JD Inter',Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-
-  --jd-shadow-paper:0 1px 2px rgba(72,58,40,.06),0 10px 30px rgba(72,58,40,.05);
-  --jd-shadow-float:0 18px 48px rgba(60,48,32,.16);
+  /* Semantic surfaces and type. Existing variable names remain the public API. */
+  --jd-paper:var(--jd-ivory-50);
+  --jd-paper-deep:var(--jd-ivory-200);
+  --jd-paper-raised:var(--jd-ivory-raised);
+  --jd-paper-sunk:var(--jd-ivory-100);
+  --jd-ink:var(--jd-ink-900);
+  --jd-ink-heading:var(--jd-navy-900);
+  --jd-ink-soft:var(--jd-ink-700);
+  --jd-ink-muted:var(--jd-ink-500);
+  --jd-ink-faint:var(--jd-ink-500);
+  --jd-rule-navy:var(--jd-navy-800);
+  --jd-rule-red:var(--jd-brass-500);
+  --jd-rule-white:var(--jd-ivory-100);
+  --jd-navy-deep:var(--jd-navy-900);
+  --jd-brass:var(--jd-brass-500);
+  --jd-cream-gold:var(--jd-brass-300);
+  --jd-on-navy:var(--jd-ivory-50);
+  --jd-hairline:oklch(0.34426 0.06903 254.34 / .18);
+  --jd-hairline-soft:oklch(0.34426 0.06903 254.34 / .10);
+  --jd-hairline-strong:oklch(0.34426 0.06903 254.34 / .34);
+  --jd-font-display:'JD Marcellus',Georgia,'Times New Roman',serif;
+  --jd-font-body:'JD Noto Sans Display','Segoe UI',sans-serif;
+  --jd-font-ui:'JD Noto Sans Display','Segoe UI',sans-serif;
+  --jd-radius-sm:6px;
+  --jd-radius-md:12px;
+  --jd-shadow-paper:0 1px 2px oklch(0.26375 0.0403 252.24 / .04),0 16px 44px oklch(0.26375 0.0403 252.24 / .05);
+  --jd-shadow-float:0 20px 60px oklch(0.26375 0.0403 252.24 / .16);
 }
 
-/* Signatures ------------------------------------------------------------- */
-.jd-rule{display:inline-flex;align-items:center;gap:4px;height:3px;flex-shrink:0}
-.jd-rule i{display:block;height:3px;border-radius:1px}
-.jd-rule i:nth-child(1){width:22px;background:var(--jd-rule-navy)}
-.jd-rule i:nth-child(2){width:22px;background:var(--jd-rule-white);box-shadow:inset 0 0 0 1px rgba(34,37,43,.08)}
-.jd-rule i:nth-child(3){width:22px;background:var(--jd-rule-red)}
-.jd-rule.is-compact i{width:17px;height:2px}
-
-/* Wordmark --------------------------------------------------------------- */
-.jd-wordmark{display:inline-flex;align-items:baseline;font-family:var(--jd-font-display);color:var(--jd-ink-heading);letter-spacing:.004em;white-space:nowrap}
+/* Signature: navy, ivory and brass rather than decorative tricolour noise. */
+.jd-rule{display:inline-flex;align-items:center;gap:3px;height:2px;flex-shrink:0}
+.jd-rule i{display:block;width:22px;height:2px;border-radius:0}
+.jd-rule i:nth-child(1){background:var(--jd-rule-navy)}
+.jd-rule i:nth-child(2){background:var(--jd-rule-white);box-shadow:inset 0 0 0 1px var(--jd-hairline-soft)}
+.jd-rule i:nth-child(3){background:var(--jd-rule-red)}
+.jd-rule.is-compact{gap:2px}
+.jd-rule.is-compact i{width:16px;height:2px}
+.jd-wordmark{display:inline-flex;align-items:baseline;font-family:var(--jd-font-display);color:var(--jd-ink-heading);letter-spacing:.005em;white-space:nowrap}
 .jd-wordmark b{font-weight:400}
+.jd-eyebrow{font-family:var(--jd-font-ui);font-size:11px;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:var(--jd-ink-muted)}
+.jd-paper-field{background:var(--jd-paper)}
 
-/* Letter-spaced small capitals used for group headings and eyebrows. */
-.jd-eyebrow{font-family:var(--jd-font-ui);font-size:10px;font-weight:600;letter-spacing:.19em;text-transform:uppercase;color:var(--jd-ink-muted)}
-
-/* Paper textures --------------------------------------------------------- */
-/* A faint vignette keeps large empty fields from looking like dead white. */
-.jd-paper-field{
-  background-color:var(--jd-paper);
-  background-image:
-    radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.55),transparent 62%),
-    radial-gradient(90% 70% at 100% 100%,rgba(232,219,199,.5),transparent 60%);
-}
-
-/* The reference is paper, but a dark workspace is a supported option: these
-   aliases let legacy surfaces that still read --jd-card/--jd-border/--jd-canvas
-   inherit the paper palette instead of the older cool grey one. Light only —
-   the true-black layer owns dark. */
 :root,:root[data-theme='light']{
   --jd-canvas:var(--jd-paper);
   --jd-card:var(--jd-paper-raised);
@@ -82,20 +72,22 @@
   --jd-muted:var(--jd-ink-muted);
 }
 
-/* Dark theme: the same identity on ink-black paper. Only the tokens change. */
+/* Dark remains a working preference, not a second brand. */
 :root[data-theme='dark']{
-  --jd-paper:#141414;
-  --jd-paper-deep:#0f0f0f;
-  --jd-paper-raised:#1b1b1b;
-  --jd-paper-sunk:#111;
-  --jd-ink:#f2efe9;
-  --jd-ink-heading:#faf7f2;
-  --jd-ink-soft:#d9d5cd;
-  --jd-ink-muted:#a9a49b;
-  --jd-ink-faint:#6f6a62;
-  --jd-hairline:rgba(242,239,233,.18);
-  --jd-hairline-soft:rgba(242,239,233,.10);
-  --jd-hairline-strong:rgba(242,239,233,.3);
-  --jd-rule-white:#2a2a2a;
-  --jd-shadow-paper:0 1px 2px rgba(0,0,0,.5),0 10px 30px rgba(0,0,0,.4);
+  --jd-paper:oklch(0.19 0.008 254.34);
+  --jd-paper-deep:oklch(0.14 0.008 254.34);
+  --jd-paper-raised:oklch(0.225 0.01 254.34);
+  --jd-paper-sunk:oklch(0.165 0.008 254.34);
+  --jd-ink:oklch(0.94 0.008 82.4);
+  --jd-ink-heading:oklch(0.975 0.006 82.4);
+  --jd-ink-soft:oklch(0.84 0.012 82.4);
+  --jd-ink-muted:oklch(0.72 0.012 82.4);
+  --jd-ink-faint:oklch(0.72 0.012 82.4);
+  --jd-rule-navy:oklch(0.78 0.06 254.34);
+  --jd-rule-red:var(--jd-brass-300);
+  --jd-rule-white:oklch(0.28 0.01 254.34);
+  --jd-hairline:oklch(0.94 0.008 82.4 / .18);
+  --jd-hairline-soft:oklch(0.94 0.008 82.4 / .10);
+  --jd-hairline-strong:oklch(0.94 0.008 82.4 / .34);
+  --jd-shadow-paper:0 1px 2px rgb(0 0 0 / .45),0 16px 44px rgb(0 0 0 / .32);
 }
