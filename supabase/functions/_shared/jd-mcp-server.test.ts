@@ -30,6 +30,8 @@ Deno.test("JD MCP exposes tenant-scoped read tools and approval-gated connector 
   assertMatch(source, /Only treat the action as completed when approval\.status is executed/);
   assertMatch(source, /invokeAutomation\("operations\.task\.create"/);
   assertMatch(source, /invokeAutomation\("operations\.task\.transition"/);
+  assertMatch(source, /"x-jd-caller": "jd-mcp"/);
+  assertMatch(source, /"x-jd-request-id": req\.headers\.get\("x-request-id"\)/);
   assertMatch(source, /idempotencyId: idempotency_id/);
   assertMatch(source, /status: next_status/);
   assertMatch(source, /Approval requested\. The external action has NOT executed\./);
