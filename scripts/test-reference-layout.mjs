@@ -188,6 +188,10 @@ try{
     await page.locator('.jd-tour-card').waitFor();
     await page.getByRole('button',{name:'Close product tour'}).click();
     await page.locator('.jd-tour-card').waitFor({state:'hidden'});
+    // Closing a manually opened tour before the first-login timer fires must
+    // mark it complete; the pending timer must never reopen it.
+    await page.waitForTimeout(2000);
+    assert.equal(await page.locator('.jd-tour-card').count(),0,'closed tour stays closed after the first-login timer fires');
     await header.getByRole('button',{name:'Notifications',exact:true}).click();
     assert.equal(await header.getByRole('button',{name:'Notifications',exact:true}).getAttribute('aria-expanded'),'true');
     await page.getByText('No notifications yet',{exact:true}).waitFor();

@@ -349,5 +349,11 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Install lockfile-pinned Chromium
+        run: |
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+          CHROMIUM_EXECUTABLE_PATH="$(node --input-type=module -e "import { chromium } from 'playwright-core'; process.stdout.write(chromium.executablePath());")"
+          test -x "$CHROMIUM_EXECUTABLE_PATH"
+          echo "CHROMIUM_EXECUTABLE_PATH=$CHROMIUM_EXECUTABLE_PATH" >> "$GITHUB_ENV"
       - name: Run complete Chromium suite
         run: ${{ matrix.suite.command }}
