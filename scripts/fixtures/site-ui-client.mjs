@@ -32,7 +32,7 @@ const reads={
  publicGetRoleBySlug:()=>({data:{id:'sample-role',title:'Sample operations role',org_name:school.name,summary:'Synthetic public application layout.',description:'Review the role and submit the application form. This is a local UI fixture, not an advertised vacancy.',expectations:'Example responsibilities',status:'published'}}),
 };
 for(const name of emptyReads)reads[name]=()=>({data:[]});
-export const db=new Proxy({setSchool:()=>{}},{get(target,name){if(name in target)return target[name];return async(...args)=>{record('db',name,args);return name in reads?reads[name](...args):fail('db.'+name);};}});
+export const db=new Proxy({setSchool:()=>{},createSchoolSignup:async payload=>{record('db','createSchoolSignup',[payload]);return window.__authSignupSuccess?{data:{invitation:'synthetic-only'}}:fail('db.createSchoolSignup');}},{get(target,name){if(name in target)return target[name];return async(...args)=>{record('db',name,args);return name in reads?reads[name](...args):fail('db.'+name);};}});
 const automation={
  'history.list':{conversations:[]},'projects.list':{projects:[]},'approvals.list':{approvals:[]},'operations.task.list':{tasks:[]},'operations.team.list':{members:[]},
  'intelligence.snapshot':{},'capabilities.report':{capabilities:[]},'organisation.blueprints.list':{blueprints:[]},'hiring.pipeline.list':{requisitions:[],candidates:[]},
@@ -49,9 +49,9 @@ const business={overview:{counts:{},pipeline_by_currency:[],revenue_won_by_curre
 export const supabase={
  auth:{
   getSession:async()=>({data:{session:{user}}}),
-  signInWithPassword:async()=>({error:{message:'Synthetic sign-in failure — no live account was contacted.'}}),
-  resetPasswordForEmail:async()=>({data:{}}),
-  updateUser:async()=>fail('auth.updateUser'),
+  signInWithPassword:async payload=>{record('auth','signInWithPassword',[payload]);return{error:{message:'Synthetic sign-in failure — no live account was contacted.'}};},
+  resetPasswordForEmail:async(...args)=>{record('auth','resetPasswordForEmail',args);return{data:{}};},
+  updateUser:async payload=>{record('auth','updateUser',[payload]);return window.__authUpdateSuccess?{data:{user}}:fail('auth.updateUser');},
   signOut:async()=>fail('auth.signOut'),
   oauth:{getAuthorizationDetails:async()=>({data:{client_name:'Synthetic client',scope:'openid profile'}}),approveAuthorization:async()=>fail('oauth.approve'),denyAuthorization:async()=>fail('oauth.deny')},
  },
