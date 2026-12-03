@@ -13,10 +13,11 @@ const product = read("src/config/product.js");
 const tour = read("src/AppDemo.jsx");
 const jdChat = read("src/chat/ChatHome.jsx");
 const jdVisual = read("src/chat/JDVisualWorkspace.jsx");
+const sourceHtml = read("index.html");
 
 assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/AppDemo\.jsx["']\)\)/, "Workspace must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)/, "Authentication must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)/, "Landing page must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)\)/, "Authentication must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)\)/, "Landing page must be lazy-loaded");
 assert.match(app, /<Suspense\s+fallback=/, "Lazy routes need a loading state");
 assert.match(jdChat, /function loadKatexAssets\(/, "KaTeX must load on demand from the chat math renderer");
 assert.match(jdChat, /import\("katex"\)[\s\S]*import\("katex\/dist\/katex.min.css"\)/, "KaTeX must load from locally bundled, on-demand assets");
@@ -27,12 +28,23 @@ assert.match(app, /class LazyRouteBoundary/, "Lazy routes need a recoverable err
 assert.match(product, /defaultIndustry:\s*"business"/, "General business is the default workspace type");
 assert.match(product, /defaultModule:\s*"core"/, "The core module is the default");
 assert.match(landing, /James-Denning turns business questions into approved, trackable work/i, "Landing page must use the approved-work operating-system positioning");
-assert.match(landing, /revenue, expenses and business performance/i, "Landing artwork must describe its business metrics accessibly");
-for (const asset of ["dashboard-laptop.webp", "dashboard-laptop-front.webp", "jd-monogram.png", "jd-tile.png"]) {
-  assert.ok(existsSync(join(root, "public/design", asset)), `Missing supplied reference artwork: ${asset}`);
-  assert.ok(existsSync(join(root, "dist/design", asset)), `Reference artwork missing from build: ${asset}`);
+assert.match(landing, /Illustrative James-Denning operating folio/i, "The hero must expose an accessible product-artifact description");
+assert.match(landing, /Sample workflow, not live workspace data/i, "The operating folio must disclose that it is illustrative");
+assert.match(landing, /className="reference-folio"/, "The public hero must show the operating folio");
+for (const asset of ["jd-monogram.png", "jd-tile.png"]) {
+  assert.ok(existsSync(join(root, "public/design", asset)), `Missing product identity artwork: ${asset}`);
+  assert.ok(existsSync(join(root, "dist/design", asset)), `Product identity artwork missing from build: ${asset}`);
 }
-assert.match(landing, /sample figures, not live workspace records/, "Illustrative marketing metrics must not claim live records");
+const embeddedFonts = read("src/styles/font-sources.css");
+assert.equal([...embeddedFonts.matchAll(/data:font\/woff2;base64,/g)].length, 2, "Both editorial fonts must use binary-safe embedded sources");
+for (const license of ["marcellus-LICENSE.txt", "noto-sans-display-LICENSE.txt"]) {
+  assert.ok(existsSync(join(root, "public/fonts", license)), `Missing editorial font license: ${license}`);
+  assert.ok(existsSync(join(root, "dist/fonts", license)), `Editorial font license missing from build: ${license}`);
+}
+const builtCss = readdirSync(join(root, "dist/assets")).filter(file => file.endsWith(".css")).map(file => read(`dist/assets/${file}`)).join("\n");
+assert.match(builtCss, /JD Marcellus[\s\S]*data:font\/woff2;base64,/, "Marcellus must be embedded in the production CSS");
+assert.match(builtCss, /JD Noto Sans Display[\s\S]*data:font\/woff2;base64,/, "Noto Sans Display must be embedded in the production CSS");
+assert.doesNotMatch(sourceHtml, /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\D|$)/i, "Mobile browser zoom must remain available");
 assert.match(tour, /if\(isMobile \|\| left < 12\)/, "Tour tooltip must stay inside mobile viewport");
 assert.match(auth, /james-denning-james-projects-57651351\.vercel\.app/, "Auth redirects must use the verified production deployment URL");
 assert.doesNotMatch(auth, /rgs-portal-master\.vercel\.app/, "Auth must not redirect to the retired school-portal deployment URL");

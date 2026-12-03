@@ -1,22 +1,23 @@
 import React from "react";
 
-/** The tri-colour rule that signs the reference identity. */
+/** Navy, ivory and brass signature used across public and workspace surfaces. */
 export function HeritageRule({ compact = false }) {
   return <span className={`jd-rule${compact ? " is-compact" : ""}`} aria-hidden="true"><i/><i/><i/></span>;
 }
 
-/** The supplied JD tile: engraved-style italics on a near-black plate. */
-export function HeritageTile({ size = 46, radius = 11, label = "JD" }) {
+/** Engraved JD seal: a small product signature, never a decorative mascot. */
+export function HeritageTile({ size = 46, radius = 5, label = "JD" }) {
   return <span aria-hidden="true" style={{
     width: size, height: size, borderRadius: radius, flexShrink: 0,
-    background: "linear-gradient(160deg,#242a31,#0e1216)", color: "#fdfbf6",
+    background: "var(--jd-navy-deep)", color: "var(--jd-on-navy)",
     display: "grid", placeItems: "center", lineHeight: 1,
-    fontFamily: "'JD Caslon Text',Georgia,serif", fontStyle: "italic",
-    fontSize: Math.round(size * 0.44), boxShadow: "0 2px 7px rgba(16,20,24,.22)",
+    fontFamily: "var(--jd-font-display)", fontStyle: "normal",
+    fontSize: Math.round(size * 0.40), letterSpacing: ".02em",
+    border: "1px solid var(--jd-hairline-strong)",
   }}>{label}</span>;
 }
 
-/** Wordmark: product name set in Caslon, optionally with its rule beneath. */
+/** Product wordmark, set in the same display face as the operating folios. */
 export function HeritageWordmark({ as: Tag = "span", rule = false, className = "", style }) {
   return <Tag className={className} style={style}>
     <span className="jd-wordmark" style={{fontSize:"inherit"}}><b>James-Denning</b></span>

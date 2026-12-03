@@ -1,13 +1,13 @@
 /** The supplied JD reference palette, shared by every workspace route.
  * Legacy semantic names remain API-compatible; labels/icons, not hue, convey status.
  */
-const statusLight={green:"#3d434c",greenPale:"#f1e9dc",greenLight:"#ded2bf",red:"#8d2f26",redPale:"#f6e7e3",redLight:"#e3c9c4",amber:"#6e5a35",amberPale:"#f4ecdd",purple:"#3d434c",purplePale:"#f1e9dc",teal:"#3d434c",tealPale:"#f1e9dc"};
+const statusLight={green:"#3d434c",greenPale:"#f6f1e8",greenLight:"#ece4d7",red:"#8d2f26",redPale:"#f6e7e3",redLight:"#e3c9c4",amber:"#6e5a35",amberPale:"#f6f1e8",purple:"#3d434c",purplePale:"#f6f1e8",teal:"#3d434c",tealPale:"#f6f1e8"};
 export const LIGHT={
  // Warm paper workspace: the reference's ivory canvas, ink text and hairline rules.
- orange:"#1e2a52",orangeDark:"#121c38",orangePale:"#f1e9dc",orangeLight:"#ded2bf",
- blue:"#1e2a52",bluePale:"#f1e9dc",blueDark:"#121c38",blueLight:"#ded2bf",
- white:"#fcfaf5",offWhite:"#f6efe4",card:"#fcfaf5",filter:"#f1e9dc",
- border:"rgba(34,37,43,.16)",borderLight:"rgba(34,37,43,.10)",text:"#22252b",textSoft:"#3d434c",muted:"#62636b",light:"#9a9589",
+ orange:"#1e3a5c",orangeDark:"#162638",orangePale:"#f6f1e8",orangeLight:"#ece4d7",
+ blue:"#1e3a5c",bluePale:"#f6f1e8",blueDark:"#162638",blueLight:"#ece4d7",
+ white:"#fdfcfa",offWhite:"#faf8f5",card:"#fdfcfa",filter:"#f6f1e8",
+ border:"rgba(30,58,92,.18)",borderLight:"rgba(30,58,92,.10)",text:"#22252b",textSoft:"#3d434c",muted:"#62636b",light:"#9a9589",
  ...statusLight,shadow:"0 2px 4px rgba(0,0,0,.035)",shadowMd:"0 5px 18px rgba(0,0,0,.055)",shadowLg:"0 14px 36px rgba(0,0,0,.08)",shadowXl:"0 24px 56px rgba(0,0,0,.12)"
 };
 export const DARK={
