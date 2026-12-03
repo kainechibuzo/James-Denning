@@ -104,7 +104,7 @@ test("the browser only sends planKey to checkout and displays NGN prices", () =>
   assert.match(page, /action: "billing\.checkout\.create",\s*\n\s*requestId: crypto\.randomUUID\(\),\s*\n\s*planKey: selectedPlan\.planKey/);
   assert.doesNotMatch(page, /amount:\s*(selectedPlan|plan)\./);
   assert.match(page, /formatNairaMinor/);
-  assert.match(page, /₦|\"NGN"/);
+  assert.match(page, /₦|\"NGN\"/);
   assert.match(page, /One-time payment/);
   assert.match(page, /does not renew automatically/i);
   assert.doesNotMatch(page, /renews monthly/i);
