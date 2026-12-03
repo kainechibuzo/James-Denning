@@ -90,7 +90,7 @@ test("the legacy recurring webhook path cannot accept an NGN Builder charge", ()
 test("cancellation never pretends a prepaid Builder plan will be charged again", () => {
   assert.match(endpoint, /prepaid: true/);
   assert.match(endpoint, /does not renew automatically/);
-  assert.match(page, /no automatic renewal/);
+  assert.match(page, /no auto-renewal/);
 });
 
 test("the snapshot reports NGN plans and the persisted Builder plan", () => {
@@ -104,7 +104,7 @@ test("the browser only sends planKey to checkout and displays NGN prices", () =>
   assert.match(page, /action: "billing\.checkout\.create",\s*\n\s*requestId: crypto\.randomUUID\(\),\s*\n\s*planKey: selectedPlan\.planKey/);
   assert.doesNotMatch(page, /amount:\s*(selectedPlan|plan)\./);
   assert.match(page, /formatNairaMinor/);
-  assert.match(page, /₦|\"NGN\"/);
+  assert.match(page, /₦|\"NGN"/);
   assert.match(page, /One-time payment/);
   assert.match(page, /does not renew automatically/i);
   assert.doesNotMatch(page, /renews monthly/i);
@@ -115,7 +115,7 @@ test("no USD 19 monthly messaging remains in the Builder purchase flow", () => {
   assert.doesNotMatch(catalogue, /19\.00|1900/);
   assert.doesNotMatch(page, /\\\$19\b|USD 19|1900/);
   assert.doesNotMatch(page, /per month<\/span>.*19/);
-  assert.match(config, /currency: "USD",\n  hourlyMicrodollars/, "employee usage stays a separate USD product");
+  assert.match(config, /currency: "NGN",\n  hourlyMicros: 1_500_000_000/, "employee usage is priced separately in NGN");
 });
 
 test("billing endpoint keeps JWT verification and the webhook stays public", () => {
