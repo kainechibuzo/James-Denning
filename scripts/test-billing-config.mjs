@@ -17,9 +17,10 @@ test("platform subscription defaults are prepaid NGN Builder plans", () => {
   ]);
 });
 
-test("employee usage is additive at USD 1 per active hour only", () => {
-  assert.equal(EMPLOYEE_USAGE_PRICE.hourlyMicrodollars, 1_000_000);
-  assert.equal(EMPLOYEE_USAGE_PRICE.amountMinorPerHour, 100);
+test("employee usage is additive at NGN 1,500 per active hour only", () => {
+  assert.equal(EMPLOYEE_USAGE_PRICE.currency, "NGN");
+  assert.equal(EMPLOYEE_USAGE_PRICE.hourlyMicros, 1_500_000_000);
+  assert.equal(EMPLOYEE_USAGE_PRICE.amountMinorPerHour, 150_000);
   assert.deepEqual(EMPLOYEE_USAGE_PRICE.billablePhases, ["active"]);
   assert.ok(EMPLOYEE_USAGE_PRICE.excludedPhases.includes("approval_wait"));
   assert.ok(EMPLOYEE_USAGE_PRICE.excludedPhases.includes("external_wait"));

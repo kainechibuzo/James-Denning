@@ -1,8 +1,13 @@
 {
   "name": "james-denning",
   "version": "1.0.0",
-  "description": "JAMES-DENNING \u2014 Organization Operations Workspace",
+  "description": "JAMES-DENNING — Organization Operations Workspace",
   "private": true,
+  "packageManager": "npm@11.19.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -14,13 +19,15 @@
     "android:open": "npx cap open android",
     "android:run": "npx cap run android",
     "verify:web": "npm run build:web && node scripts/verify-web-build.mjs",
+    "verify": "npm run test:foundation && npm run test:guards && npm run test:dependency-security && npm run test:jd-edge-contract && npm run test:admin-intelligence && npm run test:lovable-shell && npm run test:agent-recommendations && npm run test:approval-reconciliation && npm run test:production-readiness && npm run verify:web",
     "test:guards": "node scripts/test-verification-guards.mjs",
     "test:tasks": "node --test scripts/test-operational-task-client.mjs scripts/test-operational-task-database.mjs scripts/test-task-assignment-endpoint.mjs scripts/test-task-assignment-release.mjs scripts/test-operational-task-records.mjs scripts/test-task-workspace-ui.mjs scripts/test-operational-task-writes.mjs scripts/test-task-queue-ui.mjs",
     "test:checklist": "node --test scripts/test-execution-checklist.mjs && node scripts/check-execution-checklist.mjs",
     "test:backend-release": "node --test scripts/test-backend-assignment-release.mjs scripts/test-backend-release-plan.mjs",
     "test:capabilities": "node --experimental-strip-types --test scripts/test-capability-contract.mjs",
     "test:reference-layout": "node scripts/test-reference-layout.mjs",
-    "test:chat-layout": "node scripts/test-chat-layout.mjs && node scripts/test-settings-layout.mjs && node scripts/test-agent-studio-layout.mjs && node scripts/test-foundation-layout.mjs && node scripts/test-agent-registry-layout.mjs && npm run test:reference-layout && npm run test:site-layout && npm run test:conversation-layout && npm run test:theme-layout && npm run test:connectors && node scripts/test-mobile-polish-layout.mjs && node scripts/test-connector-tokens-layout.mjs",
+    "test:startup": "node scripts/test-unconfigured-startup.mjs",
+    "test:chat-layout": "node scripts/test-chat-layout.mjs && node scripts/test-settings-layout.mjs && node scripts/test-agent-studio-layout.mjs && node scripts/test-foundation-layout.mjs && node scripts/test-agent-registry-layout.mjs && npm run test:reference-layout && npm run test:site-layout && npm run test:conversation-layout && npm run test:theme-layout && npm run test:connectors && node scripts/test-mobile-polish-layout.mjs && node scripts/test-connector-tokens-layout.mjs && npm run test:startup",
     "test:registry": "node --experimental-strip-types --test scripts/test-agent-registry.mjs scripts/test-agent-registry-database.mjs scripts/test-agent-registry-ui.mjs",
     "test:workforce": "node --experimental-strip-types --test scripts/test-agent-workforce-engine.mjs scripts/test-agent-workforce-runtime.mjs scripts/test-agent-workforce-database.mjs scripts/test-agent-workforce-ui.mjs scripts/test-workforce-proposal-review.mjs scripts/test-workforce-assignment-lifecycle.mjs && npm run test:workforce-control-centre",
     "test:workforce-assignments": "node --experimental-strip-types --test scripts/test-workforce-assignments.mjs",
@@ -33,7 +40,7 @@
     "test:foundation": "node --experimental-strip-types --test scripts/test-business-foundation.mjs scripts/test-foundation-database.mjs scripts/test-foundation-ui.mjs && npm run test:billing",
     "test:agents": "node --experimental-strip-types --test scripts/test-agent-architect.mjs scripts/test-agent-studio-ui.mjs",
     "test:settings": "node --experimental-strip-types --test scripts/test-settings-review.mjs scripts/test-settings-review-database.mjs",
-    "test:approvals": "node --test scripts/test-approval-expiry-database.mjs scripts/test-approved-execution-release.mjs",
+    "test:approvals": "node --test scripts/test-approval-expiry-database.mjs scripts/test-approved-execution-release.mjs scripts/test-approval-idempotency-reconciliation.mjs",
     "test:execution": "node --test scripts/test-execution-monitor.mjs scripts/test-execution-monitor-ui.mjs scripts/test-execution-endpoint.mjs scripts/test-execution-retry-database.mjs scripts/test-execution-cancellation.mjs scripts/test-cancellation-acceptance.mjs && node --test scripts/test-jd-worker-provider.mjs",
     "test:history": "node --test scripts/test-run-history.mjs scripts/test-run-monitor-ui.mjs",
     "test:admin-intelligence": "node --test scripts/test-admin-intelligence.mjs",
@@ -62,7 +69,9 @@
     "test:mode-sheet": "node --test scripts/test-mode-sheet.mjs",
     "test:billing-database": "node --test scripts/test-builder-billing-database.mjs",
     "test:billing-migration": "node --test scripts/test-builder-migration-rehearsal.mjs",
-    "test:paystack-acceptance": "node --experimental-strip-types --no-warnings --test scripts/test-paystack-acceptance.mjs"
+    "test:paystack-acceptance": "node --experimental-strip-types --no-warnings --test scripts/test-paystack-acceptance.mjs",
+    "test:approval-reconciliation": "node --test scripts/test-approval-idempotency-reconciliation.mjs",
+    "test:production-readiness": "node --test scripts/test-production-readiness.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",

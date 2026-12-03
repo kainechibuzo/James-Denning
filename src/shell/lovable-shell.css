@@ -239,11 +239,11 @@
 }
 
 .jd-shell-v2 .jd-conversation .jd-compose {
-  border-radius: 18px !important;
+  border-radius: 8px !important;
   padding: 14px 16px 11px !important;
   background: var(--jd-paper-raised, #fcfaf5) !important;
   border: 1px solid var(--jd-hairline, rgba(34, 37, 43, 0.16)) !important;
-  box-shadow: 0 2px 6px rgba(72, 58, 40, 0.05), 0 14px 32px rgba(72, 58, 40, 0.06) !important;
+  box-shadow: var(--jd-shadow-paper) !important;
 }
 
 body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose textarea {
@@ -267,23 +267,32 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 }
 
 .jd-shell-v2 .jd-conversation .jd-add-tool {
-  width: 34px !important;
-  height: 34px !important;
+  width: 40px !important;
+  height: 40px !important;
   background: var(--jd-paper-sunk, #f1e9dc) !important;
 }
 
 .jd-shell-v2 .jd-conversation .jd-send {
-  width: 36px !important;
-  height: 36px !important;
-  min-width: 36px !important;
-  min-height: 36px !important;
-  border-radius: 10px !important;
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  min-height: 42px !important;
+  border-radius: 5px !important;
   background: var(--jd-rule-navy, #1e2a52) !important;
   color: #f8f5ef !important;
 }
 
 .jd-shell-v2 .jd-conversation .jd-send:disabled {
   opacity: 0.4 !important;
+}
+
+@media (max-width: 760px) {
+  .jd-shell-v2 .jd-conversation :is(.jd-add-tool,.jd-send,.jd-mic) {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
 }
 
 /* Execution mode segmented control inside composer bottom toolbar */
@@ -1174,10 +1183,10 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
   .reference-workspace-header.jd-topbar button[data-tour='workspace-menu'],
   .reference-workspace-header.jd-topbar .reference-header-controls > button,
   .reference-workspace-header.jd-topbar .reference-header-controls > div > button {
-    width: 28px !important;
-    height: 28px !important;
-    min-width: 28px !important;
-    min-height: 28px !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
   }
   .jd-org-pill,
   .jd-project-pill {

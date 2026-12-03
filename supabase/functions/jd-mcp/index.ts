@@ -74,6 +74,8 @@ Deno.serve(
         const headers: Record<string, string> = {
           Authorization: authorization,
           "Content-Type": "application/json",
+          "x-jd-caller": "jd-mcp",
+          "x-jd-request-id": req.headers.get("x-request-id") || crypto.randomUUID(),
         };
         const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
         if (anonKey) headers.apikey = anonKey;

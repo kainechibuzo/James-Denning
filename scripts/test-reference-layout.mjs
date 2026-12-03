@@ -97,46 +97,57 @@ try{
    await page.goto('http://reference.test/'+screen);
    await page.addStyleTag({content:css});await page.addScriptTag({content:script,type:'module'});
    try{await page.locator(screen==='landing'?'.reference-features':'.jd-welcome').waitFor({timeout:10000});}catch(error){const state=await page.locator('body').innerText().catch(()=>'<body unavailable>');throw new Error(`Reference ${screen} fixture failed to mount at ${width}x${height}. Browser errors: ${errors.join(' | ')||'none'}. Visible page: ${state.slice(0,1200)}. Original: ${error.message}`);}
-   await page.evaluate(async()=>{await Promise.all([document.fonts.load('16px "JD Inter"'),document.fonts.load('32px "JD Script"')]);await document.fonts.ready;await Promise.all([...document.images].map(img=>img.decode()));});
-   const measure=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,brokenImages:[...document.images].filter(i=>!i.naturalWidth).length,font:document.fonts.check('16px "JD Inter"'),scriptFont:document.fonts.check('32px "JD Script"')}));
-   assert.ok(measure.documentWidth<=width,`${screen}: horizontal overflow ${JSON.stringify(measure)}`);assert.equal(measure.brokenImages,0);assert.ok(measure.font&&measure.scriptFont);
+   await page.evaluate(async()=>{await Promise.all([document.fonts.load('16px "JD Noto Sans Display"'),document.fonts.load('32px "JD Marcellus"')]);await document.fonts.ready;await Promise.all([...document.images].map(img=>img.decode()));});
+   const measure=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,brokenImages:[...document.images].filter(i=>!i.naturalWidth).length,font:document.fonts.check('16px "JD Noto Sans Display"'),displayFont:document.fonts.check('32px "JD Marcellus"')}));
+   assert.ok(measure.documentWidth<=width,`${screen}: horizontal overflow ${JSON.stringify(measure)}`);assert.equal(measure.brokenImages,0);assert.ok(measure.font&&measure.displayFont);
    if(evidence)await page.screenshot({path:resolve(evidence,`${screen}-${width}x${height}.png`),fullPage:true});
    if(screen==='landing'){
     assert.equal(await page.locator('.reference-features article').count(),2);
-    const design=await page.evaluate(()=>({
-      paper:getComputedStyle(document.querySelector('.reference-landing')).backgroundColor,
-      font:getComputedStyle(document.querySelector('.reference-hero h1')).fontFamily,
-      preview:!!document.querySelector('.landing-workspace-preview'),
-      laptop:!!document.querySelector('.reference-laptop img'),
-      blueSection:!!document.querySelector('.landing-control'),
-      laptopSource:document.querySelector('.reference-laptop img')?.currentSrc,
-    }));
-    assert.equal(design.paper,'rgb(246, 239, 228)');
-    assert.ok(design.font.includes('JD Caslon Text'));
-    assert.ok(!design.preview&&design.laptop&&!design.blueSection);
-    assert.ok(design.laptopSource.endsWith(width<=760?'dashboard-laptop-front.webp':'dashboard-laptop.webp'));
+    const design=await page.evaluate(()=>{
+      const probe=document.createElement('span');probe.style.backgroundColor='var(--jd-paper)';document.body.append(probe);
+      const paperToken=getComputedStyle(probe).backgroundColor;probe.remove();
+      return {
+        paper:getComputedStyle(document.querySelector('.reference-landing')).backgroundColor,
+        paperToken,
+        font:getComputedStyle(document.querySelector('.reference-hero h1')).fontFamily,
+        preview:!!document.querySelector('.landing-workspace-preview'),
+        laptop:!!document.querySelector('.reference-laptop img'),
+        folio:!!document.querySelector('.reference-folio'),
+        folioDisclosure:document.querySelector('.reference-folio-head')?.textContent||'',
+        footerOverlap:(()=>{const brand=document.querySelector('.landing-footer>.landing-brand')?.getBoundingClientRect(),strapline=document.querySelector('.landing-footer>span:not(.landing-brand)')?.getBoundingClientRect();return!!(brand&&strapline&&brand.left<strapline.right&&brand.right>strapline.left&&brand.top<strapline.bottom&&brand.bottom>strapline.top);})(),
+      };
+    });
+    assert.equal(design.paper,design.paperToken);
+    assert.ok(design.font.includes('JD Marcellus'));
+    assert.ok(!design.preview&&!design.laptop&&design.folio);
+    assert.match(design.folioDisclosure,/NOT LIVE DATA/);
+    assert.equal(design.footerOverlap,false,'footer brand and strapline must not overlap');
     await page.getByRole('button',{name:'Operations teams',exact:true}).click();
     await page.getByText('Turn our launch plan into accountable work.',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Operations teams',exact:true}).getAttribute('aria-pressed'),'true');
     await page.locator('.landing-faq summary').filter({hasText:'Will JD complete every task automatically?'}).click();
     assert.ok(await page.locator('.landing-faq details').nth(1).getAttribute('open')!==null);
 
-    await page.getByRole('button',{name:'Get started',exact:true}).first().click();
+    await page.getByRole('button',{name:'Create your workspace',exact:true}).first().click();
     await page.getByRole('button',{name:'Open navigation menu'}).click();
     await page.getByRole('button',{name:'Sign in',exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>window.__actions),['signup','signin']);
     await page.getByRole('button',{name:'Open navigation menu'}).click();await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('button',{name:'Open navigation menu'}).getAttribute('aria-expanded'),'false');
-    await page.getByRole('link',{name:'Explore the platform',exact:true}).click();
-    assert.equal(new URL(page.url()).hash,'#product');
+    await page.getByRole('link',{name:'Inspect the workflow',exact:true}).click();
+    assert.equal(new URL(page.url()).hash,'#how-it-works');
    }else{
     await page.getByRole('heading',{name:/^(Good morning|Good afternoon|Good evening), Kaine\.$/}).waitFor();
     assert.equal(await page.locator('.jd-welcome .jd-action').count(),0);
-    const geometry=await page.evaluate(()=>{const r=s=>{const x=document.querySelector(s).getBoundingClientRect();return{top:x.top,bottom:x.bottom,left:x.left,right:x.right}};return{header:r('.reference-workspace-header'),composer:r('.jd-compose'),scroll:r('.jd-scroll'),welcome:r('.jd-welcome')}});
+    const geometry=await page.evaluate(()=>{const r=s=>{const x=document.querySelector(s).getBoundingClientRect().toJSON();return{top:x.top,bottom:x.bottom,left:x.left,right:x.right}};return{header:r('.reference-workspace-header'),composer:r('.jd-compose'),scroll:r('.jd-scroll'),welcome:r('.jd-welcome')}});
     assert.ok(geometry.composer.bottom<=height, 'composer must be in viewport');
     assert.ok(geometry.composer.top>=geometry.scroll.bottom-1,'composer must not cover messages');
     const barHeight=await page.evaluate(()=>getComputedStyle(document.querySelector('.reference-workspace-header')).height);
     assert.equal(Math.round(geometry.header.bottom),Math.round(parseFloat(barHeight)),'top bar height matches its stylesheet');
+    if(width<=760){
+     const undersized=await page.evaluate(()=>[...document.querySelectorAll('.reference-workspace-header button,.jd-utility button,.jd-compose button')].filter(el=>el.getClientRects().length).map(el=>{const r=el.getBoundingClientRect();return{label:el.getAttribute('aria-label')||el.textContent.trim(),width:r.width,height:r.height};}).filter(r=>r.width<43.5||r.height<43.5));
+     assert.deepEqual(undersized,[],'visible mobile header, history and composer controls must provide 44px touch targets');
+    }
     const input=page.getByRole('textbox',{name:'Message JD'});
     // The drawer is an overlay on small screens and starts open on tablets, so
     // close it explicitly before reaching for header controls behind it.
@@ -177,10 +188,23 @@ try{
     await page.locator('.jd-tour-card').waitFor();
     await page.getByRole('button',{name:'Close product tour'}).click();
     await page.locator('.jd-tour-card').waitFor({state:'hidden'});
+    // Closing a manually opened tour before the first-login timer fires must
+    // mark it complete; the pending timer must never reopen it.
+    await page.waitForTimeout(2000);
+    assert.equal(await page.locator('.jd-tour-card').count(),0,'closed tour stays closed after the first-login timer fires');
     await header.getByRole('button',{name:'Notifications',exact:true}).click();
+    assert.equal(await header.getByRole('button',{name:'Notifications',exact:true}).getAttribute('aria-expanded'),'true');
+    await page.getByText('No notifications yet',{exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await header.getByRole('button',{name:'Notifications',exact:true}).getAttribute('aria-expanded'),'false');
     assert.deepEqual(await page.evaluate(()=>window.__actions),['My profile','Help / Product Tour','Notifications'],'header controls reach their real handlers');
     // The global Review Centre is part of the shell, not a per-page affordance.
-    assert.equal(await header.getByRole('button',{name:'Open Review Centre',exact:true}).count(),1);
+    const reviewLauncher=header.locator('[data-tour="review-centre"]');
+    assert.equal(await reviewLauncher.count(),1,'the shell retains its global Review Centre launcher');
+    if(width<=560){
+     assert.equal(await reviewLauncher.isVisible(),false,'small screens use the drawer instead of crowding the header');
+     assert.equal(await page.locator('#workspace-navigation').getByRole('button',{name:'Review Centre',exact:true,includeHidden:true}).count(),1,'Review Centre remains reachable from mobile navigation');
+    }else assert.equal(await reviewLauncher.isVisible(),true);
     assert.ok((await page.evaluate(()=>window.__requests.filter(r=>r.action==='approvals.list').length))>=1,'the shell checks pending approvals through the synthetic client');
     // On phones the history trigger sits inside the workspace drawer, matching
     // the real responsive shell rather than a bespoke fixture.

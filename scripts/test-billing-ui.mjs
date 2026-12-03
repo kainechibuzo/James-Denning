@@ -18,20 +18,14 @@ test("billing page is lazy-loaded and mounted only through the authorised billin
   assert.match(navigation, /id:"billing",\s+label:"Billing",\s+icon:"wallet",\s+roles:\["owner","admin"\]/);
 });
 
-test("billing UI starts trial and checkout only after explicit owner action", () => {
-  assert.match(page, /billing\.trial\.start/);
+test("billing UI starts checkout only after explicit owner action", () => {
   assert.match(page, /billing\.checkout\.create/);
   assert.match(page, /billing\.checkout\.verify/);
-  assert.match(page, /Start 3-day free trial/);
   assert.match(page, /Continue to Paystack/);
-  assert.match(page, /No payment has been taken/);
   assert.match(page, /checkoutEnabled/);
-  assert.match(page, /billing\.subscription\.cancel/);
-  assert.match(page, /billing\.subscription\.manage_link/);
-  assert.match(page, /Update payment method/);
-  assert.match(page, /Cancel renewal|Cancel subscription/);
-  assert.match(page, /Confirm cancellation|Confirm/);
-  assert.match(page, /checkout\.paystack\.com/);
+  assert.match(page, /onClick=\{checkout\}/);
+  assert.match(page, /window\.location\.assign\(result\.checkout_url\)/);
+  assert.match(page, /startsWith\("https:\/\/checkout\.paystack\.com\/"\)/);
   assert.doesNotMatch(page, /PAYSTACK_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY/);
 });
 
@@ -56,14 +50,15 @@ test("checkout sends only the selected planKey and never an amount, currency or 
 });
 
 test("NGN is used end-to-end in the billing interface", () => {
-  assert.match(page, /Intl\.NumberFormat\(locale/);
+  assert.match(page, /Intl\.NumberFormat\("en-NG"/);
   assert.match(page, /en-NG/);
-  assert.match(page, /currency: code/);
+  assert.match(page, /currency: "NGN"/);
   assert.match(page, /formatNairaMinor/);
   // The only USD render left is the separate agentic-usage meter.
-  const usdRenders = page.match(/money\([^)]*"USD"[^)]*\)/g) || [];
+  const usdRenders = page.match(/moneyInNaira\([^)]*"USD"[^)]*\)/g) || [];
+  assert.equal(usdRenders.length > 0, true, "the agentic usage meter still accepts its recorded currency");
   assert.equal(usdRenders.every((call) => call.includes("agentic.")), true, "Builder prices are never rendered in USD");
-  assert.match(page, /Historical invoices keep the currency they were issued in/);
+  assert.match(page, /Historical USD amounts are shown as Naira equivalents/);
 });
 
 test("prepaid, non-recurring messaging replaces the old USD 19 recurring copy", () => {
@@ -144,18 +139,15 @@ test("an unloaded or failed snapshot never renders a paid workspace as an empty 
   assert.match(page, /const snapshotReady = snapshotState === "ready"/);
   // "Not started" is only reachable from a loaded snapshot with no subscription.
   assert.match(page, /subscription\?\.status \|\| \(snapshotReady \? "not_started" : null\)/);
-  // Status component refuses to invent a label for an unknown status.
-  assert.match(page, /if \(!KNOWN_STATUSES\.includes\(status\)\)/);
-  assert.match(page, /Loading status/);
   // A failed refresh keeps the last known good snapshot instead of clearing it.
   assert.match(page, /setSnapshot\(previous => previous\)/);
-  // Unknown state must not claim "No paid period yet" or show a plan price.
-  assert.match(page, /!snapshotReady\s*\n\s*\? "Checking your access period…"/);
-  assert.match(page, /jd-billing-price-unknown/);
-  // The provider-not-configured note requires an explicit server answer.
+  // Checkout enablement requires a settled, successful snapshot.
+  assert.match(page, /const checkoutEnabled = Boolean\(snapshotReady && snapshot\?\.checkout_enabled\)/);
+  // The provider-not-configured state requires an explicit server answer.
   assert.match(page, /const checkoutGateKnown = snapshotReady && snapshot\?\.checkout_enabled === false/);
-  assert.match(page, /checkoutGateKnown && <div className="jd-billing-gate-note">/);
-  assert.doesNotMatch(page, /\{!checkoutEnabled && <div className="jd-billing-gate-note">/);
+  // Invoice and payment history are only read from a ready snapshot.
+  assert.match(page, /const invoices = snapshotReady \? \(snapshot\?\.invoices \|\| \[\]\) : \[\]/);
+  assert.match(page, /const payments = snapshotReady \? \(snapshot\?\.payments \|\| \[\]\) : \[\]/);
 });
 
 test("an extension purchase states that payment happens now and access starts later", () => {
