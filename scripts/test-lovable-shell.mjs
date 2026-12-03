@@ -180,7 +180,7 @@ test("jd_projects migration enforces constraints, tenant isolation, execution mo
     }
     await db.exec("alter table public.jd_messages add column created_by_agent boolean default false; alter table public.jd_automation_runs add column created_by_agent boolean default false;");
     await db.exec(readFileSync("supabase/migrations/20261121084947_jd_conversation_interactions.sql", "utf8"));
-    await db.exec(readFileSync("supabase/migrations/20261128120000_jd_projects_and_modes.sql", "utf8"));
+    await db.exec(readFileSync("supabase/migrations/20261129145733_jd_projects_and_modes.sql", "utf8"));
 
     await db.query("insert into schools values ($1), ($2)", [orgA, orgB]);
     await db.query("insert into auth.users values ($1), ($2)", [adminA, adminB]);
@@ -271,7 +271,7 @@ test("jd_projects migration enforces constraints, tenant isolation, execution mo
     );
 
     // Rollback cleanly removes added schema without errors
-    await db.exec(readFileSync("supabase/rollback/20261128120000_jd_projects_and_modes.rollback.sql", "utf8"));
+    await db.exec(readFileSync("supabase/rollback/20261129145733_jd_projects_and_modes.rollback.sql", "utf8"));
     const tableCheck = (await db.query("select to_regclass('public.jd_projects') t")).rows[0].t;
     assert.equal(tableCheck, null);
   } finally {
