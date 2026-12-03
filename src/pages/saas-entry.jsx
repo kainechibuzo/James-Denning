@@ -1,12 +1,9 @@
-import {ReferenceBrand} from "../components/reference-brand.jsx";
 import React,{useState} from "react";
-import {ArrowLeft,ArrowRight,Activity,BarChart3,Sparkles,Layers3,ShieldCheck,Mail,LockKeyhole,Eye,EyeOff} from "lucide-react";
+import {ArrowLeft,ArrowRight,ShieldCheck,Mail,LockKeyhole,Eye,EyeOff,FileText,ClipboardCheck,Activity} from "lucide-react";
+import {HeritageTile,HeritageWordmark,HeritageRule} from "../components/reference-brand.jsx";
 import {supabase,db} from "../supabaseClient.js";
-const ink="var(--jd-muted)";
-const dark={minHeight:"100vh",background:"var(--jd-soft)",color:"var(--jd-text)",fontFamily:"'JD Inter',Inter,-apple-system,BlinkMacSystemFont,sans-serif"};
-const field={width:"100%",boxSizing:"border-box",border:"1px solid var(--jd-border)",background:"var(--jd-card)",color:"var(--jd-text)",borderRadius:12,padding:14,fontSize:14,outlineColor:"var(--jd-muted)"};
-function Brand(){return <ReferenceBrand divided/>}
-const goldBtn={background:"var(--jd-text)",color:"var(--jd-card)",border:"1px solid var(--jd-text)",borderRadius:999,padding:"13px 20px",fontWeight:650,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:9};
+
+function Brand(){return <span className="jd-auth-brand-lockup"><HeritageTile size={38}/><span><HeritageWordmark/><HeritageRule compact/></span></span>}
 export { PublicLanding } from "./public-landing.jsx";
 
 export function EmailAuthPage({mode="signin",onBack,onAuthenticated}){
@@ -19,20 +16,39 @@ export function EmailAuthPage({mode="signin",onBack,onAuthenticated}){
   const p=await supabase.from("profiles").select("*").eq("id",a.data.user.id).single();if(p.error||!p.data)throw new Error("Your account is not linked to an organisation workspace yet. Contact your workspace administrator.");
   if(!p.data.school_id)throw new Error("Your account is not connected to a workspace yet.");
   const s=await db.getSchool(p.data.school_id);if(s.error||!s.data)throw new Error("We couldn't load your workspace. Check your access and try again.");
-  onAuthenticated({session:a.data.session,user:a.data.user,profile:p.data,school:s.data});
+  onAuthenticated({session:a.data.session,user:a.data.session.user,profile:p.data,school:s.data});
  }catch(err){setError(err?.message||"Authentication failed. Please try again.")}finally{setBusy(false)}};
- return <main className="jd-auth-shell" style={{...dark,background:"var(--jd-soft)",backgroundImage:"radial-gradient(circle,rgba(33,33,33,.07) 1px,transparent 1.2px)",backgroundSize:"20px 20px",color:"var(--jd-text)",display:"flex",minHeight:"100vh",flexWrap:"wrap"}}>
-  <section className="jd-auth-story" style={{flex:"1 1 360px",padding:"clamp(30px,5vw,75px)",display:"flex",flexDirection:"column",justifyContent:"space-between",background:"radial-gradient(ellipse at 20% 25%,rgba(127,127,127,.09),transparent 45%),color-mix(in srgb, var(--jd-card) 62%, transparent)",borderRight:"1px solid var(--jd-border)"}}><button aria-label="Back to site" onClick={onBack} style={{border:0,background:"none",color:"var(--jd-text)",alignSelf:"start",cursor:"pointer"}}><Brand/></button><div style={{maxWidth:520,margin:"60px 0"}}><div style={{color:ink,fontSize:10,letterSpacing:".22em",fontWeight:800}}>JAMES-DENNING WORKSPACE</div><h1 style={{fontSize:"clamp(42px,5vw,68px)",lineHeight:1.02,letterSpacing:"-.06em",fontWeight:550}}>Clarity for the work that moves you forward.</h1><p style={{color:"var(--jd-text)",lineHeight:1.8}}>Sign in to manage your people, teams, finances and day-to-day operations.</p><p style={{color:"var(--jd-muted)",fontSize:12}}>✦ Secure access &nbsp; · &nbsp; One connected workspace</p></div><small style={{color:"var(--jd-muted)"}}>© {new Date().getFullYear()} James-Denning</small></section>
-  <section className="jd-auth-panel" style={{flex:"1 1 390px",padding:"40px 24px",display:"grid",placeItems:"center",background:"rgba(251,251,250,.72)"}}><div className="jd-auth-card" style={{width:"100%",maxWidth:420,background:"var(--jd-card)",border:"1px solid var(--jd-border)",borderRadius:22,padding:"clamp(24px,4vw,38px)",boxShadow:"0 20px 55px rgba(41,41,41,.07)"}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:35,fontSize:11,color:"var(--jd-muted)"}}><span>ACCOUNT ACCESS</span><button onClick={onBack} style={{border:0,background:"none",color:"var(--jd-text)",cursor:"pointer"}}><ArrowLeft size={12} style={{verticalAlign:"middle",marginRight:4}}/>Back to site</button></div><h2 style={{fontSize:30,letterSpacing:"-.04em"}}>{view==="signup"?"Create your organisation workspace":view==="reset"?"Reset your password":view==="update"?"Choose a new password":view==="invite-sent"?"Check your email":"Welcome back"}</h2><p style={{color:"var(--jd-text)",fontSize:13,lineHeight:1.7,marginBottom:25}}>{view==="signup"?"Set up your organization. We’ll email you a secure invitation to verify your address and choose your password.":view==="reset"?"We’ll send a secure password reset link.":view==="update"?"Accept your invitation by creating a password. You will enter your workspace after it is saved.":view==="invite-sent"?"Open the secure invitation sent to your email address to verify your account and choose your password.":"Enter your work email and password to continue."}</p>
-  {error&&<div role="alert" style={{background:"var(--jd-soft)",border:"1px solid var(--jd-border)",color:"var(--jd-text-soft)",padding:12,borderRadius:10,fontSize:12,marginBottom:14}}>{error}</div>}{message&&<div role="status" style={{background:"var(--jd-soft)",border:"1px solid var(--jd-border)",color:"var(--jd-text-soft)",padding:12,borderRadius:10,fontSize:12,marginBottom:14}}>{message}</div>}
-  <form onSubmit={submit} style={{display:view==="invite-sent"?"none":"grid",gap:14}}>{view==="signup"&&<><label style={{fontSize:12,color:"var(--jd-text)"}}>Full name<input required value={name} onChange={e=>setName(e.target.value)} style={{...field,marginTop:7}} placeholder="Your full name"/></label><label style={{fontSize:12,color:"var(--jd-muted)"}}>Organisation name<input required value={org} onChange={e=>setOrg(e.target.value)} style={{...field,marginTop:7}} placeholder="e.g. Acme Group"/></label></>}
-  <label style={{fontSize:12,color:"var(--jd-muted)",display:view==="update"?"none":"block"}}>Work email<div style={{position:"relative",marginTop:7}}><Mail size={16} color="var(--jd-text)" style={{position:"absolute",left:13,top:15}}/><input type="email" required={view!=="update"} autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} style={{...field,paddingLeft:40}} placeholder="you@company.com"/></div></label>
-  {view!=="reset"&&view!=="signup"&&view!=="invite-sent"&&<label style={{fontSize:12,color:"var(--jd-muted)"}}>Password<div style={{position:"relative",marginTop:7}}><LockKeyhole size={16} color="var(--jd-text)" style={{position:"absolute",left:13,top:15}}/><input required minLength={view==="signin"?undefined:10} type={show?"text":"password"} autoComplete={view==="signin"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} style={{...field,paddingLeft:40,paddingRight:45}} placeholder="At least 10 characters"/><button type="button" aria-label={show?"Hide password":"Show password"} onClick={()=>setShow(!show)} style={{position:"absolute",right:12,top:12,background:"none",border:0,color:"var(--jd-text)",cursor:"pointer"}}>{show?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></label>}
-  {view==="signin"&&<button type="button" onClick={()=>{setView("reset");setError("");setMessage("")}} style={{justifySelf:"end",border:0,background:"none",color:ink,cursor:"pointer",fontSize:12}}>Forgot password?</button>}
-  {view==="update"&&<label style={{fontSize:12,color:"var(--jd-muted)"}}>Confirm new password<input required minLength={10} type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} style={{...field,marginTop:7}} placeholder="Enter the same password again"/></label>}
-  <button disabled={busy} type="submit" style={{...goldBtn,justifyContent:"center",marginTop:4,opacity:busy ? 0.65 : 1}}>{busy?"Please wait…":view==="signup"?"Send verification email":view==="reset"?"Send reset link":view==="update"?"Create password & continue":"Sign in"} <ArrowRight size={16}/></button></form>
-  <div style={{textAlign:"center",fontSize:12,color:"var(--jd-muted)",marginTop:22}}>{view==="update"?"Set a new password securely.":view==="invite-sent"?"Already received your invitation? ":"New to James-Denning? "}<button onClick={()=>{setView(view==="signup"||view==="invite-sent"?"signin":"signup");setError("");setMessage("")}} style={{border:0,background:"none",color:ink,cursor:"pointer",fontWeight:700}}>{view==="update"?"":view==="invite-sent"?"Sign in":view==="signin"?"Create an account":"Sign in"}</button></div>
-  
-  </div></section>
+ const switchView=next=>{setView(next);setError("");setMessage("")};
+ return <main className="jd-auth-shell">
+  <section className="jd-auth-story" aria-label="James-Denning workspace introduction">
+   <button type="button" className="jd-auth-brand" aria-label="Back to site" onClick={onBack}><Brand/></button>
+   <div className="jd-auth-story-copy">
+    <p className="jd-auth-eyebrow">THE OPERATING ROOM FOR SERIOUS WORK</p>
+    <h1>The operating record starts here.</h1>
+    <p>Sign in to coordinate specialist work, review consequential actions and inspect what your workspace has completed.</p>
+    <div className="jd-auth-principles">
+     <div><FileText aria-hidden="true"/><span><strong>Plan with context.</strong><small>Objectives, records and constraints stay attached to the brief.</small></span></div>
+     <div><ClipboardCheck aria-hidden="true"/><span><strong>Approve with boundaries.</strong><small>Consequential actions remain explicit human decisions.</small></span></div>
+     <div><Activity aria-hidden="true"/><span><strong>Inspect the result.</strong><small>Follow status, cost and evidence for authorised work.</small></span></div>
+    </div>
+   </div>
+   <small>© {new Date().getFullYear()} James-Denning</small>
+  </section>
+  <section className="jd-auth-panel">
+   <div className="jd-auth-card">
+    <div className="jd-auth-card-top"><span>ACCOUNT ACCESS</span><button type="button" onClick={onBack}><ArrowLeft size={15} aria-hidden="true"/>Back to site</button></div>
+    <div className="jd-auth-heading"><p className="jd-auth-kicker"><ShieldCheck size={15} aria-hidden="true"/>Secure workspace access</p><h2>{view==="signup"?"Create your organisation workspace":view==="reset"?"Reset your password":view==="update"?"Choose a new password":view==="invite-sent"?"Check your email":"Welcome back"}</h2><p>{view==="signup"?"Set up your organisation. We’ll email you a secure invitation to verify your address and choose your password.":view==="reset"?"Enter your work email. If an account exists, we’ll send a secure password reset link.":view==="update"?"Accept your invitation by creating a password. You will enter your workspace after it is saved.":view==="invite-sent"?"Open the secure invitation sent to your email address to verify your account and choose your password.":"Enter your work email and password to continue to your operating workspace."}</p></div>
+    {error&&<div className="jd-auth-notice" role="alert">{error}</div>}{message&&<div className="jd-auth-notice" role="status">{message}</div>}
+    {view!=="invite-sent"&&<form className="jd-auth-form" onSubmit={submit}>
+     {view==="signup"&&<><label>Full name<input required autoComplete="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Your full name"/></label><label>Organisation name<input required autoComplete="organization" value={org} onChange={e=>setOrg(e.target.value)} placeholder="Your organisation name"/></label></>}
+     {view!=="update"&&<label>Work email<div className="jd-auth-input"><Mail size={17} aria-hidden="true"/><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com"/></div></label>}
+     {view!=="reset"&&view!=="signup"&&<label>{view==="update"?"New password":"Password"}<div className="jd-auth-input"><LockKeyhole size={17} aria-hidden="true"/><input required minLength={view==="signin"?undefined:10} type={show?"text":"password"} autoComplete={view==="signin"?"current-password":"new-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={view==="signin"?"Your password":"At least 10 characters"}/><button type="button" aria-label={show?"Hide password":"Show password"} onClick={()=>setShow(!show)}>{show?<EyeOff size={18}/>:<Eye size={18}/>}</button></div></label>}
+     {view==="signin"&&<button className="jd-auth-forgot" type="button" onClick={()=>switchView("reset")}>Forgot password?</button>}
+     {view==="update"&&<label>Confirm new password<input required minLength={10} type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Enter the same password again"/></label>}
+     <button className="jd-auth-submit" disabled={busy} type="submit">{busy?"Please wait…":view==="signup"?"Send verification email":view==="reset"?"Send reset link":view==="update"?"Create password & continue":"Sign in"}<ArrowRight size={17} aria-hidden="true"/></button>
+    </form>}
+    <div className="jd-auth-switch">{view==="update"?"Your password is stored by Supabase Auth.":view==="invite-sent"?"Already received your invitation? ":"New to James-Denning? "}{view!=="update"&&<button type="button" onClick={()=>switchView(view==="signup"||view==="invite-sent"?"signin":view==="signin"?"signup":"signin")}>{view==="invite-sent"?"Sign in":view==="signin"?"Create an account":"Sign in"}</button>}</div>
+   </div>
+  </section>
  </main>;
 }
