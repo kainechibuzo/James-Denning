@@ -77,21 +77,21 @@ export default function App(){
      if(p.data?.school_id){
       const s=await db.getSchool(p.data.school_id);
       if(s.error)throw s.error;
-      if(s.data){await activate({user:verified.data.user,profile:p.data,school:s.data});clearGoogleReturn();return}
+      if(s.data){await activate({user:verified.data.user,profile:p.data,school:s.data});clearAuthCallback();return}
      }
      if(googleReturn){
       await supabase.auth.signOut();
-      clearGoogleReturn();
+      clearAuthCallback();
       if(alive){setBootError("Google sign-in succeeded, but this account is not linked to a James-Denning workspace. Contact your workspace administrator.");setScreen("auth");}return;
      }
     }
     if(googleReturn){
-     clearGoogleReturn();
+     clearAuthCallback();
      if(alive){setBootError("Google sign-in could not be completed. Check the provider configuration and try again.");setScreen("auth");}return;
     }
     setScreen(isOAuthConsent?"auth":"landing");
    }catch(e){if(alive){
-    clearGoogleReturn();
+    clearAuthCallback();
     const safeMessages=["Your session could not be verified. Sign in again.","Your account is missing a valid workspace association. Please contact your administrator.","Your account role is missing or unsupported. Please contact your administrator."];
     setBootError(safeMessages.includes(e?.message)?e.message:googleReturn?"Google sign-in could not be completed. Check the provider configuration and try again.":"Unable to verify your account. Please sign in again.");setScreen(isOAuthConsent||googleReturn?"auth":"landing");
    }}
