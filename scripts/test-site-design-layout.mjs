@@ -57,6 +57,14 @@ try{for(const width of [320,393,1280]){
   assert.ok(measurement.documentWidth<=width,`${name}: page overflow ${JSON.stringify(measurement)}`);
   assert.ok(!measurement.mainWidth||measurement.mainScroll<=measurement.mainWidth+1,`${name}: clipped workspace ${JSON.stringify(measurement)}`);
   assert.deepEqual(measurement.paletteViolations,[],`${name}: legacy colour`);
+  if(name==='auth-signin'&&[393,1280].includes(width)){
+   const material=await page.evaluate(()=>{const card=document.querySelector('.jd-auth-card'),style=getComputedStyle(card);return{glass:style.backdropFilter,shadow:style.boxShadow,motion:style.animationName,storyOpacity:getComputedStyle(document.querySelector('.jd-auth-story-copy')).opacity};});
+   assert.match(material.glass,/blur\(/,`${name}: authentication uses real backdrop filtering`);assert.notEqual(material.shadow,'none');assert.equal(material.motion,'jd-auth-card-enter');assert.equal(material.storyOpacity,'1',`${name}: the product explanation never fades during motion`);
+   await page.emulateMedia({reducedMotion:'reduce'});
+   const reduced=await page.locator('.jd-auth-card').evaluate(el=>({motion:getComputedStyle(el).animationName,opacity:getComputedStyle(el).opacity,transform:getComputedStyle(el).transform}));
+   assert.equal(reduced.motion,'none');assert.equal(reduced.opacity,'1');assert.equal(reduced.transform,'none',`${name}: reduced-motion content is immediately visible`);
+   await page.emulateMedia({reducedMotion:'no-preference'});await settle();
+  }
   if(dir&&screenshot&&[393,1280].includes(width))await page.screenshot({path:resolve(dir,`${name}-${width}.png`),fullPage:true});
   results.push({name,width,...measurement,result:'PASS'});console.log(`${width} ${name}: PASS`);
   if(themeAudit){
@@ -160,6 +168,10 @@ try{for(const width of [320,393,1280]){
   await page.getByRole('button',{name:'Hide password',exact:true}).click();assert.equal(await password.getAttribute('type'),'password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('alert').getByText('Synthetic sign-in failure — no live account was contacted.',{exact:true}).waitFor();
   const signIn=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='auth'&&c.name==='signInWithPassword').at(-1));assert.equal(signIn.args[0].email,'owner@example.test');
+  await page.getByRole('button',{name:'Continue with Google',exact:true}).click();
+  const google=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='auth'&&c.name==='signInWithOAuth').at(-1));
+  assert.equal(google.args[0].provider,'google');assert.equal(google.args[0].options.redirectTo,'http://site.test/?auth=google');assert.equal(google.args[0].options.queryParams.prompt,'select_account');
+  assert.equal(new URL(page.url()).origin,'http://site.test','synthetic OAuth must not contact a live provider');
   await page.getByRole('button',{name:'Forgot password?',exact:true}).click();await page.getByRole('heading',{name:'Reset your password',exact:true}).waitFor();
   await page.getByRole('button',{name:'Send reset link',exact:true}).click();await page.getByRole('status').getByText('If an account exists for that address, a password reset link is on its way.',{exact:true}).waitFor();
   const reset=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='auth'&&c.name==='resetPasswordForEmail').at(-1));assert.equal(reset.args[0],'owner@example.test');

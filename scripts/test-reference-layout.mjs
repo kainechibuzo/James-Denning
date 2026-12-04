@@ -1,6 +1,7 @@
 // Supplied-reference UI regression: actual landing, ChatHome and shell header JSX.
 // The service and header side effects are synthetic; this is not live acceptance.
 import assert from 'node:assert/strict';
+import { contrastAudit } from './fixtures/contrast-audit.mjs';
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { build } from 'vite';
@@ -97,8 +98,8 @@ try{
    await page.goto('http://reference.test/'+screen);
    await page.addStyleTag({content:css});await page.addScriptTag({content:script,type:'module'});
    try{await page.locator(screen==='landing'?'.reference-features':'.jd-welcome').waitFor({timeout:10000});}catch(error){const state=await page.locator('body').innerText().catch(()=>'<body unavailable>');throw new Error(`Reference ${screen} fixture failed to mount at ${width}x${height}. Browser errors: ${errors.join(' | ')||'none'}. Visible page: ${state.slice(0,1200)}. Original: ${error.message}`);}
-   await page.evaluate(async()=>{await Promise.all([document.fonts.load('16px "JD Noto Sans Display"'),document.fonts.load('32px "JD Marcellus"')]);await document.fonts.ready;await Promise.all([...document.images].map(img=>img.decode()));});
-   const measure=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,brokenImages:[...document.images].filter(i=>!i.naturalWidth).length,font:document.fonts.check('16px "JD Noto Sans Display"'),displayFont:document.fonts.check('32px "JD Marcellus"')}));
+   await page.evaluate(async()=>{await Promise.all([document.fonts.load('16px "JD Noto Sans Display"'),document.fonts.load('32px "JD Noto Sans Display"')]);await document.fonts.ready;await Promise.all([...document.images].map(img=>img.decode()));await Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));});
+   const measure=await page.evaluate(()=>({width:innerWidth,documentWidth:document.documentElement.scrollWidth,brokenImages:[...document.images].filter(i=>!i.naturalWidth).length,font:document.fonts.check('16px "JD Noto Sans Display"'),displayFont:document.fonts.check('32px "JD Noto Sans Display"')}));
    assert.ok(measure.documentWidth<=width,`${screen}: horizontal overflow ${JSON.stringify(measure)}`);assert.equal(measure.brokenImages,0);assert.ok(measure.font&&measure.displayFont);
    if(evidence)await page.screenshot({path:resolve(evidence,`${screen}-${width}x${height}.png`),fullPage:true});
    if(screen==='landing'){
@@ -114,16 +115,34 @@ try{
         laptop:!!document.querySelector('.reference-laptop img'),
         folio:!!document.querySelector('.reference-folio'),
         folioDisclosure:document.querySelector('.reference-folio-head')?.textContent||'',
+        folioMotion:getComputedStyle(document.querySelector('.reference-folio')).animationName,
+        folioGlass:getComputedStyle(document.querySelector('.reference-folio')).backdropFilter,
+        folioShadow:getComputedStyle(document.querySelector('.reference-folio')).boxShadow,
+        folioSpecular:getComputedStyle(document.querySelector('.reference-folio'),'::before').content,
+        rowDelays:[...document.querySelectorAll('.reference-folio-row')].map(el=>parseFloat(getComputedStyle(el).animationDelay)),
+        demoGlass:getComputedStyle(document.querySelector('.landing-demo')).backdropFilter,
+        ledgerGlass:getComputedStyle(document.querySelector('.landing-rate-ledger')).backdropFilter,
         footerOverlap:(()=>{const brand=document.querySelector('.landing-footer>.landing-brand')?.getBoundingClientRect(),strapline=document.querySelector('.landing-footer>span:not(.landing-brand)')?.getBoundingClientRect();return!!(brand&&strapline&&brand.left<strapline.right&&brand.right>strapline.left&&brand.top<strapline.bottom&&brand.bottom>strapline.top);})(),
       };
     });
     assert.equal(design.paper,design.paperToken);
-    assert.ok(design.font.includes('JD Marcellus'));
+    assert.ok(design.font.includes('JD Noto Sans Display'));
+    assert.ok(!/Marcellus|Caslon|Georgia/.test(design.font),'public headings use the neutral interface sans-serif');
     assert.ok(!design.preview&&!design.laptop&&design.folio);
     assert.match(design.folioDisclosure,/NOT LIVE DATA/);
+    assert.equal(design.folioMotion,'jd-folio-enter','hero artifact has a finite entrance');
+    assert.match(design.folioGlass,/blur\(/,'hero artifact uses real backdrop filtering');
+    assert.match(design.demoGlass,/blur\(/,'interactive demo uses real backdrop filtering');
+    assert.match(design.ledgerGlass,/blur\(/,'specialist ledger uses real backdrop filtering');
+    assert.notEqual(design.folioShadow,'none','elevated glass retains a visible depth shadow');
+    assert.notEqual(design.folioSpecular,'none','hero artifact has a specular surface layer');
+    assert.equal(design.rowDelays.length,3);assert.ok(design.rowDelays.every(Number.isFinite));assert.ok(design.rowDelays[0]<design.rowDelays[1]&&design.rowDelays[1]<design.rowDelays[2],`work-plan rows use increasing stagger delays: ${design.rowDelays}`);
     assert.equal(design.footerOverlap,false,'footer brand and strapline must not overlap');
+    const contrast=await contrastAudit(page,'.reference-landing');
+    assert.ok(contrast.checked>0);assert.deepEqual(contrast.findings,[],`landing text contrast at ${width}x${height}: ${JSON.stringify(contrast.findings)}`);
     await page.getByRole('button',{name:'Operations teams',exact:true}).click();
     await page.getByText('Turn our launch plan into accountable work.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.landing-demo-sequence').evaluate(el=>getComputedStyle(el).animationName),'jd-demo-enter','scenario content transitions without implying execution');
     assert.equal(await page.getByRole('button',{name:'Operations teams',exact:true}).getAttribute('aria-pressed'),'true');
     await page.locator('.landing-faq summary').filter({hasText:'Will JD complete every task automatically?'}).click();
     assert.ok(await page.locator('.landing-faq details').nth(1).getAttribute('open')!==null);
@@ -136,6 +155,18 @@ try{
     assert.equal(await page.getByRole('button',{name:'Open navigation menu'}).getAttribute('aria-expanded'),'false');
     await page.getByRole('link',{name:'Inspect the workflow',exact:true}).click();
     assert.equal(new URL(page.url()).hash,'#how-it-works');
+    await page.waitForFunction(()=>document.querySelector('.landing-how')?.classList.contains('is-in-view'));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const reduced=await page.evaluate(()=>({
+      hero:getComputedStyle(document.querySelector('.reference-folio')).animationName,
+      row:getComputedStyle(document.querySelector('.reference-folio-row')).animationName,
+      sequence:getComputedStyle(document.querySelector('.landing-demo-sequence')).animationName,
+      sheen:getComputedStyle(document.querySelector('.reference-folio'),'::after').animationName,
+      opacity:getComputedStyle(document.querySelector('.reference-folio')).opacity,
+      transition:getComputedStyle(document.querySelector('.reference-primary')).transitionDuration,
+    }));
+    assert.equal(reduced.hero,'none');assert.equal(reduced.row,'none');assert.equal(reduced.sequence,'none');assert.equal(reduced.sheen,'none');assert.equal(reduced.opacity,'1');assert.equal(reduced.transition,'0s','reduced motion removes non-essential transitions');
+    await page.emulateMedia({reducedMotion:'no-preference'});
    }else{
     await page.getByRole('heading',{name:/^(Good morning|Good afternoon|Good evening), Kaine\.$/}).waitFor();
     assert.equal(await page.locator('.jd-welcome .jd-action').count(),0);
