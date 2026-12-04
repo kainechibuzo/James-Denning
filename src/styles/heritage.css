@@ -2,7 +2,8 @@
    Primitive palette -> semantic surfaces -> component tokens. Fonts are local so
    the production CSP remains self-contained. */
 
-@import './font-sources.css';
+/* The retired embedded font bundle is not part of this branch snapshot.
+   Use the declared system fallbacks until the current master typography is reconciled. */
 
 :root{
   /* Primitive palette: warm paper, navy ink, muted brass. */
