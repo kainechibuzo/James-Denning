@@ -12,15 +12,17 @@ const profileMigration = read("supabase/migrations/20261118174815_profiles_authe
 const product = read("src/config/product.js");
 const tour = read("src/AppDemo.jsx");
 const jdChat = read("src/chat/ChatHome.jsx");
+const jdChatRenderers = read("src/chat/chat-renderers.jsx");
 const jdVisual = read("src/chat/JDVisualWorkspace.jsx");
 const sourceHtml = read("index.html");
 
 assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/AppDemo\.jsx["']\)\)/, "Workspace must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)/, "Authentication must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)/, "Landing page must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)\)/, "Authentication must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)\)/, "Landing page must be lazy-loaded");
 assert.match(app, /<Suspense\s+fallback=/, "Lazy routes need a loading state");
-assert.match(jdChat, /function loadKatexAssets\(/, "KaTeX must load on demand from the chat math renderer");
-assert.match(jdChat, /import\("katex"\)[\s\S]*import\("katex\/dist\/katex.min.css"\)/, "KaTeX must load from locally bundled, on-demand assets");
+assert.match(jdChat, /import \{renderMessageContent, friendlyActivityLabel\} from "\.\/chat-renderers\.jsx"/, "Chat must use the extracted response renderer");
+assert.match(jdChatRenderers, /function loadKatexAssets\(/, "KaTeX must load on demand from the chat math renderer");
+assert.match(jdChatRenderers, /import\("katex"\)[\s\S]*import\("katex\/dist\/katex.min.css"\)/, "KaTeX must load from locally bundled, on-demand assets");
 assert.doesNotMatch(jdChat, /cdn\.jsdelivr\.net/, "The response renderer must not rely on a third-party CDN");
 assert.match(app, /class LazyRouteBoundary/, "Lazy routes need a recoverable error boundary");
 
