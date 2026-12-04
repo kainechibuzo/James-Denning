@@ -1,10 +1,8 @@
-@font-face{font-family:JD Caslon;src:url('/fonts/caslon-400-italic.woff2') format('woff2');font-style:italic;font-weight:400;font-display:swap}
-/* The supplied mobile references are the visual specification. All assets are local. */
+/* Local interface assets only; no external font or image requests. */
 @font-face{font-family:JD Inter;src:url('/fonts/inter-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap}
 @font-face{font-family:JD Inter;src:url('/fonts/inter-500.woff2') format('woff2');font-style:normal;font-weight:500;font-display:swap}
 @font-face{font-family:JD Inter;src:url('/fonts/inter-600.woff2') format('woff2');font-style:normal;font-weight:600;font-display:swap}
 @font-face{font-family:JD Inter;src:url('/fonts/inter-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap}
-@font-face{font-family:JD Script;src:url('/fonts/pinyon-script-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap}
 .reference-brand{display:inline-flex;align-items:center;gap:13px;white-space:nowrap;font-family:JD Inter,Inter,sans-serif;font-size:14px;font-weight:700;letter-spacing:-.5px;color:#090a0c}
 .reference-brand img{display:block;width:27px;height:auto;flex-shrink:0}
 .reference-brand-divided{gap:0}
@@ -26,7 +24,6 @@
 .reference-hero{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:20px}
 .reference-hero-copy{min-width:0;padding-left:8px}
 .reference-hero h1{font-size:clamp(32px,3.65vw,54px);font-weight:400;letter-spacing:-2px;line-height:1.12;margin:0 0 18px;white-space:nowrap}
-.reference-hero h1 em{font-family:JD Caslon,Georgia,'Times New Roman',serif;font-weight:400;font-size:1.12em;letter-spacing:-2px}
 .reference-lead{font-size:17px;line-height:1.55;color:#5b5b65;margin:0;max-width:590px}
 .reference-hero-actions{display:flex;align-items:center;gap:16px;margin-top:28px}
 .reference-explore{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:6px 18px 6px 8px;border:1px solid #dfe0e5;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
@@ -63,7 +60,6 @@
 .reference-command .jd-spark{width:50px;height:50px;margin:0 0 8px;border-radius:14px;background:#111;overflow:hidden}
 .reference-command .jd-spark img{display:block;width:100%;height:100%;object-fit:cover}
 .reference-command .jd-heading{font-family:JD Inter,Inter,sans-serif;font-weight:400;font-size:clamp(24px,4.3vw,32px);letter-spacing:-1px;line-height:1;margin:0;text-align:center;max-width:100%;overflow-wrap:anywhere}
-.reference-command .jd-heading .jd-script{font-family:JD Script,cursive;font-weight:400;font-size:1.35em;-webkit-text-stroke:.25px currentColor;letter-spacing:0;line-height:1}
 .jd-welcome-divider{display:flex;align-items:center;gap:9px;width:180px;margin:15px auto 14px;color:#111;font-size:15px;line-height:1}
 .jd-welcome-divider:before,.jd-welcome-divider:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,transparent,#17191c)}
 .jd-welcome-divider:after{transform:rotate(180deg)}
