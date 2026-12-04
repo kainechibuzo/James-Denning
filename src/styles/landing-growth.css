@@ -1,10 +1,10 @@
-/* Public page structure: an editorial argument, not a stack of feature cards. */
+/* Public page structure: a restrained product explanation with generous working space. */
 .reference-landing{color-scheme:light;scroll-behavior:smooth}
 .reference-landing *{box-sizing:border-box}
-.reference-site-header{height:84px;padding-inline:max(24px,calc((100% - 1320px)/2));position:sticky;top:0;z-index:10}
-.reference-landing-body{max-width:1440px;margin:auto;padding:0 48px 28px;background:none}
-.reference-landing-body>section:not(.reference-hero):not(.reference-features):not(.landing-rate-book){max-width:1180px;margin-left:auto;margin-right:auto}
-.reference-hero{display:grid;grid-template-columns:minmax(0,.92fr) minmax(460px,1.08fr);gap:clamp(42px,6vw,88px);align-items:center;padding:82px 0 72px;scroll-margin-top:100px}
+.reference-site-header{height:72px;padding-inline:max(24px,calc((100% - 1400px)/2));position:sticky;top:0;z-index:10}
+.reference-landing-body{max-width:1560px;margin:auto;padding:0 56px 28px;background:none}
+.reference-landing-body>section:not(.reference-hero):not(.reference-features):not(.landing-rate-book){max-width:1280px;margin-left:auto;margin-right:auto}
+.reference-hero{display:grid;grid-template-columns:minmax(0,.92fr) minmax(460px,1.08fr);gap:clamp(42px,5vw,72px);align-items:center;padding:64px 0 56px;scroll-margin-top:88px;perspective:1200px}
 .reference-hero-copy{min-width:0;padding:0}
 .reference-hero-copy>.jd-rule{margin:4px 0 24px}
 .reference-hero-actions{display:flex;align-items:center;gap:24px;margin-top:32px;flex-wrap:wrap}
@@ -18,7 +18,7 @@
 .reference-folio-record svg{flex:0 0 auto;margin-top:2px}
 .reference-folio-record p{margin:0}
 .reference-folio-foot{padding:17px 30px;flex-wrap:wrap;justify-content:flex-start}
-.reference-features{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;max-width:1180px;margin:0 auto;scroll-margin-top:104px}
+.reference-features{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;max-width:1280px;margin:0 auto;scroll-margin-top:88px}
 .reference-features article{display:flex;align-items:flex-start;gap:18px;padding:30px 34px;min-width:0}
 .reference-features article:first-child{padding-left:0}
 .reference-features article+article{border-left:1px solid var(--jd-hairline)}
@@ -26,7 +26,7 @@
 .reference-feature-icon svg{width:22px;height:22px}
 .landing-section-heading h2{margin:0 0 22px;text-wrap:balance}
 .landing-section-heading>p:last-child:not(.landing-eyebrow){max-width:470px;margin:0}
-.landing-use-cases{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(48px,7vw,90px);align-items:start;padding:112px 0}
+.landing-use-cases{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(48px,7vw,90px);align-items:start;padding:88px 0}
 .landing-scenario{min-width:0}
 .landing-scenario-tabs{display:flex;gap:0;flex-wrap:wrap;margin-bottom:22px;border-bottom:1px solid var(--jd-hairline)}
 .landing-scenario-tabs button{flex:1 1 auto;min-height:46px;padding:10px 13px;cursor:pointer}
@@ -52,7 +52,7 @@
 .landing-preview-single select{flex:1;min-width:210px;max-width:100%;min-height:44px;padding:8px 12px}
 .landing-demo-outcome{display:flex;gap:9px;align-items:flex-start;margin:0;padding-top:18px}
 .landing-demo-outcome svg{flex-shrink:0;margin-top:3px}
-.landing-rate-book{max-width:none;margin:0 -48px;padding:96px max(48px,calc((100% - 1180px)/2));display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(48px,7vw,90px);scroll-margin-top:84px}
+.landing-rate-book{max-width:none;margin:0 -56px;padding:80px max(56px,calc((100% - 1280px)/2));display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(48px,6vw,80px);scroll-margin-top:72px}
 .landing-rate-book-intro{align-self:center}
 .landing-rate-book-intro h2{margin:0 0 24px;text-wrap:balance}
 .landing-rate-book-intro>p:not(.landing-eyebrow){max-width:440px;margin:0 0 26px}
@@ -65,7 +65,7 @@
 .landing-rate-ledger dl>div{display:grid;gap:3px}
 .landing-rate-ledger dd{margin:0;font-variant-numeric:tabular-nums}
 .landing-rate-note{margin:0;padding-top:20px}
-.landing-how{padding:110px 0;border-bottom:1px solid var(--jd-hairline)}
+.landing-how{padding:88px 0;border-bottom:1px solid var(--jd-hairline)}
 .landing-how .landing-section-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.7fr);column-gap:70px;align-items:end}
 .landing-how .landing-section-heading .landing-eyebrow{grid-column:1/-1}
 .landing-how .landing-section-heading h2{margin-bottom:0}
@@ -74,19 +74,47 @@
 .landing-steps article>div{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
 .landing-steps h3{margin:0 0 12px}
 .landing-steps p{margin:0}
-.landing-faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(48px,7vw,90px);padding:110px 0}
+.landing-faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(48px,7vw,90px);padding:88px 0}
 .landing-faq details{border-bottom:1px solid var(--jd-hairline)}
 .landing-faq summary{list-style:none;cursor:pointer;padding:22px 0;display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:48px}
 .landing-faq summary::-webkit-details-marker{display:none}
 .landing-faq summary span{font-size:24px;font-weight:400;transition:transform .16s}
 .landing-faq details[open] summary span{transform:rotate(45deg)}
 .landing-faq details p{margin:0 0 24px}
-.landing-final-cta{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:70px;align-items:end;padding:90px 0;border-top:1px solid var(--jd-hairline)}
+.landing-final-cta{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:70px;align-items:end;padding:72px 0;border-top:1px solid var(--jd-hairline)}
 .landing-final-cta h2{margin:0;text-wrap:balance}
 .landing-final-cta>div:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:20px}
 .landing-final-cta>div:last-child>p{margin:0 0 4px}
 .landing-final-cta .landing-signin{padding-left:0}
 .landing-footer{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;max-width:1180px;margin:0 auto;padding:30px 0;border-top:1px solid var(--jd-hairline)}
+
+/* Finite motion explains sequence and response; nothing here represents a live run. */
+@keyframes jd-copy-enter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes jd-folio-enter{from{opacity:0;transform:translateY(26px) rotateX(4deg) scale(.985)}to{opacity:1;transform:translateY(0) rotateX(0) scale(1)}}
+@keyframes jd-plan-row{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:translateX(0)}}
+@keyframes jd-section-enter{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+@keyframes jd-step-enter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes jd-demo-enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@keyframes jd-choice-enter{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:translateX(0)}}
+@keyframes jd-menu-enter{from{opacity:0;transform:translateY(-7px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes jd-answer-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes jd-glass-sheen{0%{opacity:0;transform:translateX(-180%) rotate(13deg)}18%{opacity:.65}70%{opacity:.28}100%{opacity:0;transform:translateX(430%) rotate(13deg)}}
+.reference-hero-copy>*{animation:jd-copy-enter var(--jd-motion-enter) var(--jd-ease-out) both}
+.reference-hero-copy>*:nth-child(2){animation-delay:80ms}
+.reference-hero-copy>*:nth-child(3){animation-delay:140ms}
+.reference-hero-copy>*:nth-child(4){animation-delay:200ms}
+.reference-hero-copy>*:nth-child(5){animation-delay:260ms}
+.reference-hero-copy>*:nth-child(6){animation-delay:320ms}
+.reference-folio{transform-origin:50% 0;animation:jd-folio-enter 720ms var(--jd-ease-out) 160ms both}
+.reference-landing [data-reveal].is-in-view{animation:jd-section-enter var(--jd-motion-enter) var(--jd-ease-out) both}
+.reference-landing .reference-features.is-in-view article{animation:jd-step-enter 520ms var(--jd-ease-out) both}
+.reference-landing .reference-features.is-in-view article:nth-child(2){animation-delay:100ms}
+.reference-landing .landing-how.is-in-view .landing-steps article{animation:jd-step-enter 540ms var(--jd-ease-out) both;animation-delay:calc(120ms + var(--motion-index,0) * 100ms)}
+.reference-landing .reference-site-menu{transform-origin:top right;animation:jd-menu-enter 240ms var(--jd-ease-out) both}
+.reference-landing .landing-faq details[open] p{animation:jd-answer-enter 240ms var(--jd-ease-out) both}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ .reference-landing :is(.reference-folio,.landing-demo,.landing-rate-ledger){background:var(--jd-paper-raised)}
+}
 @media(max-width:1050px){
  .reference-hero{grid-template-columns:minmax(0,1fr);gap:52px;padding-top:64px}
  .reference-hero-copy{max-width:760px}
@@ -98,6 +126,9 @@
  .landing-final-cta{grid-template-columns:minmax(0,1fr);gap:36px;align-items:start}
 }
 @media(max-width:760px){
+ .reference-landing{--jd-glass-blur:12px}
+ .reference-landing :is(.reference-folio,.landing-demo,.landing-rate-ledger){border-radius:13px}
+ .reference-landing .landing-rate-ledger{padding-inline:18px}
  .reference-site-header{height:70px;padding:0 18px;gap:8px}
  .reference-site-header .reference-primary{display:none}
  .reference-landing-body{padding:0 20px 20px}
@@ -141,4 +172,8 @@
  .reference-hero-actions{align-items:stretch;flex-direction:column}
  .reference-hero-actions>*{width:100%}
 }
-@media(prefers-reduced-motion:reduce){.reference-landing{scroll-behavior:auto}.reference-landing *{transition:none!important}}
+@media(prefers-reduced-motion:reduce){
+ .reference-landing{scroll-behavior:auto}
+ .reference-landing *,.reference-landing *:before,.reference-landing *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+ .reference-landing [data-reveal],.reference-landing [data-motion],.reference-landing .reference-hero-copy>*,.reference-landing .reference-folio-row{opacity:1!important;transform:none!important}
+}
