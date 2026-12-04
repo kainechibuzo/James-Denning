@@ -613,14 +613,49 @@ Deno.serve(async (req) => {
   }
   if(result?.idempotent_replay===true){
    console.info("JD_APPROVAL_DECISION_REPLAY",JSON.stringify({...decisionTrace,execution_status:result.execution_status}));
+   let replayExecution:any={
+    status:before.execution_status||"not_executed",
+    jobId:before.execution_result_json?.job_id||null,
+    message:"This decision was already recorded. No new approval decision or audit event was created."
+   };
+   // A previous request may have committed the approval decision and then failed
+   // before durable job release. The release RPC is idempotent: it creates the
+   // missing job once, or returns the existing queued/running/completed job.
+   if(decision==="approved"&&before.action_key==="unclassified_request"){
+    const {data:released,error:releaseError}=await admin.rpc("jd_release_approved_execution",{
+     p_approval_id:approvalId,p_actor_id:authData.user.id
+    });
+    const releasedStatus=String(released?.execution_status||"");
+    if(releaseError||!released?.job_id||!["queued","running","completed"].includes(releasedStatus)){
+     console.error("JD approval replay could not confirm durable release",JSON.stringify({...decisionTrace,error_code:String(releaseError?.code||"unknown")}));
+     return json({
+      approval:result,
+      execution:{status:before.execution_status||"not_executed",jobId:before.execution_result_json?.job_id||null,message:"The approval decision was already recorded, but JD could not confirm its durable execution job. No completion is claimed; inspect the run before retrying."}
+     },503);
+    }
+    replayExecution={
+     status:releasedStatus,
+     jobId:released.job_id,
+     message:releasedStatus==="queued"
+      ?"The original approval was already recorded. Its durable job is confirmed queued and worker dispatch is being retried; this is not completion."
+      :"The original approval was already recorded. JD found the existing durable job; no duplicate job was created."
+    };
+    // Dispatch only a queued job. Running and terminal jobs are never replayed.
+    if(releasedStatus==="queued"){
+     const workerSecret=getJdSecret("JD_WORKER_SECRET");
+     const workerUrl=Deno.env.get("SUPABASE_URL");
+     if(workerSecret&&workerUrl){
+      EdgeRuntime.waitUntil(fetch(workerUrl.replace(/\/$/,"")+"/functions/v1/jd-execution-worker",{
+       method:"POST",headers:{"Content-Type":"application/json","x-jd-worker-secret":workerSecret},body:"{}"
+      }).then(async response=>{if(!response.ok)console.error("JD replay worker dispatch returned",response.status);await response.text();})
+       .catch(error=>console.error("JD replay worker dispatch failed",String(error).slice(0,160))));
+     }
+    }
+   }
    const {data:run}=await admin.from("jd_automation_runs").select("conversation_id").eq("id",before.run_id).eq("school_id",profile.school_id).maybeSingle();
    return json({
     approval:result,
-    execution:{
-     status:before.execution_status||"not_executed",
-     jobId:before.execution_result_json?.job_id||null,
-     message:"This decision was already recorded. No execution, dispatch or audit side effects were repeated."
-    },
+    execution:replayExecution,
     conversationId:before.proposal_json?.conversation_id||run?.conversation_id||null
    });
   }
