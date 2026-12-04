@@ -7,7 +7,7 @@ export const LIGHT={
  orange:"#1e2a42",orangeDark:"#1e2a42",orangePale:"#f4f0e7",orangeLight:"#e7e0d3",
  blue:"#1e2a42",bluePale:"#f4f0e7",blueDark:"#1e2a42",blueLight:"#e7e0d3",
  white:"#fffefb",offWhite:"#f8f4ec",card:"#fffefb",filter:"#f1ece3",
- border:"rgba(30,42,66,.15)",borderLight:"rgba(30,42,66,.08)",text:"#202631",textSoft:"#424852",muted:"#666862",light:"#939088",
+ border:"rgba(30,42,66,.15)",borderLight:"rgba(30,42,66,.08)",text:"#1e2733",textSoft:"#474e57",muted:"#666862",light:"#939088",
  ...statusLight,shadow:"0 2px 4px rgba(0,0,0,.035)",shadowMd:"0 5px 18px rgba(0,0,0,.055)",shadowLg:"0 14px 36px rgba(0,0,0,.08)",shadowXl:"0 24px 56px rgba(0,0,0,.12)"
 };
 export const DARK={

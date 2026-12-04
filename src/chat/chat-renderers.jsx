@@ -1,159 +1,109 @@
-import React, {useEffect, useState} from "react";
+import React from "react";
 import hljs from "highlight.js/lib/core";
 import javascript from "highlight.js/lib/languages/javascript";
 import typescript from "highlight.js/lib/languages/typescript";
 import python from "highlight.js/lib/languages/python";
-import jsonLanguage from "highlight.js/lib/languages/json";
 import sql from "highlight.js/lib/languages/sql";
+import json from "highlight.js/lib/languages/json";
 import bash from "highlight.js/lib/languages/bash";
 import xml from "highlight.js/lib/languages/xml";
-import cssLanguage from "highlight.js/lib/languages/css";
-for (const [name,language] of Object.entries({javascript,typescript,python,json:jsonLanguage,sql,bash,html:xml,css:cssLanguage})) hljs.registerLanguage(name,language);
+import css from "highlight.js/lib/languages/css";
+import yaml from "highlight.js/lib/languages/yaml";
 
-function renderInlineMarkdown(value, keyPrefix = "inline") {
-  const tokenPattern = /(\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|~~[^~]+~~|\x60[^\x60]+\x60|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"')]+)/g;
-  return String(value || "").split(tokenPattern).filter(Boolean).map((part, index) => {
-    const key = keyPrefix + "-" + index;
-    if (part.startsWith("$$") && part.endsWith("$$")) return <MathBlock key={key} display value={part.slice(2, -2)} />;
-    if (part.startsWith("$") && part.endsWith("$") && part.length > 2) return <MathBlock key={key} value={part.slice(1, -1)} />;
-    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) return <strong key={key}>{part.slice(2, -2)}</strong>;
-    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) return <em key={key}>{part.slice(1, -1)}</em>;
-    if (part.startsWith("~~") && part.endsWith("~~")) return <del key={key}>{part.slice(2, -2)}</del>;
-    if (part.charCodeAt(0) === 96 && part.charCodeAt(part.length - 1) === 96) return <code key={key} className="jd-inline-code">{part.slice(1, -1)}</code>;
-    const markdownLink = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
-    const href = markdownLink?.[2] || (/^https?:\/\//i.test(part) ? part : null);
-    if (href) return <a key={key} href={href} target="_blank" rel="noopener noreferrer">{markdownLink?.[1] || part}</a>;
-    return part;
-  });
-}
-
+// Load mathematics only when a response actually contains TeX delimiters.
+// Both the library and stylesheet remain locally bundled; no CDN is used.
 let katexAssets;
 function loadKatexAssets() {
-  if(!katexAssets)katexAssets=Promise.all([import("katex"),import("katex/dist/katex.min.css")]).then(([module])=>module.default).catch(error=>{katexAssets=null;throw error;});
+  if(!katexAssets)katexAssets=Promise.all([
+    import("katex"),
+    import("katex/dist/katex.min.css")
+  ]).then(([module])=>module.default).catch(error=>{
+    katexAssets=null;
+    throw error;
+  });
   return katexAssets;
 }
-function MathBlock({value,display=false}) {
-  const [renderer,setRenderer]=useState(null);
-  useEffect(()=>{let active=true;loadKatexAssets().then(value=>{if(active)setRenderer(()=>value);}).catch(()=>{});return()=>{active=false;};},[]);
-  const html=renderer?.renderToString(String(value||""),{throwOnError:false,strict:"ignore",trust:false,displayMode:display,maxExpand:200,maxSize:20});
-  const Tag=display?"div":"span";
-  return <Tag className={display?"jd-math-display":"jd-math-inline"} aria-label={"Mathematical expression: "+value}>{html?<span dangerouslySetInnerHTML={{__html:html}}/>:<code>{value}</code>}</Tag>;
+function hasMathDelimiters(text) {
+  const source=String(text||"");
+  return /\\\[|\\\(|\$\$[\s\S]+?\$\$/.test(source);
 }
-function CodeBlock({code,language}) {
-  const aliases={js:"javascript",ts:"typescript",py:"python",sh:"bash",jsx:"javascript",tsx:"typescript"};
-  const lang=aliases[language]||language;
-  const html=lang&&hljs.getLanguage(lang)?hljs.highlight(code,{language:lang,ignoreIllegals:true}).value:null;
-  return <pre className="jd-code-block" tabIndex={0} aria-label={(language||"Plain text")+" code"}><code data-language={language||undefined}>{html?<span dangerouslySetInnerHTML={{__html:html}}/>:code}</code></pre>;
+hljs.registerLanguage("javascript",javascript);
+hljs.registerLanguage("js",javascript);
+hljs.registerLanguage("typescript",typescript);
+hljs.registerLanguage("ts",typescript);
+hljs.registerLanguage("python",python);
+hljs.registerLanguage("py",python);
+hljs.registerLanguage("sql",sql);
+hljs.registerLanguage("json",json);
+hljs.registerLanguage("bash",bash);
+hljs.registerLanguage("sh",bash);
+hljs.registerLanguage("shell",bash);
+hljs.registerLanguage("xml",xml);
+hljs.registerLanguage("html",xml);
+hljs.registerLanguage("css",css);
+hljs.registerLanguage("yaml",yaml);
+hljs.registerLanguage("yml",yaml);
+function CodeBlock({ language, children }) {
+  const code=String(children||"").replace(/\n$/,"");
+  const [copied,setCopied]=React.useState(false);
+  const highlighted=React.useMemo(()=>{
+    try{if(language&&hljs.getLanguage(language))return hljs.highlight(code,{language}).value;return hljs.highlightAuto(code).value;}catch{return null;}
+  },[code,language]);
+  const copy=async()=>{try{await navigator.clipboard.writeText(code);setCopied(true);setTimeout(()=>setCopied(false),1500);}catch{}};
+  return <div className="jd-code-block">
+    <div className="jd-code-header"><span>{language||"code"}</span><button type="button" onClick={copy}>{copied?"Copied":"Copy"}</button></div>
+    <pre tabIndex={0}><code className="hljs" {...(highlighted===null?{}:{dangerouslySetInnerHTML:{__html:highlighted}})}>{highlighted===null?code:null}</code></pre>
+  </div>;
 }
-
-function splitTableRow(line) {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
-}
-function isTableDivider(line) {
-  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
-}
-
-export function renderMessageContent(content) {
-  const normalized = String(content || "").replace(/\r\n?/g, "\n").replace(/<br\s*\/?>/gi, "\n").replace(/\u00a0/g, " ");
-  const lines = normalized.replace(/\|\|\s*(?=\|?\s*:?-{3,})/g, "|\n|").split("\n");
-  const nodes = [];
-  let paragraph = [];
-  const flushParagraph = () => {
-    if (!paragraph.length) return;
-    nodes.push(<p key={"p-" + nodes.length}>{renderInlineMarkdown(paragraph.join(" "), "p-" + nodes.length)}</p>);
-    paragraph = [];
-  };
-  for (let index = 0; index < lines.length; index += 1) {
-    const trimmed = lines[index].trim();
-    if (!trimmed) { flushParagraph(); continue; }
-    const fence = trimmed.match(/^(\x60{3,}|~~~)\s*([\w.+-]*)\s*$/);
-    if (fence) {
-      flushParagraph();
-      const codeLines = [];
-      index += 1;
-      while (index < lines.length && !lines[index].trim().startsWith(fence[1])) codeLines.push(lines[index++]);
-      nodes.push(<CodeBlock key={"code-"+index} language={fence[2]} code={codeLines.join("\n")}/>);
-      continue;
-    }
-    if (trimmed === "$$") {
-      flushParagraph();
-      const mathLines = [];
-      index += 1;
-      while (index < lines.length && lines[index].trim() !== "$$") mathLines.push(lines[index++]);
-      nodes.push(<MathBlock key={"math-" + index} display value={mathLines.join("\n")} />);
-      continue;
-    }
-    const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
-    if (heading) {
-      flushParagraph();
-      const Tag = heading[1].length <= 2 ? "h2" : heading[1].length <= 4 ? "h3" : "h4";
-      nodes.push(<Tag key={"h-" + index}>{renderInlineMarkdown(heading[2], "h-" + index)}</Tag>);
-      continue;
-    }
-    if (/^\s*\|?.+\|.+\|?\s*$/.test(trimmed) && index + 1 < lines.length && isTableDivider(lines[index + 1])) {
-      flushParagraph();
-      const headers = splitTableRow(trimmed);
-      const rows = [];
-      index += 2;
-      while (index < lines.length && lines[index].trim().includes("|") && lines[index].trim()) rows.push(splitTableRow(lines[index++]));
-      index -= 1;
-      nodes.push(<div className="jd-table-block" key={"table-" + index}><p className="jd-table-hint">More columns may be off-screen. Swipe the table sideways, or focus it and use the arrow keys.</p><div className="jd-table-wrap" role="region" aria-label="Message table — scroll horizontally for more columns" tabIndex={0}><table className="jd-table"><thead><tr>{headers.map((cell, i) => <th scope="col" key={i}>{renderInlineMarkdown(cell, "th-" + index + "-" + i)}</th>)}</tr></thead><tbody>{rows.map((row, ri) => <tr key={ri}>{headers.map((_, ci) => <td key={ci}>{renderInlineMarkdown(row[ci] || "", "td-" + index + "-" + ri + "-" + ci)}</td>)}</tr>)}</tbody></table></div></div>);
-      continue;
-    }
-    const bullet = trimmed.match(/^[-*+•]\s+(.+)$/);
-    const numbered = trimmed.match(/^\d+[.)]\s+(.+)$/);
-    const quote = trimmed.match(/^>\s?(.+)$/);
-    if (bullet || numbered) {
-      flushParagraph();
-      const ordered = Boolean(numbered), items = [];
-      while (index < lines.length) {
-        const candidate = lines[index].trim();
-        const match = ordered ? candidate.match(/^\d+[.)]\s+(.+)$/) : candidate.match(/^[-*+•]\s+(.+)$/);
-        if (!match) break;
-        items.push(match[1]); index += 1;
-      }
-      index -= 1;
-      const ListTag = ordered ? "ol" : "ul";
-      nodes.push(<ListTag key={"list-" + index}>{items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(item, "li-" + index + "-" + itemIndex)}</li>)}</ListTag>);
-      continue;
-    }
-    if (quote) { flushParagraph(); nodes.push(<blockquote key={"q-" + index}>{renderInlineMarkdown(quote[1], "q-" + index)}</blockquote>); continue; }
-    if (/^---+$|^\*\*\*+$|^___+$/.test(trimmed)) { flushParagraph(); nodes.push(<hr key={"hr-" + index}/>); continue; }
-    paragraph.push(trimmed);
+function InlineMarkdown({text}) {
+  const [katex,setKatex]=React.useState(null);
+  React.useEffect(()=>{let active=true;if(hasMathDelimiters(text))loadKatexAssets().then(module=>{if(active)setKatex(()=>module);}).catch(()=>{});return()=>{active=false;};},[text]);
+  const parts=[];const pattern=/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))/g;
+  let last=0,match;
+  while((match=pattern.exec(text))){if(match.index>last)parts.push(text.slice(last,match.index));const token=match[0];
+    if(token.startsWith("`"))parts.push(<code key={match.index} className="jd-inline-code">{token.slice(1,-1)}</code>);
+    else if(token.startsWith("**"))parts.push(<strong key={match.index}>{token.slice(2,-2)}</strong>);
+    else if(token.startsWith("[")){const link=token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);const href=link?.[2]||"";const safe=/^(https?:\/\/|mailto:)/i.test(href);parts.push(safe?<a key={match.index} href={href} target="_blank" rel="noopener noreferrer">{link[1]}</a>:link?.[1]||token);}
+    else {const display=token.startsWith("$$")||token.startsWith("\\[");const body=token.startsWith("$$")?token.slice(2,-2):token.startsWith("\\[")?token.slice(2,-2):token.startsWith("\\(")?token.slice(2,-2):token;let html="";if(katex){try{html=katex.renderToString(body,{displayMode:display,throwOnError:false,strict:"ignore",trust:false,maxExpand:80,maxSize:8});}catch{html="";}}parts.push(html?<span key={match.index} className={display?"jd-math-block":"jd-math-inline"} dangerouslySetInnerHTML={{__html:html}}/>:<code key={match.index} className="jd-inline-code">{token}</code>);}
+    last=match.index+token.length;
   }
-  flushParagraph();
-  return <div className="jd-markdown">{nodes}</div>;
+  if(last<text.length)parts.push(text.slice(last));
+  return <>{parts}</>;
+}
+function TableView({lines}) {
+  const rows=lines.filter(line=>line.trim().startsWith("|")).map(line=>line.trim().replace(/^\||\|$/g,"").split("|").map(cell=>cell.trim()));
+  if(rows.length<2||!rows[1].every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
+  const header=rows[0],body=rows.slice(2);
+  return <div className="jd-table-scroll" role="region" aria-label="Scrollable response table" tabIndex={0}><table><thead><tr>{header.map((cell,i)=><th key={i}><InlineMarkdown text={cell}/></th>)}</tr></thead><tbody>{body.map((row,i)=><tr key={i}>{header.map((_,j)=><td key={j}><InlineMarkdown text={row[j]||""}/></td>)}</tr>)}</tbody></table><small>Scroll horizontally to see all columns.</small></div>;
+}
+export function renderMessageContent(content) {
+  const text=String(content||"");
+  const blocks=[];
+  const fence=/```([^\n`]*)\n([\s\S]*?)```/g;
+  let cursor=0,match;
+  while((match=fence.exec(text))){if(match.index>cursor)blocks.push({type:"text",value:text.slice(cursor,match.index)});blocks.push({type:"code",language:match[1].trim().toLowerCase(),value:match[2]});cursor=match.index+match[0].length;}
+  if(cursor<text.length)blocks.push({type:"text",value:text.slice(cursor)});
+  return <div className="jd-markdown">{blocks.map((block,bi)=>{
+    if(block.type==="code")return <CodeBlock key={bi} language={block.language}>{block.value}</CodeBlock>;
+    const lines=block.value.split("\n"),elements=[];
+    for(let i=0;i<lines.length;){
+      const line=lines[i];
+      if(!line.trim()){i++;continue;}
+      if(line.trim().startsWith("|")&&i+1<lines.length&&/^\s*\|?\s*:?-{3,}/.test(lines[i+1])){const table=[];while(i<lines.length&&lines[i].trim().startsWith("|")){table.push(lines[i]);i++;}elements.push(<TableView key={`${bi}-${i}`} lines={table}/>);continue;}
+      const heading=line.match(/^(#{1,3})\s+(.+)$/);
+      if(heading){const Tag=heading[1].length===1?"h2":heading[1].length===2?"h3":"h4";elements.push(<Tag key={`${bi}-${i}`}><InlineMarkdown text={heading[2]}/></Tag>);i++;continue;}
+      if(/^\s*(?:[-*]|\d+\.)\s+/.test(line)){const ordered=/^\s*\d+\./.test(line),items=[];while(i<lines.length&&/^\s*(?:[-*]|\d+\.)\s+/.test(lines[i])){items.push(lines[i].replace(/^\s*(?:[-*]|\d+\.)\s+/,""));i++;}const List=ordered?"ol":"ul";elements.push(<List key={`${bi}-${i}`}>{items.map((item,j)=><li key={j}><InlineMarkdown text={item}/></li>)}</List>);continue;}
+      const paragraph=[line];i++;while(i<lines.length&&lines[i].trim()&&!/^(#{1,3})\s+/.test(lines[i])&&!/^\s*(?:[-*]|\d+\.)\s+/.test(lines[i])&&!lines[i].trim().startsWith("|")){paragraph.push(lines[i]);i++;}
+      elements.push(<p key={`${bi}-${i}`}><InlineMarkdown text={paragraph.join("\n")}/></p>);
+    }
+    return <React.Fragment key={bi}>{elements}</React.Fragment>;
+  })}</div>;
 }
 
+const TOOL_LABELS={web_search:"Searched the web",web_fetch:"Read web sources",source_read:"Read source material",code_execute:"Ran analysis code",artifact_create:"Created an artifact",artifact_edit:"Updated an artifact",file_read:"Read a file",file_write:"Wrote a file",knowledge_search:"Searched workspace knowledge",memory_search:"Searched workspace memory",spreadsheet_import:"Imported spreadsheet data",connector_execute:"Used a connected service"};
 export function friendlyActivityLabel(name) {
-  const labels = {
-    get_workspace_overview: "Checking your organisation",
-    get_organisation_departments: "Checking your departments",
-    get_business_memory: "Checking what JD remembers",
-    remember_business_fact: "Remembering a business decision",
-    preview_organisation_blueprint: "Designing your business structure",
-    submit_organisation_blueprint_for_review: "Sending the business plan for your approval",
-    submit_workspace_settings_for_review: "Sending settings changes for your review",
-    get_approved_business_context: "Reading approved business context and retained evidence",
-    get_ai_workforce_catalogue: "Inspecting draft AI employee definitions",
-    preview_business_workspace: "Preparing an industry-specific workspace blueprint",
-    preview_saas_agent_team: "Designing a proposed software agent team",
-    preview_hiring_vacancy: "Preparing a hiring plan",
-    get_people_intelligence: "Reviewing team information",
-    get_operations_intelligence: "Reviewing daily operations",
-    get_hiring_pipeline: "Checking recruitment progress",
-    create_operational_setup_tasks: "Saving your business launch checklist",
-    get_billing_snapshot: "Checking billing records",
-    get_business_expense_anomalies: "Reviewing recorded business costs",
-    get_recent_activity_logs: "Checking recent workspace activity",
-    create_business_document_draft: "Preparing your document",
-    delegate_to_specialist_agent: "Delegating the requested analysis to a specialist",
-    deploy_specialist_workforce: "Assigning work to the specialist team",
-    research_analyst: "Research analyst reviewing the assigned task",
-    workforce_deployed: "Specialist assignments recorded"
-  };
-  const key = String(name || "").trim();
-  if (labels[key]) return labels[key];
-  if (!key) return "Processing an execution step";
-  return key.replace(/[_\\.]+/g, " ").replace(/\\b\\w/g, character => character.toUpperCase());
+  const key=String(name||"");
+  if(TOOL_LABELS[key])return TOOL_LABELS[key];
+  if(!key)return "Working step";
+  return key.replace(/^[^.]+\./,"").replaceAll("_"," ").replace(/\b\w/g,letter=>letter.toUpperCase());
 }
