@@ -48,7 +48,7 @@ export default function App(){
   const googleReturn=typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("auth")==="google";
   const clearAuthCallback=()=>{window.history.replaceState({},document.title,window.location.pathname);};
   const {data:authListener}=supabase.auth.onAuthStateChange((event,session)=>{
-   if(event==="PASSWORD_RECOVERY"||event==="SIGNED_IN"){
+   if(event==="PASSWORD_RECOVERY"||(event==="SIGNED_IN"&&(hasInviteMarker||hasRecoveryMarker))){
     recoveryMode=true;
     if(session?.user){setAuthMode("update");setScreen("auth");}
    }
