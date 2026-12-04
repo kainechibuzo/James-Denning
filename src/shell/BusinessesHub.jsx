@@ -422,9 +422,6 @@ export function BusinessesHub({
 
   return (
     <section className="jd-hub jd-businesses" aria-labelledby="jd-businesses-title">
-      <div className="jd-businesses-clip" aria-hidden="true">
-        <img className="jd-businesses-skyline" src="/design/paris-skyline.webp" alt="" />
-      </div>
       <div className="jd-hub-inner">
         <header className="jd-businesses-header">
           <div className="jd-businesses-heading">

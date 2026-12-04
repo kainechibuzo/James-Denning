@@ -3,9 +3,9 @@ import React from "react";
 /**
  * Shared page furniture for workspace routes.
  *
- * The reference puts a Caslon title with its tri-colour rule at the top of
- * every interior page, followed by a single quiet line of context. Pages keep
- * their own cards and tables below this; only the framing is shared.
+ * Interior pages share a compact sans-serif title, a restrained rule and one
+ * quiet line of context. Pages keep their own cards and tables below this;
+ * only the framing is shared.
  */
 export function PageHeader({ title, eyebrow, description, actions, children }) {
   return <header className="jd-page-header">
@@ -20,7 +20,7 @@ export function PageHeader({ title, eyebrow, description, actions, children }) {
   </header>;
 }
 
-/** A paper card. Section headings inside use Caslon; labels use Inter. */
+/** A simple surface card with shared sans-serif headings and labels. */
 export function PaperCard({ title, description, actions, children, className = "", style }) {
   return <section className={`jd-paper-card ${className}`} style={style}>
     {(title || actions) && <div className="jd-paper-card-head">

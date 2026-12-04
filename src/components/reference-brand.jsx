@@ -1,11 +1,11 @@
 import React from "react";
 
-/** Navy, ivory and brass signature used across public and workspace surfaces. */
+/** Restrained product signature used across public and workspace surfaces. */
 export function HeritageRule({ compact = false }) {
   return <span className={`jd-rule${compact ? " is-compact" : ""}`} aria-hidden="true"><i/><i/><i/></span>;
 }
 
-/** Engraved JD seal: a small product signature, never a decorative mascot. */
+/** Compact JD product mark, never a decorative mascot. */
 export function HeritageTile({ size = 46, radius = 5, label = "JD" }) {
   return <span aria-hidden="true" style={{
     width: size, height: size, borderRadius: radius, flexShrink: 0,
@@ -17,7 +17,7 @@ export function HeritageTile({ size = 46, radius = 5, label = "JD" }) {
   }}>{label}</span>;
 }
 
-/** Product wordmark, set in the same display face as the operating folios. */
+/** Product wordmark in the shared sans-serif interface face. */
 export function HeritageWordmark({ as: Tag = "span", rule = false, className = "", style }) {
   return <Tag className={className} style={style}>
     <span className="jd-wordmark" style={{fontSize:"inherit"}}><b>James-Denning</b></span>

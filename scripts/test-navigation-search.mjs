@@ -67,7 +67,7 @@ test("shell searches authorised NAV, not the raw catalogue; header is independen
   assert.match(shell, /\{visibleNavigation\.map/);
   // The supplied reference keeps the brand in the header on every route;
   // filtering sidebar search must not replace or hide that header. The header
-  // brand is the JD tile + Caslon wordmark lockup from the reference.
+  // brand is the compact JD tile + shared sans-serif wordmark lockup.
   const header = shell.slice(shell.indexOf('<header className="reference-workspace-header'), shell.indexOf('</header>'));
   assert.match(header, /<HeritageWordmark/);
   assert.match(header, /className="jd-topbar-tile"/);
