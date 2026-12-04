@@ -65,7 +65,7 @@
   color: #f8f5ef;
   display: grid;
   place-items: center;
-  font-family: var(--jd-font-display, Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-style: italic;
   font-size: 11px;
   font-weight: 700;
@@ -456,7 +456,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 }
 
 .jd-hub-title {
-  font-family: var(--jd-font-display, Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: clamp(26px, 3.6vw, 34px);
   font-weight: 400;
   letter-spacing: -0.02em;
@@ -592,7 +592,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 }
 
 .jd-project-name {
-  font-family: var(--jd-font-display, Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: 16px;
   font-weight: 700;
   color: var(--jd-ink-heading, #1b1e24);
@@ -649,7 +649,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 }
 
 .jd-hub-empty h2 {
-  font-family: var(--jd-font-display, Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: 21px;
   font-weight: 400;
   color: var(--jd-ink-heading, #1b1e24);
@@ -705,7 +705,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 }
 
 .jd-sheet-title {
-  font-family: var(--jd-font-display, Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: 21px;
   font-weight: 400;
   margin: 0;
@@ -1232,19 +1232,6 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 
 /* ── Businesses directory (Lovable Projects-inspired, organisation oriented) ── */
 .jd-businesses { position: relative; }
-.jd-businesses-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
-.jd-businesses-skyline {
-  position: absolute;
-  right: -6%;
-  bottom: 0;
-  width: min(620px, 88vw);
-  opacity: 0.16;
-  pointer-events: none;
-  user-select: none;
-  z-index: 0;
-}
-[data-theme='dark'] .jd-businesses-skyline { opacity: 0.08; filter: invert(1); }
-
 .jd-businesses-header {
   display: flex;
   align-items: center;
@@ -1256,7 +1243,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 .jd-businesses-heading { display: flex; flex-direction: column; gap: 8px; }
 .jd-businesses-title {
   margin: 0;
-  font-family: var(--jd-font-display, 'JD Caslon Text', Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: clamp(2rem, 5.4vw, 2.9rem);
   font-weight: 400;
   color: var(--jd-ink-heading, #1a1d24);
@@ -1308,7 +1295,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
   background: var(--jd-paper-sunk, #e9dfcd);
   color: var(--jd-ink-heading, #1a1d24);
   display: flex; align-items: center; justify-content: center;
-  font-family: var(--jd-font-display, 'JD Caslon Text', Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: 19px; font-weight: 700; letter-spacing: 0.02em;
   border: 1px solid var(--jd-hairline, rgba(34, 37, 43, 0.1));
 }
@@ -1324,7 +1311,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 
 .jd-business-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .jd-business-name {
-  font-family: var(--jd-font-display, 'JD Caslon Text', Georgia, serif);
+  font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: 1.18rem; font-weight: 700; color: var(--jd-ink-heading, #1a1d24);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1427,7 +1414,7 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
   display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
 }
 .jd-mode-sheet-title {
-  margin: 0; font-family: var(--jd-font-display, 'JD Caslon Text', Georgia, serif);
+  margin: 0; font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif);
   font-size: 1.45rem; font-weight: 400; color: var(--jd-ink-heading, #1a1d24);
 }
 
