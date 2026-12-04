@@ -1,25 +1,25 @@
-/* James-Denning editorial operating system.
-   Primitive palette -> semantic surfaces -> component tokens. Fonts are local so
-   the production CSP remains self-contained. */
+/* James-Denning quiet operating system.
+   Primitive palette -> semantic surfaces -> component tokens. The same local
+   sans-serif handles display and working copy; the production CSP stays self-contained. */
 
-@import './font-sources.css';
+@import './font-noto.css';
 
 :root{
-  /* Primitive palette: warm paper, navy ink, muted brass. */
-  --jd-ivory-50:oklch(0.97983 0.00452 78.3);
-  --jd-ivory-100:oklch(0.95955 0.01311 82.4);
-  --jd-ivory-200:oklch(0.92163 0.01945 80.12);
-  --jd-ivory-raised:oklch(0.992 0.003 78.3);
-  --jd-navy-700:oklch(0.405 0.065 254.34);
-  --jd-navy-800:oklch(0.34426 0.06903 254.34);
-  --jd-navy-900:oklch(0.26375 0.0403 252.24);
-  --jd-brass-500:oklch(0.67257 0.07614 79.68);
-  --jd-brass-300:oklch(0.9214 0.06328 79.32);
-  --jd-ink-900:oklch(0.26396 0.01204 264.34);
-  --jd-ink-700:oklch(0.38081 0.01732 258.37);
-  --jd-ink-500:oklch(0.50157 0.01266 280.24);
+  /* Primitive palette: warm ivory, clean white and restrained navy. */
+  --jd-ivory-50:oklch(0.975 0.014 85);
+  --jd-ivory-100:oklch(0.95 0.018 85);
+  --jd-ivory-200:oklch(0.91 0.022 85);
+  --jd-ivory-raised:oklch(0.995 0.003 85);
+  --jd-navy-700:oklch(0.36 0.055 255);
+  --jd-navy-800:oklch(0.31 0.06 255);
+  --jd-navy-900:oklch(0.27 0.065 255);
+  --jd-brass-500:var(--jd-navy-700);
+  --jd-brass-300:oklch(0.82 0.025 255);
+  --jd-ink-900:oklch(0.27 0.025 255);
+  --jd-ink-700:oklch(0.42 0.018 255);
+  --jd-ink-500:oklch(0.50 0.012 255);
 
-  /* Semantic surfaces and type. Existing variable names remain the public API. */
+  /* Existing variable names remain the public API for workspace components. */
   --jd-paper:var(--jd-ivory-50);
   --jd-paper-deep:var(--jd-ivory-200);
   --jd-paper-raised:var(--jd-ivory-raised);
@@ -35,29 +35,39 @@
   --jd-navy-deep:var(--jd-navy-900);
   --jd-brass:var(--jd-brass-500);
   --jd-cream-gold:var(--jd-brass-300);
-  --jd-on-navy:var(--jd-ivory-50);
-  --jd-hairline:oklch(0.34426 0.06903 254.34 / .18);
-  --jd-hairline-soft:oklch(0.34426 0.06903 254.34 / .10);
-  --jd-hairline-strong:oklch(0.34426 0.06903 254.34 / .34);
-  --jd-font-display:'JD Marcellus',Georgia,'Times New Roman',serif;
+  --jd-on-navy:var(--jd-ivory-raised);
+  --jd-hairline:oklch(0.31 0.03 255 / .15);
+  --jd-hairline-soft:oklch(0.31 0.03 255 / .08);
+  --jd-hairline-strong:oklch(0.31 0.03 255 / .25);
+  --jd-font-display:'JD Noto Sans Display','Segoe UI',sans-serif;
   --jd-font-body:'JD Noto Sans Display','Segoe UI',sans-serif;
   --jd-font-ui:'JD Noto Sans Display','Segoe UI',sans-serif;
-  --jd-radius-sm:6px;
-  --jd-radius-md:12px;
-  --jd-shadow-paper:0 1px 2px oklch(0.26375 0.0403 252.24 / .04),0 16px 44px oklch(0.26375 0.0403 252.24 / .05);
-  --jd-shadow-float:0 20px 60px oklch(0.26375 0.0403 252.24 / .16);
+  --jd-radius-sm:4px;
+  --jd-radius-md:8px;
+  --jd-shadow-paper:0 1px 2px oklch(0.27 0.005 260 / .025);
+  --jd-shadow-float:0 16px 40px oklch(0.27 0.005 260 / .10);
+
+  /* Shared motion/material contracts. Glass remains translucent white over ivory;
+     motion is finite, purposeful and removable through reduced-motion preferences. */
+  --jd-glass-surface:linear-gradient(135deg,oklch(1 0 0 / .88),oklch(0.995 0.003 85 / .68) 52%,oklch(0.975 0.014 85 / .58));
+  --jd-glass-edge:oklch(1 0 0 / .82);
+  --jd-glass-line:oklch(0.31 0.03 255 / .16);
+  --jd-glass-blur:22px;
+  --jd-shadow-glass:0 1px 1px oklch(0.27 0.065 255 / .04),0 12px 28px oklch(0.27 0.065 255 / .07),0 32px 70px oklch(0.27 0.065 255 / .08);
+  --jd-motion-fast:180ms;
+  --jd-motion-base:360ms;
+  --jd-motion-enter:640ms;
+  --jd-ease-out:cubic-bezier(.22,1,.36,1);
+  --jd-ease-standard:cubic-bezier(.2,.7,.2,1);
 }
 
-/* Signature: navy, ivory and brass rather than decorative tricolour noise. */
-.jd-rule{display:inline-flex;align-items:center;gap:3px;height:2px;flex-shrink:0}
-.jd-rule i{display:block;width:22px;height:2px;border-radius:0}
-.jd-rule i:nth-child(1){background:var(--jd-rule-navy)}
-.jd-rule i:nth-child(2){background:var(--jd-rule-white);box-shadow:inset 0 0 0 1px var(--jd-hairline-soft)}
-.jd-rule i:nth-child(3){background:var(--jd-rule-red)}
-.jd-rule.is-compact{gap:2px}
-.jd-rule.is-compact i{width:16px;height:2px}
-.jd-wordmark{display:inline-flex;align-items:baseline;font-family:var(--jd-font-display);color:var(--jd-ink-heading);letter-spacing:.005em;white-space:nowrap}
-.jd-wordmark b{font-weight:400}
+/* A single restrained rule replaces decorative national-colour striping. */
+.jd-rule{display:inline-flex;align-items:center;height:1px;flex-shrink:0}
+.jd-rule i{display:none}
+.jd-rule i:nth-child(1){display:block;width:28px;height:1px;background:var(--jd-hairline-strong)}
+.jd-rule.is-compact i:nth-child(1){width:22px}
+.jd-wordmark{display:inline-flex;align-items:baseline;font-family:var(--jd-font-display);color:var(--jd-ink-heading);letter-spacing:-.02em;white-space:nowrap}
+.jd-wordmark b{font-weight:650}
 .jd-eyebrow{font-family:var(--jd-font-ui);font-size:11px;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:var(--jd-ink-muted)}
 .jd-paper-field{background:var(--jd-paper)}
 
@@ -90,4 +100,8 @@
   --jd-hairline-soft:oklch(0.94 0.008 82.4 / .10);
   --jd-hairline-strong:oklch(0.94 0.008 82.4 / .34);
   --jd-shadow-paper:0 1px 2px rgb(0 0 0 / .45),0 16px 44px rgb(0 0 0 / .32);
+  --jd-glass-surface:linear-gradient(135deg,oklch(0.30 0.012 255 / .88),oklch(0.225 0.01 255 / .72));
+  --jd-glass-edge:oklch(0.94 0.008 82.4 / .18);
+  --jd-glass-line:oklch(0.94 0.008 82.4 / .18);
+  --jd-shadow-glass:0 1px 1px rgb(0 0 0 / .35),0 18px 50px rgb(0 0 0 / .30);
 }
