@@ -28,22 +28,27 @@ assert.match(app, /class LazyRouteBoundary/, "Lazy routes need a recoverable err
 assert.match(product, /defaultIndustry:\s*"business"/, "General business is the default workspace type");
 assert.match(product, /defaultModule:\s*"core"/, "The core module is the default");
 assert.match(landing, /James-Denning turns business questions into approved, trackable work/i, "Landing page must use the approved-work operating-system positioning");
-assert.match(landing, /Illustrative James-Denning operating folio/i, "The hero must expose an accessible product-artifact description");
-assert.match(landing, /Sample workflow, not live workspace data/i, "The operating folio must disclose that it is illustrative");
-assert.match(landing, /className="reference-folio"/, "The public hero must show the operating folio");
+assert.match(landing, /Illustrative James-Denning work plan/i, "The hero must expose an accessible product-artifact description");
+assert.match(landing, /Sample workflow, not live workspace data/i, "The work plan must disclose that it is illustrative");
+assert.match(landing, /className="[^"]*\breference-folio\b[^"]*"/, "The public hero must show the work plan");
+assert.match(landing, /data-motion="folio"/, "The work plan must expose its intentional motion hook");
+assert.doesNotMatch(jdChat, /paris-skyline|jd-script/i, "The workspace greeting must not use geographic or script-font decoration");
 for (const asset of ["jd-monogram.png", "jd-tile.png"]) {
   assert.ok(existsSync(join(root, "public/design", asset)), `Missing product identity artwork: ${asset}`);
   assert.ok(existsSync(join(root, "dist/design", asset)), `Product identity artwork missing from build: ${asset}`);
 }
-const embeddedFonts = ["src/styles/font-sources.css", "src/styles/font-noto.css"].map(read).join("\n");
-assert.equal([...embeddedFonts.matchAll(/data:font\/woff2;base64,/g)].length, 2, "Both editorial fonts must use binary-safe embedded sources");
-for (const license of ["marcellus-LICENSE.txt", "noto-sans-display-LICENSE.txt"]) {
-  assert.ok(existsSync(join(root, "public/fonts", license)), `Missing editorial font license: ${license}`);
-  assert.ok(existsSync(join(root, "dist/fonts", license)), `Editorial font license missing from build: ${license}`);
+const embeddedFonts = read("src/styles/font-noto.css");
+assert.equal([...embeddedFonts.matchAll(/data:font\/woff2;base64,/g)].length, 1, "The interface font must use a binary-safe embedded source");
+for (const license of ["noto-sans-display-LICENSE.txt"]) {
+  assert.ok(existsSync(join(root, "public/fonts", license)), `Missing interface font license: ${license}`);
+  assert.ok(existsSync(join(root, "dist/fonts", license)), `Interface font license missing from build: ${license}`);
 }
 const builtCss = readdirSync(join(root, "dist/assets")).filter(file => file.endsWith(".css")).map(file => read(`dist/assets/${file}`)).join("\n");
-assert.match(builtCss, /JD Marcellus[\s\S]*data:font\/woff2;base64,/, "Marcellus must be embedded in the production CSS");
 assert.match(builtCss, /JD Noto Sans Display[\s\S]*data:font\/woff2;base64,/, "Noto Sans Display must be embedded in the production CSS");
+assert.match(builtCss, /jd-folio-enter[\s\S]*jd-glass-sheen/, "Production CSS must retain the finite hero and material motion");
+assert.match(builtCss, /backdrop-filter:\s*blur\(/, "Production CSS must retain real glass backdrop filtering");
+assert.match(builtCss, /prefers-reduced-motion:\s*reduce/, "Production CSS must retain reduced-motion behavior");
+assert.doesNotMatch(builtCss, /JD Marcellus|JD Caslon|JD Script/, "Retired editorial and script fonts must not ship in the production CSS");
 assert.doesNotMatch(sourceHtml, /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\D|$)/i, "Mobile browser zoom must remain available");
 assert.match(tour, /if\(isMobile \|\| left < 12\)/, "Tour tooltip must stay inside mobile viewport");
 assert.match(auth, /james-denning-james-projects-57651351\.vercel\.app/, "Auth redirects must use the verified production deployment URL");
@@ -68,7 +73,7 @@ assert.match(landing, /onGetStarted/, "Get-started actions must be wired");
 assert.match(landing, /onSignIn/, "Sign-in action must be wired");
 
 // Guard the auth flows and the app's hand-off into the authenticated workspace.
-for (const method of ["signInWithPassword", "createSchoolSignup", "resetPasswordForEmail", "updateUser"]) {
+for (const method of ["signInWithPassword", "signInWithOAuth", "createSchoolSignup", "resetPasswordForEmail", "updateUser"]) {
   assert.ok(auth.includes(method), `Missing authentication flow: ${method}`);
 }
 assert.match(app, /onAuthenticated=\{onAuthenticated\}/, "Successful auth must hand off to the app");
