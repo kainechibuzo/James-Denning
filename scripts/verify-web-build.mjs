@@ -17,8 +17,8 @@ const jdVisual = read("src/chat/JDVisualWorkspace.jsx");
 const sourceHtml = read("index.html");
 
 assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/AppDemo\.jsx["']\)\)/, "Workspace must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)\)/, "Authentication must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)\)/, "Landing page must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)\.then\(/, "Authentication must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)\.then\(/, "Landing page must be lazy-loaded");
 assert.match(app, /<Suspense\s+fallback=/, "Lazy routes need a loading state");
 assert.match(jdChat, /import \{renderMessageContent, friendlyActivityLabel\} from "\.\/chat-renderers\.jsx"/, "Chat must use the extracted response renderer");
 assert.match(jdChatRenderers, /function loadKatexAssets\(/, "KaTeX must load on demand from the chat math renderer");
