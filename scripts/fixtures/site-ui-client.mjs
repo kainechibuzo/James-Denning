@@ -49,6 +49,7 @@ const business={overview:{counts:{},pipeline_by_currency:[],revenue_won_by_curre
 export const supabase={
  auth:{
   getSession:async()=>({data:{session:{user}}}),
+  getUser:async()=>({data:{user},error:null}),
   signInWithPassword:async payload=>{record('auth','signInWithPassword',[payload]);return{error:{message:'Synthetic sign-in failure — no live account was contacted.'}};},
   signInWithOAuth:async payload=>{record('auth','signInWithOAuth',[payload]);return{data:{provider:'google',url:'https://accounts.google.com/'},error:null};},
   resetPasswordForEmail:async(...args)=>{record('auth','resetPasswordForEmail',args);return{data:{}};},
