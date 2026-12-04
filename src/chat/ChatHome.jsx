@@ -1,1016 +1,644 @@
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {
-  Activity,
-  ArrowDown,
-  ArrowUp,
-  BriefcaseBusiness,
-  Check,
-  CheckCheck,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  Copy,
-  FileText,
-  FolderOpen,
-  Image as ImageIcon,
-  Loader2,
-  MessageSquare,
-  Paperclip,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Send,
-  ShieldCheck,
-  Sparkles,
-  Square,
-  ThumbsDown,
-  ThumbsUp,
-  Wrench,
-  X
-} from 'lucide-react';
-import {toast} from 'sonner';
-import {supabase} from '../supabaseClient';
-import {
-  type as modelType,
-  selectedModel,
-  setSelectedModel,
-  supportsCapabilities,
-  vision
-} from '../config/models';
-import {WorkspaceSidebar, WorkspaceTopbar} from '../components/workspace-chrome.jsx';
-import {AttachmentMeta, getWorkspaceDocuments} from '../utils/attachments';
-import {SkillLaunchModal} from '../components/SkillLaunchModal';
-import {ResearchBriefModal} from '../components/ResearchBriefModal';
-import {ResearchResults} from '../components/ResearchResults';
-import {getEnabledSkills} from '../skills/registry';
-import {OPERATING_SKILL} from '../skills/operating-skill';
-import {createClientResearchJob} from '../research/jobs';
-import {businessCreate} from '../shell/businesses';
-import {WorkspaceActivationRequired} from '../shell/WorkspaceActivationRequired';
-import {
-  AdaptivePlan,
-  AttachmentList,
-  ExecutionPanel,
-  Markdown,
-  ProcessingStatus,
-  SpecialistManifest,
-  ToolActivityCard
-} from './conversation-blocks.jsx';
-import {clearWorkspaceNotification, useWorkspaceNotifications} from './workspace-notifications.js';
-import {MessageRouting, isBusiness, routeMessage} from './message-routing.js';
-import {uploadWorkspaceAttachments} from './attachment-upload.js';
-import './workspace-shared.css';
-import './conversation-heritage.css';
-import './workforce-control-centre.css';
-import './planning.css';
+import {newRequestId} from "./conversation-state.mjs";
+import {formatMinorAsNaira} from "../lib/currency-display.mjs";
+import {recommendSpecialist,extractAgentDeliverables} from "./agent-recommendations.mjs";
+import { SpecialistSelectorCard } from "./SpecialistSelectorCard.jsx";
+import { StructuredResponse } from "./StructuredResponse.jsx";
+import { validateResponse, contextualWorkspace, streamText, answerText, decodeResponse } from "../../supabase/functions/_shared/jd-response.mjs";
+import {renderMessageContent, friendlyActivityLabel} from "./chat-renderers.jsx";
+import {ComposerTools} from "./ComposerTools.jsx";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic, Paperclip, X as XIcon, FileText, FileImage, FileSpreadsheet, FileArchive, File } from "lucide-react";
+import { EXECUTION_MODES } from "../shell/shell-state.mjs";
+import { validateAttachmentFile, attachmentKind, formatBytes, buildAttachmentIds, attachmentsBlocking, isBackendUnavailableError, MAX_ATTACHMENTS, ATTACHMENTS_BACKEND_NOTE } from "./chat-attachments.mjs";
+import { ModeSheet } from "../shell/ModeSheet.jsx";
+import "../styles/reference-design.css";
+import "./chat-home.css";
+import { supabase } from "../supabaseClient.js";
+import { JDVisualWorkspace } from "./JDVisualWorkspace.jsx";
+import {savedTaskKey} from "./operational-task-records.mjs";
+import {useOperationalTaskRecords} from "./use-operational-task-records.jsx";
 
-const viewOptions = ['Chat', 'Chat and plan', 'Plan only'];
-const welcomeSuggestions = [
-  {title: 'Lead follow-up', description: 'Work out what is stalling and what should happen next', prompt: 'Help me identify which leads need follow-up, why they are stalling, and what to do next.', icon: MessageSquare},
-  {title: 'Operations', description: 'Bring the workflows, systems and ownership into focus', prompt: 'Help me organise this workflow, assign ownership, and show what needs approval.', icon: FolderOpen},
-  {title: 'Business planning', description: 'Turn an objective into a practical operating plan', prompt: 'Help me turn this business objective into a practical plan with clear owners and approval gates.', icon: Sparkles},
-  {title: 'Team capacity', description: 'See where specialist capacity would be useful', prompt: 'Review our current workload and recommend specialist support for the highest-priority tasks.', icon: BriefcaseBusiness}
-];
-const actionLabel = type => ({create: 'Create', 'bulk-create': 'Add in bulk', update: 'Edit', delete: 'Remove', read: 'View', custom: 'Use'})[type] || 'Run';
-const previewState = source => {
-  if (!source) return;
-  return {
-    id: String(source.id), name: source.name || 'Attachment', contentType: source.contentType,
-    size: source.size || 0, status: 'ready', bucket: source.bucket,
-    storagePath: source.storagePath || source.storage_path,
-    publicUrl: source.publicUrl || source.public_url,
-    messageId: source.messageId || source.message_id
-  };
-};
-const copyText = async text => {
-  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
-  const input = document.createElement('textarea');
-  input.value = text; input.style.position = 'fixed'; input.style.opacity = '0';
-  document.body.appendChild(input); input.select();
-  const copied = document.execCommand('copy'); input.remove();
-  if (!copied) throw new Error('Copy failed');
-};
+const lazyChatModule = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+const ConnectorDirectory = lazyChatModule(() => import("../connectors/ConnectorDirectory.jsx"), "ConnectorDirectory");
+const ConversationHistory = lazyChatModule(() => import("./ConversationHistory.jsx"), "ConversationHistory");
+const ReviewCentre = lazyChatModule(() => import("./ReviewCentre.jsx"), "ReviewCentre");
+const AgentUsage = lazyChatModule(() => import("./AgentUsage.jsx"), "AgentUsage");
+const RunMonitor = lazyChatModule(() => import("./RunMonitor.jsx"), "RunMonitor");
+const WorkforceControlCentre = lazyChatModule(() => import("./WorkforceControlCentre.jsx"), "WorkforceControlCentre");
+const JDDepartments = lazyChatModule(() => import("./JDDepartments.jsx"), "JDDepartments");
 
-function ChatHome({onNavigate, onLogout, businessName, activeBusiness, session, workspace, onOpenTask, onOpenAttachment, initialMessage, initialAttachments, initialSpecialist, initialBusinessContext, initialResearch, initialSkill, initialConversationId, unreadCount = 0, onNotificationsOpen, onMessagesRead, onMobileMenu, mobileMenuOpen = false, modelPreference = null, onModelPreferenceChange = null}) {
-  const [activeNav, setActiveNav] = useState('chat');
+
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
+  const [draft, setDraft] = useState(initialDraft || "");
+  const [responseStyle, setResponseStyle] = useState("balanced");
+  const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
+  const [showModeSheet, setShowModeSheet] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [showReview, setShowReview] = useState(false);
+  const [showUsage, setShowUsage] = useState(false);
+  const [showRuns, setShowRuns] = useState(false);
+  const [showWorkforce, setShowWorkforce] = useState(false);
+  const [showDepartments, setShowDepartments] = useState(false);
+  const [showConnectors,setShowConnectors] = useState(false);
+  const [selectedConnectorId, setSelectedConnectorId] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [messagesLoading, setMessagesLoading] = useState(true);
-  const [input, setInput] = useState('');
-  const [selectedView, setSelectedView] = useState('Chat and plan');
-  const [viewMenuOpen, setViewMenuOpen] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [agentProposals,setAgentProposals]=useState({});
+  const [agentDurations,setAgentDurations]=useState({});
+  const [conversations, setConversations] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError,setHistoryError] = useState("");
+  const [openingId,setOpeningId] = useState(null);
+  const [historyCursor,setHistoryCursor]=useState(null);
+  const [earlierLoading,setEarlierLoading]=useState(false);
+  const historySequence = useRef(0), conversationSequence = useRef(0), historyAlive = useRef(false);
+  const [conversationId, setConversationId] = useState(null);
+  const [activeSends, setActiveSends] = useState(0);
+  const [queuePaused, setQueuePaused] = useState(false);
+  const conversationIdRef = useRef(null);
+  const conversationCreationRef = useRef(null);
+  const sending = activeSends > 0;
+  const submissions=useRef(new Set());
+  const agentProposalRequests=useRef(new Map());
+  const resumeKey=JSON.stringify([organizationId,user?._authUserId||user?.id,project?.id||(businessId?"business:"+businessId:"root")]);
+  const pendingKey=(message,id)=>"jd:request:"+resumeKey+":"+(id||"new")+":"+message;
+  const rememberConversation=id=>{try{if(id)sessionStorage.setItem("jd:active:"+resumeKey,id);else sessionStorage.removeItem("jd:active:"+resumeKey);}catch{}};
+  const [error, setError] = useState("");
+  const taskKey = savedTaskKey(messages);
+  const taskScope = JSON.stringify([organizationId,user?._authUserId||user?.id,user?.role,conversationId]);
+  const taskRecords = useOperationalTaskRecords({client:supabase,role:user?.role,scopeKey:taskScope,taskKey});
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+    return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  }, []);
+  const firstName = (user?.name || "").trim().split(/\s+/)[0];
+  const activeJobCount = messages.filter((item) => item.role === "assistant" && !item.pollUnavailable && item.jobId && ["queued", "running", "retry_wait", "planning"].includes(item.jobStatus || item.run?.status)).length;
+  const backgroundWorking = activeJobCount > 0;
+  const isWorking = sending || backgroundWorking;
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
+  const speechRecognitionSupported = typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const stopDictation = useCallback(() => {
+    try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
+    recognitionRef.current = null;
+    setListening(false);
+  }, []);
+  const toggleDictation = useCallback(() => {
+    if (!speechRecognitionSupported || isWorking) return;
+    if (listening) { stopDictation(); return; }
+    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = new Ctor();
+    recognition.lang = (typeof navigator !== "undefined" && navigator.language) || "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((result) => result?.[0]?.transcript || "").join(" ").replace(/\s+/g, " ").trim();
+      if (transcript) setDraft((current) => (current.trim() ? current.replace(/\s+$/, "") + " " : "") + transcript);
+    };
+    recognition.onerror = (event) => {
+      const reason = event?.error || "unknown";
+      setError(reason === "not-allowed" || reason === "service-not-allowed"
+        ? "Microphone access was blocked. Allow microphone permission in this browser to dictate."
+        : `Voice dictation ended (${String(reason).replaceAll("_", " ")}).`);
+      stopDictation();
+    };
+    recognition.onend = () => { recognitionRef.current = null; setListening(false); };
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setListening(false);
+      setError("Voice dictation could not start in this browser.");
+    }
+  }, [speechRecognitionSupported, isWorking, listening, stopDictation]);
+  useEffect(() => () => { try { recognitionRef.current?.stop(); } catch { /* unmount cleanup */ } }, []);
   const [attachments, setAttachments] = useState([]);
-  const [uploadingAttachments, setUploadingAttachments] = useState(false);
-  const [attachmentProgress, setAttachmentProgress] = useState({completed: 0, total: 0, name: ''});
-  const [attachmentError, setAttachmentError] = useState('');
-  const [docsCount, setDocsCount] = useState(0);
-  const [loadingDocs, setLoadingDocs] = useState(true);
-  const [showScrollButton, setShowScrollButton] = useState(false);
-  const [toastMessage, setToastMessage] = useState(null);
-  const [copiedMessageId, setCopiedMessageId] = useState(null);
-  const [editingMessageId, setEditingMessageId] = useState(null);
-  const [editDraft, setEditDraft] = useState('');
-  const [feedbackState, setFeedbackState] = useState({});
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const [selectedSpecialist, setSelectedSpecialist] = useState(null);
-  const [skillLaunchRequest, setSkillLaunchRequest] = useState(null);
-  const [activePlanId, setActivePlanId] = useState(null);
-  const [activeBusinessRoute, setActiveBusinessRoute] = useState(() => isBusiness(activeBusiness) ? activeBusiness : null);
-  const [localBusinesses, setLocalBusinesses] = useState([]);
-  const [contextMenuOpen, setContextMenuOpen] = useState(false);
-  const [conversationId, setConversationId] = useState(initialConversationId || null);
-  const [conversationMissing, setConversationMissing] = useState(false);
-  const [researchLaunchRequest, setResearchLaunchRequest] = useState(null);
-  const [creatingResearch, setCreatingResearch] = useState(false);
-  const [exportingConversation, setExportingConversation] = useState(false);
-  const [creatingBusiness, setCreatingBusiness] = useState(false);
-  const [unreadMessages, setUnreadMessages] = useState([]);
-  const [unreadMarkerDismissed, setUnreadMarkerDismissed] = useState(false);
-  const [compactAttachmentTrigger, setCompactAttachmentTrigger] = useState(null);
-  const [compactAttachmentOpen, setCompactAttachmentOpen] = useState(false);
-  const [conversationRevision, setConversationRevision] = useState(0);
-  const enabledSkills = useMemo(() => getEnabledSkills(), []);
-  const [localModel, setLocalModel] = useState(selectedModel.value);
-  const currentModel = modelPreference || localModel;
-  const currentModelOption = modelType.options.find(o => o.value === currentModel) || modelType.options[0];
-  const CurrentModelIcon = currentModelOption.icon;
-  const activeSkill = skillLaunchRequest?.skill;
-  const activeSkillAttachments = skillLaunchRequest?.attachments || [];
-  const activeSpecialist = selectedSpecialist;
-  const [multiAgentMode, setMultiAgentMode] = useState(true);
-  const unreadNotificationState = useWorkspaceNotifications(workspace?.id);
-  const visibleUnreadCount = unreadNotificationState.count;
-  const handleNotificationsOpen = () => {
-    onNotificationsOpen?.();
-    clearWorkspaceNotification();
-  };
-  const messagesRef = useRef(messages);
-  const messagesEndRef = useRef(null);
-  const scrollContainerRef = useRef(null);
-  const fileInputRef = useRef(null);
-  const textareaRef = useRef(null);
-  const editTextareaRef = useRef(null);
-  const viewMenuRef = useRef(null);
-  const modelMenuRef = useRef(null);
-  const contextMenuRef = useRef(null);
-  const initialMessageSentRef = useRef(false);
-  const sendMessageRef = useRef(null);
-  const inputRef = useRef(input);
-  const sendingRef = useRef(sending);
-  const workspaceMissingRef = useRef(false);
-  const conversationIdRef = useRef(conversationId);
-  const seenUnreadIdsRef = useRef(new Set());
-  const unreadIdsRef = useRef(new Set());
-  const unreadMarkerRef = useRef(null);
-  const markReadTimerRef = useRef(null);
-  const inputTimerRef = useRef(null);
-  const initialConversationHandledRef = useRef(false);
-  const messageListRef = useRef(null);
-  const requestRefresh = useCallback(() => setConversationRevision(value => value + 1), []);
-  const touchConversation = useCallback(async id => {
-    if (!id || workspaceMissingRef.current) return;
-    const {error} = await supabase.from('conversations').update({updated_at: new Date().toISOString()}).eq('id', id);
-    if (error?.code === 'PGRST116' || error?.status === 406) {
-      workspaceMissingRef.current = true;
+  const attachmentInputRef = useRef(null);
+
+  const removeAttachment = useCallback((id) => setAttachments((list) => list.filter((item) => item.id !== id)), []);
+  const markAttachment = useCallback((id, patch) => setAttachments((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item))), []);
+
+  const uploadAttachment = useCallback(async (file) => {
+    const localId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : newRequestId();
+    const validation = validateAttachmentFile({ name: file.name, size: file.size, type: file.type });
+    if (!validation.ok) {
+      setAttachments((list) => [...list, { id: localId, name: file.name, size: file.size, mimeType: file.type || "", kind: "file", status: "error", error: validation.reason }]);
       return;
     }
-    if (error) toast.error('Conversation updated, but its recent-order timestamp could not be saved.');
-  }, []);
-  const activeBusinessRef = useRef(activeBusiness);
-  useEffect(() => {activeBusinessRef.current = activeBusiness}, [activeBusiness]);
-  useEffect(() => {
-    messagesRef.current = messages;
-    if (unreadMarkerRef.current) {
-      const target = messageListRef.current?.querySelector(`[data-message-id="${unreadMarkerRef.current}"]`);
-      target?.classList.add('unread-divider-anchor');
-    }
-  }, [messages]);
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      const stored = window.localStorage.getItem('jd-multi-agent-mode');
-      if (stored !== null) setMultiAgentMode(stored !== 'false');
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, []);
-  useEffect(() => {
-    if (!initialConversationId || initialConversationHandledRef.current === initialConversationId) return;
-    initialConversationHandledRef.current = initialConversationId;
-    const timer = window.setTimeout(() => {
-      setConversationId(initialConversationId);
-      setConversationMissing(false);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [initialConversationId]);
-
-  const isNearBottom = useCallback(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return true;
-    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-  }, []);
-  useEffect(() => {
-    if (!messages.length || !visibleUnreadCount) return;
-    if (isNearBottom()) handleMessagesRead();
-  }, [messages.length, visibleUnreadCount, isNearBottom]);
-  useEffect(() => {inputRef.current = input}, [input]);
-  useEffect(() => {sendingRef.current = sending}, [sending]);
-  useEffect(() => {conversationIdRef.current = conversationId}, [conversationId]);
-  useEffect(() => {workspaceMissingRef.current = false}, [workspace?.id]);
-  useEffect(() => {
-    const count = [...unreadIdsRef.current].filter(id => !seenUnreadIdsRef.current.has(id)).length;
-    if (count) onUnreadMessagesChange?.(count);
-  });
-  const clearUnreadMessages = useCallback(() => {
-    unreadIdsRef.current.forEach(id => seenUnreadIdsRef.current.add(id));
-    setUnreadMessages([]);
-    onUnreadMessagesChange?.(0);
-  }, [onUnreadMessagesChange]);
-  const onConversationOpen = useCallback(() => {
-    if (window.localStorage.getItem('jd-unread-cleared') === '1') {
-      clearUnreadMessages();
-      window.localStorage.removeItem('jd-unread-cleared');
-    }
-  }, [clearUnreadMessages]);
-  const showToast = useCallback(message => {setToastMessage(message); window.setTimeout(() => setToastMessage(null), 2400)}, []);
-  const changeModel = useCallback(value => {
-    if (onModelPreferenceChange) onModelPreferenceChange(value);
-    else {setSelectedModel(value); setLocalModel(value)}
-  }, [onModelPreferenceChange]);
-
-  useEffect(() => {
-    let active = true;
-    const businessId = isBusiness(activeBusiness) ? activeBusiness.id : null;
-    setLoadingDocs(true);
-    getWorkspaceDocuments({limit: 100, businessId}).then(({data}) => {
-      if (active) {setDocsCount(data?.length || 0); setLoadingDocs(false)}
-    }).catch(() => {if (active) setLoadingDocs(false)});
-    return () => {active = false};
-  }, [activeBusiness?.id]);
-
-  useEffect(() => {
-    const workspaceId = workspace?.id;
-    if (!workspaceId || !conversationId) {
-      setMessages([]);
-      setMessagesLoading(false);
-      return;
-    }
-    let active = true;
-    setMessagesLoading(true);
-    setConversationMissing(false);
-    const loadMessages = async () => {
-      const [{data: ownedConversation, error: conversationError}, {data, error}] = await Promise.all([
-        supabase.from('conversations').select('id').eq('id', conversationId).eq('workspace_id', workspaceId).maybeSingle(),
-        supabase.from('messages').select('*').eq('conversation_id', conversationId).order('created_at', {ascending: true})
-      ]);
-      if (!active) return;
-      if (conversationError || error) {
-        setMessages([]);
-        setConversationMissing(true);
-        setMessagesLoading(false);
-        toast.error('Unable to load this conversation.');
+    setAttachments((list) => [...list, { id: localId, name: file.name, size: file.size, mimeType: file.type || "", kind: validation.kind, status: "uploading" }]);
+    try {
+      const prepare = await supabase.functions.invoke("jd-automation", { body: { action: "chat.attachment.prepare", fileName: file.name, mimeType: file.type || "application/octet-stream", byteSize: file.size } });
+      const ready = prepare?.data;
+      if (prepare?.error || ready?.error || !ready?.bucket || !ready?.path || !ready?.token) {
+        const reason = ready?.error || prepare?.error?.message || "";
+        const unavailable = isBackendUnavailableError(prepare?.error) || isBackendUnavailableError(reason) || isBackendUnavailableError(prepare?.data);
+        markAttachment(localId, { status: "error", error: unavailable ? ATTACHMENTS_BACKEND_NOTE : (reason || "The attachment couldn't be prepared for upload.") });
         return;
       }
-      if (!ownedConversation) {
-        setMessages([]);
-        setConversationMissing(true);
-        setMessagesLoading(false);
+      const { error: uploadError } = await supabase.storage.from(ready.bucket).uploadToSignedUrl(ready.path, ready.token, file, { contentType: file.type || "application/octet-stream", upsert: false });
+      if (uploadError) { markAttachment(localId, { status: "error", error: "Upload failed. Check your connection and retry." }); return; }
+      const confirmed = await supabase.functions.invoke("jd-automation", { body: { action: "chat.attachment.confirm", path: ready.path, fileName: file.name, mimeType: file.type || "application/octet-stream", byteSize: file.size } });
+      const cdata = confirmed?.data;
+      const attachmentId = cdata?.attachment?.id || cdata?.attachmentId;
+      if (confirmed?.error || cdata?.error || !attachmentId) {
+        const unavailable = isBackendUnavailableError(confirmed?.error) || isBackendUnavailableError(cdata?.error);
+        markAttachment(localId, { status: "error", error: unavailable ? ATTACHMENTS_BACKEND_NOTE : (cdata?.error || "The attachment couldn't be confirmed.") });
         return;
       }
-      const nextMessages = data || [];
-      const previous = messagesRef.current;
-      const previousIds = new Set(previous.map(message => message.id));
-      if (previous.length && isNearBottom()) {
-        nextMessages.filter(message => !previousIds.has(message.id) && message.role === 'assistant').forEach(message => {
-          if (!seenUnreadIdsRef.current.has(message.id)) unreadIdsRef.current.add(message.id);
-        });
-        setUnreadMessages(nextMessages.filter(message => unreadIdsRef.current.has(message.id) && !seenUnreadIdsRef.current.has(message.id)).map(message => message.id));
-      }
-      setMessages(nextMessages);
-      setMessagesLoading(false);
-    };
-    loadMessages().catch(() => {
-      if (!active) return;
-      setMessages([]);
-      setConversationMissing(true);
-      setMessagesLoading(false);
-      toast.error('Unable to load this conversation.');
-    });
-    const channel = supabase.channel(`messages:${conversationId}`)
-      .on('postgres_changes', {event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}`}, payload => {
-        if (payload.eventType === 'UPDATE') {
-          const updated = payload.new;
-          setMessages(previous => previous.map(message => message.id === updated.id ? {...message, ...updated} : message));
-          return;
-        }
-        loadMessages();
-      })
-      .subscribe();
-    return () => {active = false; supabase.removeChannel(channel)};
-  }, [workspace?.id, conversationId, isNearBottom, onConversationOpen]);
-
-  const scrollToBottom = useCallback((behavior = 'smooth') => {
-    if (scrollContainerRef.current) {
-      const container = scrollContainerRef.current;
-      const start = container.scrollTop;
-      const target = container.scrollHeight - container.clientHeight;
-      if (behavior === 'instant' || target <= start) {container.scrollTop = target; return}
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      if (reduced) {container.scrollTop = target; return}
-      const distance = target - start;
-      const duration = Math.min(700, Math.max(300, Math.abs(distance) * 0.4));
-      const startTime = performance.now();
-      const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      const step = now => {
-        const elapsed = Math.min((now - startTime) / duration, 1);
-        container.scrollTop = start + distance * ease(elapsed);
-        if (elapsed < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
+      markAttachment(localId, { status: "ready", attachmentId });
+    } catch (err) {
+      markAttachment(localId, { status: "error", error: isBackendUnavailableError(err) ? ATTACHMENTS_BACKEND_NOTE : "The attachment couldn't be uploaded. Please retry." });
     }
-  }, []);
-  const handleScroll = useCallback(() => {
-    const nearBottom = isNearBottom();
-    setShowScrollButton(!nearBottom);
-    if (nearBottom && unreadIdsRef.current.size) handleMessagesRead();
-  }, [isNearBottom]);
+  }, [markAttachment]);
 
-  const handleMessagesRead = useCallback(() => {
-    if (markReadTimerRef.current) window.clearTimeout(markReadTimerRef.current);
-    markReadTimerRef.current = window.setTimeout(() => {
-      unreadIdsRef.current.forEach(id => seenUnreadIdsRef.current.add(id));
-      setUnreadMessages([]);
-      onMessagesRead?.();
-    }, 150);
-  }, [onMessagesRead]);
-
-  useEffect(() => {
-    const handleMouseMove = event => {
-      const container = scrollContainerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      const nearBottom = rect.bottom - event.clientY < 140;
-      if (nearBottom && event.clientY >= rect.top && event.clientY <= rect.bottom && unreadIdsRef.current.size) handleMessagesRead();
-    };
-    window.addEventListener('mousemove', handleMouseMove, {passive: true});
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, [handleMessagesRead]);
-
-  useEffect(() => {
-    if (isNearBottom()) {
-      scrollToBottom('instant');
-      if (unreadIdsRef.current.size) handleMessagesRead();
-    }
-  }, [messages, isNearBottom, scrollToBottom, handleMessagesRead]);
-
-  useEffect(() => {if (toastMessage) toast(toastMessage)}, [toastMessage]);
-
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    const computed = window.getComputedStyle(el);
-    const maxHeight = Number.parseFloat(computed.maxHeight) || 152;
-    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
-    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
-  }, [input]);
-  useEffect(() => {
-    const handler = event => {
-      if (viewMenuRef.current && !viewMenuRef.current.contains(event.target)) setViewMenuOpen(false);
-      if (modelMenuRef.current && !modelMenuRef.current.contains(event.target)) setModelMenuOpen(false);
-      if (contextMenuRef.current && !contextMenuRef.current.contains(event.target)) setContextMenuOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-  useEffect(() => () => {
-    if (markReadTimerRef.current) window.clearTimeout(markReadTimerRef.current);
-    if (inputTimerRef.current) window.clearTimeout(inputTimerRef.current);
-  }, []);
-
-  const visibleMessages = useMemo(() => selectedView === 'Plan only' ? messages.filter(m => m.role === 'assistant' && (m.metadata?.executionPlan || m.metadata?.execution?.planId)) : messages, [messages, selectedView]);
-  const hasMessages = visibleMessages.length > 0;
-  const latestExecutionMessage = useMemo(() => [...messages].reverse().find(m => m.metadata?.execution), [messages]);
-  const activeExecutionMessage = useMemo(() => {
-    if (activePlanId) return messages.find(m => m.metadata?.execution?.planId === activePlanId) || latestExecutionMessage;
-    return latestExecutionMessage;
-  }, [activePlanId, messages, latestExecutionMessage]);
-  const activeExecution = activeExecutionMessage?.metadata?.execution;
-  const activeExecutionPlanId = activeExecution?.planId;
-  const activeExecutionSteps = activeExecution?.steps;
-  const handlePlanUpdate = useCallback((planId, stepId, status, actualSteps) => {
-    const steps = actualSteps || activeExecutionSteps;
-    if (!steps) return;
-    setMessages(prev => prev.map(message => {
-      if (message.metadata?.execution?.planId !== planId) return message;
-      return {...message, metadata: {...message.metadata, execution: {...message.metadata.execution, steps: steps.map(s => s.id === stepId ? {...s, status} : s)}}};
-    }));
-  }, [activeExecutionSteps]);
-  const handleCompletePlan = useCallback(async planId => {
-    let conversationId = null;
-    setMessages(prev => prev.map(message => {
-      if (message.metadata?.execution?.planId !== planId) return message;
-      conversationId = message.conversation_id;
-      return {...message, metadata: {...message.metadata, execution: {...message.metadata.execution, status: 'completed'}}};
-    }));
-    if (!conversationId || workspaceMissingRef.current) return;
-    const {data: message} = await supabase.from('messages').select('id, metadata').eq('conversation_id', conversationId).contains('metadata', {execution: {planId}}).maybeSingle();
-    if (message) await supabase.from('messages').update({metadata: {...message.metadata, execution: {...message.metadata.execution, status: 'completed'}}}).eq('id', message.id);
-  }, []);
-  const handleExportPlan = useCallback(async execution => {
-    if (!execution) return;
-    const date = new Date().toISOString().slice(0, 10);
-    const safeName = (value, fallback) => String(value || fallback).replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || fallback;
-    const business = safeName(activeBusinessRef.current?.name || workspace?.name, 'james-denning');
-    const prefix = `${business}-plan-${date}-${String(execution.planId).slice(0, 8)}`;
-    const printFallback = (content, title) => {
-      const popup = window.open('', '_blank');
-      if (!popup) {toast.error('Allow pop-ups to export this plan.'); return}
-      popup.document.write(`<pre style="font:14px/1.6 system-ui;padding:24px;white-space:pre-wrap">${content.replace(/[&<>]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[character]))}</pre>`);
-      popup.document.title = title;
-      popup.document.close(); popup.focus(); popup.print();
-    };
-    try {
-      const markdown = `# ${execution.objective || 'Workforce plan'}\n\n` +
-        `Exported: ${new Date().toLocaleString()}\n\n` +
-        (execution.steps || []).map((step, index) => {
-          const specialist = step.specialistName || step.specialist?.name || step.agent || 'Unassigned';
-          const status = step.status || 'pending';
-          const dependencies = (step.dependsOn || step.dependencies || []).join(', ') || 'None';
-          return `## ${index + 1}. ${step.name || step.title || 'Step'}\n\n- **Status:** ${status}\n- **Owner:** ${specialist}\n- **Depends on:** ${dependencies}\n\n${step.description || ''}`;
-        }).join('\n\n');
-      const {data: blob, error} = await supabase.storage.from('exports').download(`${prefix}.md`);
-      if (error || !blob) {printFallback(markdown, `${prefix}.md`); return}
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a'); link.href = url; link.download = `${prefix}.md`; link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {toast.error('Unable to export this plan right now.')}
-  }, [workspace?.name]);
-  const handleExportConversation = useCallback(async () => {
-    if (!messagesRef.current.length || exportingConversation) return;
-    setExportingConversation(true);
-    setContextMenuOpen(false);
-    try {
-      const safeName = (value, fallback) => String(value || fallback).replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || fallback;
-      const date = new Date().toISOString().slice(0, 10);
-      const filename = `${safeName(activeBusiness?.name || workspace?.name, 'james-denning')}-conversation-${date}.md`;
-      const markdown = messagesRef.current.map(message => `## ${message.role === 'user' ? 'You' : 'James-Denning'}\n\n${message.content || ''}\n`).join('\n');
-      const {data: blob, error} = await supabase.storage.from('exports').download(filename);
-      if (error || !blob) {toast.error('Conversation export is not available in the exports bucket yet.'); return}
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {toast.error('Unable to export this conversation right now.')}
-    finally {setExportingConversation(false)}
-  }, [activeBusiness?.name, exportingConversation, workspace?.name]);
-
-  const handleFileSelect = async event => {
+  const handleFilesSelected = useCallback((event) => {
     const files = Array.from(event.target.files || []);
-    event.target.value = '';
+    event.target.value = "";
     if (!files.length) return;
-    if (workspaceMissingRef.current) {setAttachmentError('This workspace is no longer available.'); return}
-    if (attachments.length + files.length > AttachmentMeta.MAX_FILES_PER_MESSAGE) {
-      setAttachmentError(`You can attach up to ${AttachmentMeta.MAX_FILES_PER_MESSAGE} files per message.`);
-      return;
-    }
-    setAttachmentError('');
-    setUploadingAttachments(true);
-    setAttachmentProgress({completed: 0, total: files.length, name: files[0]?.name || ''});
-    try {
-      const uploaded = await uploadWorkspaceAttachments({
-        files,
-        existingCount: attachments.length,
-        workspaceId: workspace?.id,
-        businessId: isBusiness(activeBusinessRef.current) ? activeBusinessRef.current.id : null,
-        onProgress: setAttachmentProgress
-      });
-      setAttachments(previous => [...previous, ...uploaded]);
-      if (files.some(file => file.type.startsWith('image/') || AttachmentMeta.extensionFor(file.name) === 'pdf') && !vision.enabledFor(currentModel)) {
-        toast('Images and PDFs need a vision-capable model. Other supported files will still use their extracted text.');
-      }
-    } catch (error) {
-      setAttachmentError(error?.message || 'The selected files could not be uploaded.');
-    } finally {
-      setUploadingAttachments(false);
-      setAttachmentProgress({completed: 0, total: 0, name: ''});
-    }
+    const room = Math.max(0, MAX_ATTACHMENTS - attachments.length);
+    for (const file of files.slice(0, room)) void uploadAttachment(file);
+  }, [uploadAttachment, attachments.length]);
+
+  const attachmentIcons = { image: FileImage, pdf: FileText, sheet: FileSpreadsheet, doc: FileText, text: FileText, archive: FileArchive, file: File };
+  const visibleRequestCount = activeSends + activeJobCount;
+  const waitingForAnswer=item=>!item.streaming&&validateResponse(item.response)?.blocks.some(b=>["choice","form"].includes(b.type)&&!messages.some(m=>m.role==="user"&&m.interaction?.messageId===item.id&&m.interaction?.blockId===b.id));
+  const currentConversationIndex = conversationId ? conversations.findIndex((item) => item.id === conversationId) : -1;
+  const canGoNewerConversation = currentConversationIndex > 0;
+  const canGoOlderConversation = currentConversationIndex >= 0 && currentConversationIndex < conversations.length - 1;
+  const stepConversation = (delta) => {
+    const target = conversations[currentConversationIndex + delta];
+    if (target) void loadConversation(target.id);
   };
-  const removeAttachment = index => {setAttachments(prev => prev.filter((_, i) => i !== index)); setAttachmentError('')};
 
-  const sendMessage = useCallback(async (messageText, overrideAttachments, specialistOverride, businessOverride) => {
-    const currentInput = inputRef.current;
-    const text = (typeof messageText === 'string' ? messageText : currentInput).trim();
-    const files = overrideAttachments || attachments;
-    const activeSpecialist = specialistOverride || selectedSpecialist;
-    const activeBusiness = businessOverride !== undefined ? businessOverride : activeBusinessRoute;
-    if ((!text && !files.length) || sendingRef.current || uploadingAttachments || workspaceMissingRef.current) return;
-    const readyFiles = files.filter(file => file.status === 'ready');
-    if (files.some(file => file.status === 'uploading') || readyFiles.length !== files.length) {
-      setAttachmentError('Wait for attachments to finish uploading, or remove failed attachments before sending.');
+  const loadHistory = useCallback(async () => {
+    const version=++historySequence.current;
+    setHistoryLoading(true);setHistoryError("");
+    try {
+      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"history.list",...(project?.id?{projectId:project.id}:{}),...(businessId?{businessId}:{})}});
+      if(error||data?.error||!Array.isArray(data?.conversations))throw Error("history unavailable");
+      if(historyAlive.current&&historySequence.current===version)setConversations(data.conversations.filter(chat=>chat&&typeof chat.id==="string"));
+    } catch {
+      if(historyAlive.current&&historySequence.current===version){setConversations([]);setHistoryError("Conversation history could not be loaded. Please refresh to try again.");}
+    } finally {if(historyAlive.current&&historySequence.current===version)setHistoryLoading(false);}
+  },[project?.id, businessId]);
+  useEffect(()=>{historyAlive.current=true;void loadHistory();return()=>{historyAlive.current=false;historySequence.current++;conversationSequence.current++;};},[loadHistory]);
+
+  const loadConversation = async (id, before = null) => {
+    if (!id || sending) return;
+    setError("");
+    const version=before?conversationSequence.current:++conversationSequence.current;
+    if(before)setEarlierLoading(true);
+    else setOpeningId(id);setHistoryError("");
+    let data;
+    try {
+      const result=await supabase.functions.invoke("jd-automation",{body:{action:"history",conversationId:id,...(before?{before}:{})}});
+      if(result.error||result.data?.error||!Array.isArray(result.data?.messages))throw Error("conversation unavailable");
+      data=result.data;
+    } catch {
+      if(historyAlive.current&&conversationSequence.current===version){setHistoryError("This conversation could not be opened. Please try again.");setOpeningId(null);setEarlierLoading(false);if(before)setError("Earlier messages could not be loaded. Please try again.");}
       return;
     }
-    setSending(true);
-    setInput('');
-    setAttachments([]);
-    setAttachmentError('');
-    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    if(!historyAlive.current||conversationSequence.current!==version)return;
+    setOpeningId(null);setEarlierLoading(false);setHistoryCursor(data.nextCursor||null);
+    if(!before)setDraft("");
+    setConversationId(id);rememberConversation(id);
+    conversationIdRef.current = id;
+    const loadedMessages=(data.messages || []).map((item) => ({
+      id:item.id, role: item.role, content: item.content || "",
+      response:validateResponse(item.content_json?.response),
+      interaction:item.content_json?.interaction||null,
+      streaming:item.content_json?.streaming===true && !["completed","partially_completed","failed","cancelled"].includes(item.content_json?.job_status||item.content_json?.status),
+      visualWorkspace: contextualWorkspace(item.content_json?.visual_workspace || item.content_json?.ui),
+      toolEvents: item.content_json?.toolEvents || [],
+      run: item.content_json?.run || (item.content_json?.run_id ? { id: item.content_json.run_id, status: item.content_json?.status } : null),
+      jobId: item.content_json?.job_id || null,
+      jobStatus: item.content_json?.job_status || item.content_json?.status || null,
+      job: item.content_json?.job || null
+    })).filter((item) => item.role === "user" || item.role === "assistant");
+    setMessages(current=>before?[...loadedMessages.filter(m=>!current.some(existing=>existing.id===m.id)),...current]:loadedMessages);
+    setHistoryOpen(false);
+    setShowReview(false);
+    onReturnHome?.();
+  };
 
-    const business = isBusiness(activeBusiness) ? activeBusiness : null;
-    let activeConversationId = conversationId;
-    let createdConversation = false;
-    try {
-      if (!activeConversationId) {
-        const title = text ? text.slice(0, 60) : files.length === 1 ? files[0].name : `${files.length} attachments`;
-        const {data: conversation, error: conversationError} = await supabase.from('conversations').insert({
-          title,
-          workspace_id: workspace?.id,
-          business_id: business?.id || null,
-          ...(activeSpecialist?.id ? {specialist_id: activeSpecialist.id} : {})
-        }).select('id').single();
-        if (conversationError) {
-          if (conversationError.code === 'PGRST116' || conversationError.status === 406) {
-            workspaceMissingRef.current = true;
-            setInput(text); setAttachments(files);
-            setAttachmentError('This workspace is no longer available. Refresh and sign in again.');
-            return;
-          }
-          throw conversationError;
-        }
-        activeConversationId = conversation.id;
-        createdConversation = true;
-        setConversationId(activeConversationId);
-        conversationIdRef.current = activeConversationId;
-      }
-      const userAttachments = readyFiles.map(file => AttachmentMeta.toDatabase(file, {messageId: null}));
-      const {data: savedUserMessage, error: userMessageError} = await supabase.from('messages').insert({
-        conversation_id: activeConversationId,
-        role: 'user',
-        content: text,
-        attachments: userAttachments,
-        ...(business?.id ? {business_id: business.id} : {})
-      }).select('*').single();
-      if (userMessageError) throw userMessageError;
-      if (savedUserMessage?.id && userAttachments.length) {
-        const linkedAttachments = userAttachments.map(file => ({...file, message_id: savedUserMessage.id, messageId: savedUserMessage.id}));
-        const {error: linkError} = await supabase.from('messages').update({attachments: linkedAttachments}).eq('id', savedUserMessage.id);
-        if (linkError) toast.error('Message sent, but attachment links could not be updated.');
-        savedUserMessage.attachments = linkedAttachments;
-      }
-      const userMessage = savedUserMessage || {
-        id: `user-${Date.now()}`,
-        role: 'user',
-        content: text,
-        attachments: userAttachments,
-        created_at: new Date().toISOString(),
-        conversation_id: activeConversationId
-      };
-      setMessages(prev => [...prev, userMessage]);
-      window.setTimeout(() => scrollToBottom(), 50);
+  useEffect(()=>{if(initialConversationId){void loadConversation(initialConversationId);return;}let id;try{id=sessionStorage.getItem("jd:active:"+resumeKey);}catch{}if(id)void loadConversation(id);},[resumeKey,initialConversationId]);
+  useEffect(()=>{if(initialDraft)setDraft(initialDraft);},[initialDraft]);
 
-      const routing = routeMessage({text, specialist: activeSpecialist, business});
-      const skill = routing.skill;
-      const skillId = skill?.skillId || skill?.id || 'operating';
-      const skillConfig = skill || OPERATING_SKILL;
-      const endpoint = skillConfig.endpoint;
-      if (!endpoint) {
-        const errorMessage = {
-          id: `assistant-${Date.now()}`,
-          role: 'assistant',
-          content: skillConfig.disabledReason || 'This capability is not available. Your message and attachments are saved; choose an available specialist or try again.',
-          metadata: {error: true, errorCode: 'skill_unavailable', retryable: false, capability: skillConfig.type},
-          created_at: new Date().toISOString()
-        };
-        await supabase.from('messages').insert({conversation_id: activeConversationId, role: 'assistant', content: errorMessage.content, metadata: errorMessage.metadata});
-        setMessages(prev => [...prev, errorMessage]);
+  // Poll durable jobs with bounded backoff. Job execution is server-side and
+  // continues independently of this view; this loop only refreshes the UI.
+  const pendingJobKey = messages
+    .filter((item) => item.role === "assistant" && !item.pollUnavailable && item.jobId && item.run?.id && ["queued", "running", "retry_wait", "planning"].includes(item.jobStatus || item.run?.status))
+    .map((item) => item.jobId)
+    .filter(Boolean)
+    .join(",");
+
+  useEffect(() => {
+    if (!pendingJobKey) return undefined;
+    const jobIds = [...new Set(pendingJobKey.split(",").filter(Boolean))];
+    let stopped = false;
+    let timer = null;
+    let inFlight = false;
+    let delay = 2500;
+    let failures = 0;
+    const poll = async () => {
+      if (stopped || inFlight) return;
+      if (document.visibilityState === "hidden") {
+        timer = setTimeout(poll, 8000);
         return;
       }
-
-      let token = session?.access_token;
-      if (!token) {
-        const {data: sessionData} = await supabase.auth.getSession();
-        token = sessionData?.session?.access_token;
+      inFlight = true;
+      let hadError = false;
+      try {
+        const results = await Promise.all(jobIds.map(async (jobId) => {
+          const { data, error: pollError } = await supabase.functions.invoke("jd-automation", {
+            body: { action: "execution.job.status", jobId },
+          });
+          if (pollError || !data?.run) { hadError = true; return null; }
+          return { jobId, ...data };
+        }));
+        if (stopped) return;
+        const updates = results.filter(Boolean);
+        if (!updates.length) hadError = true;
+        setMessages((currentMessages) => currentMessages.map((message) => {
+          const update = updates.find((item) => item.jobId === message.jobId);
+          if (!update) return message;
+          const status = update.job?.status || update.run.status || message.jobStatus || message.run?.status;
+          const terminal = ["completed", "partially_completed", "failed", "cancelled"].includes(status);
+          const finalMessage = update.assistantMessage;
+          const fallback = status === "failed"
+            ? "JD couldn't complete this request. Open Automation runs for the error details."
+            : status === "cancelled" ? "This request was cancelled." : message.content;
+          return {
+            ...message,
+            content: finalMessage?.content || (terminal ? fallback : message.content),
+            streaming: !terminal && finalMessage?.content_json?.streaming === true,
+            toolEvents: update.steps?.length ? update.steps.map((step) => ({ name: step.tool_key, status: step.status, risk: step.risk_level, error: step.error_message, toolOutput: step.output_json?.tool_output || null })) : (finalMessage?.content_json?.toolEvents || message.toolEvents || []),
+            id: finalMessage?.id || message.id,
+            response: validateResponse(finalMessage?.content_json?.response),
+            visualWorkspace: contextualWorkspace(finalMessage?.content_json?.visual_workspace || finalMessage?.content_json?.ui),
+            run: { ...message.run, ...update.run, status },
+            jobStatus: update.job?.status || status,
+            job: update.job,
+            specialistUsage: update.specialistUsage || message.specialistUsage || null,
+          };
+        }));
+        delay = hadError ? Math.min(15000, Math.round(delay * 1.8)) : 2500;
+      } catch { hadError=true;delay = Math.min(15000, Math.round(delay * 1.8)); } finally {
+        inFlight = false;
+        failures=hadError?failures+1:0;
+        if(!stopped&&failures>=5){setMessages(current=>current.map(m=>jobIds.includes(m.jobId)?{...m,pollUnavailable:true}:m));}
+        else if (!stopped) timer = setTimeout(poll, delay);
       }
-      if (!token) throw new Error('Your session has expired. Please sign in again before sending another message.');
+    };
+    void poll();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [pendingJobKey]);
 
-      const placeholderId = `assistant-${Date.now()}`;
-      setMessages(prev => [...prev, {
-        id: placeholderId,
-        role: 'assistant',
-        content: '',
-        created_at: new Date().toISOString(),
-        metadata: {processing: true, capability: routing.mode}
-      }]);
-      const history = messagesRef.current
-        .filter(message => message.id !== placeholderId && message.content && !message.metadata?.error)
-        .slice(-20)
-        .map(message => ({role: message.role, content: message.content}));
-      const {data: {user}} = await supabase.auth.getUser();
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          message: text || (files.length ? `Review the attached ${files.length === 1 ? 'file' : 'files'}.` : ''),
-          history,
-          conversationId: activeConversationId,
-          workspaceId: workspace?.id,
-          businessId: business?.id || null,
-          specialistId: activeSpecialist?.id || null,
-          userId: user?.id,
-          model: currentModel,
-          skill: skillConfig,
-          attachments: readyFiles.map(file => AttachmentMeta.toPayload(file)),
-          multiAgent: multiAgentMode,
-          specialists: activeSpecialist ? [activeSpecialist] : [],
-          businessContext: business || null
-        })
+  const send = async (override, targetConversationId = null, interaction = null, requestId = null, agentApprovalId = null) => {
+    const confirmedAttachmentIds = buildAttachmentIds(attachments);
+    const message = (override ?? draft).trim();
+    if (!message || queuePaused) return false;
+    const storageKey=pendingKey(message,targetConversationId||conversationIdRef.current);
+    if(submissions.current.has(storageKey))return false;
+    submissions.current.add(storageKey);
+    let previous;try{previous=sessionStorage.getItem(storageKey);}catch{}
+    const idempotencyKey=requestId || previous || newRequestId();
+    try{sessionStorage.setItem(storageKey,idempotencyKey);}catch{}
+    const version=conversationSequence.current;
+    const visible=()=>historyAlive.current&&conversationSequence.current===version;
+    setDraft("");
+    setError("");
+    setMessages((current) => current.some(m=>m.clientRequestId===idempotencyKey)?current:[...current, { id:"user-"+idempotencyKey,clientRequestId:idempotencyKey, role: "user", content: message },{id:"request-"+idempotencyKey,clientRequestId:idempotencyKey,role:"assistant",content:"",submitting:true}]);
+    setActiveSends((count) => count + 1);
+    try {
+      let requestConversationId = targetConversationId || conversationIdRef.current || conversationId;
+      if (!requestConversationId && conversationCreationRef.current) {
+        await conversationCreationRef.current;
+        requestConversationId = conversationIdRef.current;
+      }
+      if (!requestConversationId && !targetConversationId) {
+        let unlock;
+        conversationCreationRef.current = new Promise((resolve) => { unlock = resolve; });
+        conversationCreationRef.current.unlock = unlock;
+      }
+      const { data, error: invokeError } = await supabase.functions.invoke("jd-automation", {
+        body: { action: "submit", message, responseStyle, executionMode, ...(project?.id ? { projectId: project.id } : {}), ...(businessId ? { businessId } : {}), conversationId: requestConversationId || conversationIdRef.current || conversationId, idempotencyKey, ...(interaction?{interaction}:{}), ...(agentApprovalId?{agentApprovalId}:{}), ...(confirmedAttachmentIds.length ? { attachmentIds: confirmedAttachmentIds } : {}) },
       });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) {
-        const error = new Error(result?.error || result?.message || `James-Denning could not answer (HTTP ${response.status}).`);
-        error.code = result?.code || `http_${response.status}`;
-        error.retryable = result?.retryable ?? response.status >= 500;
-        error.metadata = result?.metadata;
-        throw error;
-      }
-      if (result?.error || result?.success === false) {
-        const error = new Error(result.error || result.message || 'James-Denning could not complete this request.');
-        error.code = result.code || 'request_failed';
-        error.retryable = result.retryable ?? false;
-        error.metadata = result.metadata;
-        throw error;
-      }
-
-      const assistantContent = result?.content || result?.response || 'I could not generate a response. Please try again.';
-      const assistantMetadata = {...(result?.metadata || {})};
-      delete assistantMetadata.processing;
-      const assistantMessage = {
-        id: result?.messageId || placeholderId,
-        role: 'assistant',
-        content: assistantContent,
-        metadata: assistantMetadata,
-        created_at: new Date().toISOString()
-      };
-      setMessages(prev => prev.map(message => message.id === placeholderId ? assistantMessage : message));
-      if (!result?.messageId) {
-        const {data: persisted, error: persistError} = await supabase.from('messages').insert({
-          conversation_id: activeConversationId,
-          role: 'assistant',
-          content: assistantContent,
-          metadata: assistantMetadata,
-          ...(business?.id ? {business_id: business.id} : {})
-        }).select('*').single();
-        if (persistError) toast.error('The response arrived, but it could not be saved to this conversation.');
-        else if (persisted) setMessages(prev => prev.map(message => message.id === placeholderId ? persisted : message));
-      }
-      if (result?.execution?.planId) setActivePlanId(result.execution.planId);
-      if (createdConversation || text) await touchConversation(activeConversationId);
-    } catch (error) {
-      const isWorkspaceMissing = error?.code === 'PGRST116' || error?.status === 406;
-      if (isWorkspaceMissing) workspaceMissingRef.current = true;
-      const content = isWorkspaceMissing
-        ? 'This workspace is no longer available. Refresh and sign in again. Your message and attachments were not sent.'
-        : error?.message || 'The response could not be completed. Your conversation is saved; please try again.';
-      const metadata = {
-        error: true,
-        errorCode: error?.code || 'request_failed',
-        retryable: isWorkspaceMissing ? false : error?.retryable ?? true,
-        originalMessage: text,
-        originalAttachments: readyFiles.map(file => AttachmentMeta.toDatabase(file, {messageId: null})),
-        ...(error?.metadata || {})
-      };
-      setMessages(prev => {
-        const withoutPlaceholder = prev.filter(message => !message.metadata?.processing);
-        return [...withoutPlaceholder, {
-          id: `error-${Date.now()}`,
-          role: 'assistant',
-          content,
-          metadata,
-          created_at: new Date().toISOString()
-        }];
-      });
-      if (activeConversationId) {
-        const {error: persistError} = await supabase.from('messages').insert({conversation_id: activeConversationId, role: 'assistant', content, metadata});
-        if (persistError) toast.error('The error could not be saved to this conversation.');
-        await touchConversation(activeConversationId);
-      }
+      if (invokeError) throw invokeError;
+      if (!data || data.error) throw new Error(data?.error||"JD returned an empty response.");
+      if(!visible())return true;
+      setAttachments([]);
+      if (data.conversationId) { conversationIdRef.current = data.conversationId; setConversationId(data.conversationId);rememberConversation(data.conversationId); }
+      if (conversationCreationRef.current?.unlock) { conversationCreationRef.current.unlock(); conversationCreationRef.current = null; }
+      const { data: historyData } = await supabase.functions.invoke("jd-automation", { body: { action: "history.list", ...(project?.id ? { projectId: project.id } : {}), ...(businessId ? { businessId } : {}) } });
+      if (historyData?.conversations) setConversations(historyData.conversations);
+      const queued = data.queued === true && Boolean(data.job?.id);
+      if(!visible())return true;
+      setMessages((current) => current.map(m=>m.clientRequestId!==idempotencyKey?m:m.role==="user"?{...m,id:data.userMessageId||m.id,interaction}: { ...m, submitting:false,id:data.assistantMessage?.id||m.id, role: "assistant", content: queued ? "" : data.reply || data.message || "The request was recorded.", run: data.run, jobId: data.job?.id || null, jobStatus: data.job?.status || (queued ? "queued" : null), job: data.job || null, toolEvents: data.toolEvents || [], response:validateResponse(data.response||data.assistantMessage?.content_json?.response), visualWorkspace: contextualWorkspace(data.visual_workspace || data.ui || data.assistantMessage?.content_json?.visual_workspace) }));
+      try{sessionStorage.removeItem(storageKey);}catch{}
+      return true;
+    } catch (err) {
+      if(!visible())return false;
+      const status = err?.context?.status || err?.status;
+      setError(status === 404 ? "JD is temporarily unavailable. Please try again later." : status === 401 ? "Your session has expired. Sign in again, then retry." : status === 403 ? "Your account does not have permission to do that." : status === 503 ? "JD is not fully set up yet. Please contact your workspace administrator." : "JD could not confirm this request. Retry safely or check conversation history; work may already be queued.");
+      setMessages((current) => current.filter((item) => item.clientRequestId!==idempotencyKey));
+      if(!interaction)setDraft(message);
+      return false;
     } finally {
-      setSending(false);
-      setTimeout(() => scrollToBottom(), 100);
+      if (conversationCreationRef.current?.unlock) { conversationCreationRef.current.unlock(); conversationCreationRef.current = null; }
+      submissions.current.delete(storageKey);
+      setActiveSends((count) => Math.max(0, count - 1));
     }
-  }, [attachments, conversationId, currentModel, multiAgentMode, scrollToBottom, selectedSpecialist, activeBusinessRoute, session?.access_token, uploadingAttachments, workspace?.id, touchConversation]);
-  sendMessageRef.current = sendMessage;
-
-  useEffect(() => {
-    if (initialMessage && !initialMessageSentRef.current && !initialConversationId) {
-      initialMessageSentRef.current = true;
-      setInput(initialMessage);
-      if (initialSpecialist) setSelectedSpecialist(initialSpecialist);
-      if (initialBusinessContext) setActiveBusinessRoute(initialBusinessContext);
-      if (initialSkill) setSkillLaunchRequest({skill: initialSkill, attachments: initialAttachments || []});
-      else if (initialAttachments?.length) setAttachments(initialAttachments);
-      if (initialResearch) setResearchLaunchRequest(initialResearch);
-      if (initialMessage && !initialAttachments?.length && !initialSkill && !initialResearch) {
-        setTimeout(() => sendMessageRef.current?.(initialMessage, [], initialSpecialist, initialBusinessContext), 120);
-      }
-    }
-  }, [initialMessage, initialAttachments, initialSpecialist, initialBusinessContext, initialSkill, initialResearch, initialConversationId]);
-  useEffect(() => {
-    if (isBusiness(activeBusiness) && activeBusiness.id !== activeBusinessRoute?.id) setActiveBusinessRoute(activeBusiness);
-  }, [activeBusiness?.id]);
-
-  const handleSubmit = event => {
-    event?.preventDefault();
-    const specialist = selectedSpecialist;
-    if (specialist && !isBusiness(activeBusinessRoute)) {
-      setActiveBusinessRoute(null);
-    }
-    sendMessage();
-  };
-  const handleKeyDown = event => {
-    if (event.key === 'Enter' && !event.shiftKey) {event.preventDefault(); handleSubmit()}
-  };
-  const handleSuggestion = suggestion => {
-    setInput(suggestion.prompt);
-    textareaRef.current?.focus();
-  };
-  const handleCopyMessage = async message => {
-    try {
-      await copyText(message.content);
-      setCopiedMessageId(message.id);
-      window.setTimeout(() => setCopiedMessageId(null), 1800);
-    } catch {toast.error('Unable to copy this response.')}
-  };
-  const handleFeedback = async (message, value) => {
-    if (String(message.id).startsWith('assistant-') || String(message.id).startsWith('error-')) return;
-    const previous = feedbackState[message.id];
-    const next = previous === value ? null : value;
-    setFeedbackState(state => ({...state, [message.id]: next}));
-    const metadata = {...(message.metadata || {}), feedback: next};
-    const {error} = await supabase.from('messages').update({metadata}).eq('id', message.id);
-    if (error) {
-      setFeedbackState(state => ({...state, [message.id]: previous}));
-      toast.error('Feedback could not be saved.');
-    } else {
-      setMessages(prev => prev.map(item => item.id === message.id ? {...item, metadata} : item));
-      toast(next ? 'Feedback saved.' : 'Feedback removed.');
-    }
-  };
-  const startEdit = message => {setEditingMessageId(message.id); setEditDraft(message.content)};
-  useLayoutEffect(() => {
-    if (!editingMessageId || !editTextareaRef.current) return;
-    const field = editTextareaRef.current;
-    field.style.height = 'auto';
-    field.style.height = `${Math.min(field.scrollHeight, 240)}px`;
-    field.focus();
-    field.setSelectionRange(field.value.length, field.value.length);
-  }, [editingMessageId]);
-  useEffect(() => {
-    if (!editingMessageId || !editTextareaRef.current) return;
-    const field = editTextareaRef.current;
-    field.style.height = 'auto';
-    field.style.height = `${Math.min(field.scrollHeight, 240)}px`;
-  }, [editDraft, editingMessageId]);
-  const saveEdit = async message => {
-    const content = editDraft.trim();
-    if (!content || content === message.content) {setEditingMessageId(null); return}
-    const {error} = await supabase.from('messages').update({content}).eq('id', message.id);
-    if (error) {toast.error('Your edit could not be saved.'); return}
-    setMessages(prev => prev.map(item => item.id === message.id ? {...item, content} : item));
-    setEditingMessageId(null);
-    setEditDraft('');
-    toast('Message updated.');
-  };
-  const cancelEdit = () => {setEditingMessageId(null); setEditDraft('')};
-  const handleRegenerate = message => {
-    const index = messages.findIndex(item => item.id === message.id);
-    const previousUser = [...messages.slice(0, index)].reverse().find(item => item.role === 'user');
-    if (!previousUser) {toast.error('There is no earlier request to regenerate.'); return}
-    sendMessage(previousUser.content, (previousUser.attachments || []).map(previewState).filter(Boolean));
-  };
-  const handleRetry = message => {
-    const metadata = message.metadata || {};
-    const files = (metadata.originalAttachments || []).map(previewState).filter(Boolean);
-    sendMessage(metadata.originalMessage || '', files);
-  };
-  const removeSpecialist = () => {setSelectedSpecialist(null); setSkillLaunchRequest(null)};
-  const removeBusiness = () => setActiveBusinessRoute(null);
-  const handleSkillLaunch = ({message, attachments: files, skill}) => {
-    setSkillLaunchRequest(null);
-    sendMessage(message, files || [], null, activeBusinessRoute);
-  };
-  const handleResearchLaunch = async brief => {
-    if (creatingResearch) return;
-    setCreatingResearch(true);
-    try {
-      const {jobId} = await createClientResearchJob({brief, workspaceId: workspace?.id, businessId: isBusiness(activeBusinessRoute) ? activeBusinessRoute.id : null});
-      const launchMessage = brief || 'Research this topic and return a sourced briefing with findings, evidence and recommendations.';
-      await sendMessage(launchMessage, [], null, activeBusinessRoute);
-      setResearchLaunchRequest(null);
-      onOpenTask?.(jobId, 'research');
-    } catch (error) {toast.error(error?.message || 'Research could not be started. Your brief is still here.')}
-    finally {setCreatingResearch(false)}
-  };
-  const handleCreateBusiness = async () => {
-    if (creatingBusiness) return;
-    const name = window.prompt('Business name');
-    if (!name?.trim()) return;
-    setCreatingBusiness(true);
-    try {
-      const business = await businessCreate({name: name.trim(), workspaceId: workspace?.id});
-      setLocalBusinesses(previous => [...previous, business]);
-      setActiveBusinessRoute(business);
-      setContextMenuOpen(false);
-      toast('Business created and selected for this conversation.');
-    } catch (error) {toast.error(error?.message || 'Business could not be created.')}
-    finally {setCreatingBusiness(false)}
-  };
-  const handleNav = nav => {
-    setActiveNav(nav);
-    if (nav === 'documents') onNavigate?.('documents');
-    else if (nav === 'businesses') onNavigate?.('businesses');
-    else if (nav === 'team') onNavigate?.('workforce');
-    else if (nav === 'chat') onNavigate?.('chat');
-  };
-  const handleNewChat = () => {
-    setMessages([]);
-    setConversationId(null);
-    conversationIdRef.current = null;
-    setConversationMissing(false);
-    setInput('');
-    setAttachments([]);
-    setActivePlanId(null);
-    setSelectedSpecialist(null);
-    setSkillLaunchRequest(null);
-    setResearchLaunchRequest(null);
-    setActiveBusinessRoute(isBusiness(activeBusinessRef.current) ? activeBusinessRef.current : null);
-    initialMessageSentRef.current = true;
-    onNavigate?.('chat');
   };
 
-  const composerDisabled = sending || uploadingAttachments || workspaceMissingRef.current;
-  const businessOptions = useMemo(() => {
-    const all = [...(Array.isArray(workspace?.businesses) ? workspace.businesses : []), ...localBusinesses];
-    if (isBusiness(activeBusiness) && !all.some(item => item.id === activeBusiness.id)) all.push(activeBusiness);
-    return all.filter((item, index) => item && all.findIndex(other => other.id === item.id) === index);
-  }, [workspace?.businesses, localBusinesses, activeBusiness]);
-  const documentCountLabel = loadingDocs ? 'Loading…' : `${docsCount} ${docsCount === 1 ? 'document' : 'documents'}`;
+
+
+  const prepareAgentProposal = async (item,recommendation) => {
+    const seconds=Number(agentDurations[item.id]||1800);
+    const quoteKey=item.id+":"+recommendation.id+":"+seconds+":"+String(recommendation.task||"").trim();
+    if(!agentProposalRequests.current.has(quoteKey)){
+      const id = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : newRequestId();
+      agentProposalRequests.current.set(quoteKey, id);
+    }
+    setAgentProposals(current=>({...current,[item.id]:{loading:true}}));
+    try{
+      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"agent.proposal.create",confirm:true,requestId:agentProposalRequests.current.get(quoteKey),specialist:recommendation.id,task:recommendation.task,seconds,spendCapSeconds:seconds}});
+      if(error||data?.error||!data?.proposal?.proposal_id){let message=data?.error||error?.message||"JD could not verify the specialist quote.";try{const detail=await error?.context?.json?.();if(detail?.error)message=detail.error;}catch{}throw new Error(message);}
+      setAgentProposals(current=>({...current,[item.id]:{...data.proposal,task:String(recommendation.task||"").trim()}}));
+    }catch(error){setAgentProposals(current=>({...current,[item.id]:{error:error?.message||"Quote unavailable"}}));}
+  };
+  const launchApprovedAgent = async (item,proposal) => {
+    setAgentProposals(current=>({...current,[item.id]:{...proposal,launching:true,error:null}}));
+    try{
+      const task=String(proposal.task||"").trim();
+      if(task.length<20)throw new Error("The exact task attached to this approved quote is unavailable. No run was queued.");
+      const approvedText="[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: "+proposal.role+"\nApproved allocation: "+Math.round(proposal.allocated_seconds/60)+" minutes\n\nApproved task:\n"+task;
+      const launchKey="run:"+proposal.proposal_id;
+      if(!agentProposalRequests.current.has(launchKey))agentProposalRequests.current.set(launchKey,newRequestId());
+      const queued=await send(approvedText,null,null,agentProposalRequests.current.get(launchKey),proposal.proposal_id);
+      if(!queued)throw new Error("Approval is saved, but JD could not confirm the specialist run was queued. You can retry this approved assignment.");
+      setAgentProposals(current=>({...current,[item.id]:{...proposal,status:"submitted",launching:false,error:null}}));
+    }catch(error){setAgentProposals(current=>({...current,[item.id]:{...proposal,status:"approved",launching:false,error:error?.message||"Could not queue approved agent"}}));}
+  };
+  const decideAgentProposal = async (item,proposal,decision) => {
+    setAgentProposals(current=>({...current,[item.id]:{...proposal,decisionLoading:true}}));
+    const decisionKey="decision:"+proposal.proposal_id+":"+decision;
+    if(!agentProposalRequests.current.has(decisionKey))agentProposalRequests.current.set(decisionKey,newRequestId());
+    try{
+      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:decision==="approve"?"agent.proposal.approve":"agent.proposal.decline",confirm:true,requestId:agentProposalRequests.current.get(decisionKey),proposalId:proposal.proposal_id}});
+      if(error||data?.error){let message=data?.error||error?.message||"The approval decision was not confirmed.";try{const detail=await error?.context?.json?.();if(detail?.error)message=detail.error;}catch{}throw new Error(message);}
+      if(decision==="decline"){setAgentProposals(current=>({...current,[item.id]:{...proposal,status:"declined"}}));return;}
+      if(data?.receipt?.status!=="approved")throw new Error("Approval was not confirmed by the database.");
+      setAgentProposals(current=>({...current,[item.id]:{...proposal,status:"approved"}}));
+      await launchApprovedAgent(item,{...proposal,status:"approved"});
+    }catch(error){setAgentProposals(current=>({...current,[item.id]:{...proposal,error:error?.message||"Approval could not be confirmed"}}));}
+  };
+
+  const cancelExecution = async (item) => {
+    if(!item?.jobId)return;
+    setMessages(current=>current.map(m=>m.jobId===item.jobId?{...m,cancelling:true}:m));
+    try{
+      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"execution.job.cancel",jobId:item.jobId}});
+      if(error||data?.error||data?.job?.status!=="cancelled")throw new Error(data?.error||"Cancellation was not confirmed");
+      setMessages(current=>current.map(m=>m.jobId===item.jobId?{...m,cancelling:false,jobStatus:"cancelled",run:{...(m.run||{}),status:"cancelled"}}:m));
+      if(conversationId)void loadConversation(conversationId);
+    }catch{
+      setMessages(current=>current.map(m=>m.jobId===item.jobId?{...m,cancelling:false}:m));
+      setError("JD could not confirm that this run stopped. Refresh its execution status before assuming it was cancelled.");
+    }
+  };
+  const copyPrompt = async (value) => {
+    try{await navigator.clipboard.writeText(String(value||""));}catch{setError("Prompt could not be copied. Check clipboard permissions.");}
+  };
+  const retryPrompt = (item) => {
+    const prompt=String(item?.content||"").trim();
+    if(!prompt)return;
+    send(prompt,conversationId,null,newRequestId());
+  };
+  const branchConversation = async () => {
+    if(!conversationId)return;
+    try{
+      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"conversation.branch",conversationId}});
+      if(error||!data?.conversationId)throw new Error(data?.error||"Branch creation failed");
+      await loadConversation(data.conversationId);
+      await loadHistory();
+    }catch{setError("Could not create a separate conversation branch. The original conversation is unchanged.");}
+  };
+
+  const newConversation = () => {
+    if (sending) return;
+    conversationSequence.current++;setOpeningId(null);setHistoryError("");
+    rememberConversation(null);setHistoryCursor(null);setEarlierLoading(false);
+    setConversationId(null); conversationIdRef.current = null; conversationCreationRef.current = null; setMessages([]); setDraft(""); setError(""); setHistoryOpen(false);setShowConnectors(false);setSelectedConnectorId(null);onReturnHome?.();
+  };
+  const handledNavigation = useRef(null);
+  const subviewOpen = Boolean(showConnectors || historyOpen || showRuns || showWorkforce || showUsage || showDepartments || showReview);
+  useEffect(() => {
+    onSubviewChange?.(subviewOpen);
+  }, [subviewOpen, onSubviewChange]);
+  useEffect(() => () => { onSubviewChange?.(false); }, [onSubviewChange]);
+  useEffect(() => {
+    if (!navigationRequest || handledNavigation.current === navigationRequest) return;
+    handledNavigation.current = navigationRequest;
+    const view = navigationRequest.view;
+    setShowReview(view === "review"); setShowUsage(view === "usage");
+    setShowRuns(view === "runs"); setShowWorkforce(view === "workforce"); setShowDepartments(view === "departments");
+    if(view !== "connectors")setSelectedConnectorId(null);
+    setShowConnectors(view === "connectors");
+    conversationSequence.current++;setOpeningId(null);
+    setHistoryOpen(view === "history");
+    if(view === "history")void loadHistory();
+    if (view === "new") newConversation();
+  }, [navigationRequest]);
+
 
   return (
-    <div className="workspace-shell">
-      <WorkspaceSidebar activeNav={activeNav} onNavigate={handleNav} documentsCount={docsCount} workspace={workspace} session={session} onLogout={onLogout} mobileMenuOpen={mobileMenuOpen} onMobileMenu={onMobileMenu} />
-      <div className="workspace-main">
-        <WorkspaceTopbar title="Workspace" workspace={workspace} session={session} onNavigate={onNavigate} onLogout={onLogout} onMobileMenu={onMobileMenu} unreadCount={visibleUnreadCount} onNotificationsOpen={handleNotificationsOpen} />
-        <main className="conversation-page">
-          <div className="conversation-topline">
-            <div>
-              <div className="workspace-eyebrow">WORKSPACE / CONVERSATION</div>
-              <h1>{activeBusinessRoute?.name || workspace?.name || businessName || 'Your workspace'}</h1>
-            </div>
-            <div className="conversation-top-actions">
-              <button type="button" className="workspace-button workspace-button-secondary" onClick={handleNewChat}><Plus size={15} /> New conversation</button>
-              <div className="conversation-context-menu" ref={contextMenuRef}>
-                <button type="button" className="workspace-icon-button" aria-label="Conversation options" aria-expanded={contextMenuOpen} onClick={() => setContextMenuOpen(open => !open)}><Wrench size={16} /></button>
-                {contextMenuOpen && <div className="conversation-context-dropdown" role="menu">
-                  <button type="button" role="menuitem" disabled={!messages.length || exportingConversation} onClick={handleExportConversation}><FileText size={14} />{exportingConversation ? 'Exporting…' : 'Export conversation'}</button>
-                  <button type="button" role="menuitem" disabled={creatingBusiness} onClick={handleCreateBusiness}><BriefcaseBusiness size={14} />{creatingBusiness ? 'Creating…' : 'Create business'}</button>
-                </div>}
-              </div>
-            </div>
+    <div className={`jd-command reference-command jd-conversation${messages.length===0 ? " is-empty" : ""}`}>
+      {showConnectors ? <Suspense fallback={<div className="jd-hub"><div className="jd-muted">Loading connectors...</div></div>}><ConnectorDirectory key={selectedConnectorId||"all"} initialConnectorId={selectedConnectorId} organizationName={organizationName} role={user?.role} onBack={()=>{setShowConnectors(false);setSelectedConnectorId(null);onReturnHome?.();}}/></Suspense> : historyOpen ? <Suspense fallback={<div className="jd-hub"><div className="jd-muted">Loading conversations...</div></div>}><ConversationHistory conversations={conversations} loading={historyLoading} error={historyError} openingId={openingId} currentId={conversationId}
+        onOpen={loadConversation} onRefresh={loadHistory} onNew={newConversation} onBack={()=>{conversationSequence.current++;setOpeningId(null);setHistoryOpen(false);onReturnHome?.();}}/></Suspense> : (
+      <section className="jd-main">
+        <header className="jd-top">
+          <div className="jd-top-left">
+            <button className="jd-icon-btn" type="button" aria-label="Toggle sidebar" onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen?<PanelLeftClose size={17}/>:<Menu size={18}/>}</button>
+            <div><div className="jd-top-title">James-Denning</div><div className="jd-top-sub">{organizationName}</div></div>
           </div>
-          <div className={`conversation-layout ${hasMessages ? 'has-messages' : 'is-empty'}`}>
-            <section className="conversation-column" aria-label="Conversation">
-              {conversationMissing && <WorkspaceActivationRequired title="Conversation unavailable" message="This conversation does not belong to the active workspace or could not be loaded. Start a new conversation to continue." onNavigate={onNavigate} />}
-              <div className={`conversation-scroll ${!hasMessages ? 'conversation-scroll-empty' : ''}`} ref={scrollContainerRef} onScroll={handleScroll}>
-                {!hasMessages && !messagesLoading ? (
-                  <div className="conversation-welcome">
-                    <div className="conversation-welcome-mark"><Sparkles size={24} strokeWidth={1.5} /></div>
-                    <div className="workspace-eyebrow">A WORKFORCE AT YOUR SERVICE</div>
-                    <h2>What are we working on?</h2>
-                    <p>Bring a question, a document, or a business objective.<br />James-Denning will organise the right work around it.</p>
-                    <div className="conversation-suggestions">
-                      {welcomeSuggestions.map(suggestion => {
-                        const Icon = suggestion.icon;
-                        return <button type="button" className="conversation-suggestion" key={suggestion.title} onClick={() => handleSuggestion(suggestion)}><span className="conversation-suggestion-icon"><Icon size={17} strokeWidth={1.5} /></span><span><strong>{suggestion.title}</strong><small>{suggestion.description}</small></span><ChevronRight size={15} /></button>;
-                      })}
+          <div className="jd-status"><span className="jd-dot"/>{sending?"Working through your request":"Workspace connected"}</div>
+        </header>
+        <div className="jd-utility">
+          <div className="jd-conversation-nav" role="group" aria-label="Navigate conversations">
+            <button className="jd-history-trigger" type="button" aria-label="Open menu and conversation history" title="Conversation history" onClick={()=>{setHistoryOpen(true);void loadHistory();}}><History size={16}/></button>
+            <button className="jd-history-trigger" type="button" aria-label="Newer conversation" title="Newer conversation" disabled={!canGoNewerConversation} onClick={()=>stepConversation(-1)}><ChevronUp size={15}/></button>
+            <button className="jd-history-trigger" type="button" aria-label="Older conversation" title="Older conversation" disabled={!canGoOlderConversation} onClick={()=>stepConversation(1)}><ChevronDown size={15}/></button>
+          </div>
+          <span className={"jd-utility-status" + (isWorking ? " is-working" : "")} role="status">{isWorking ? (activeJobCount > 0 ? `Working · ${activeJobCount} run${activeJobCount===1?"":"s"} active` : "Working on your request") : "Workspace Active"}</span>
+        </div><div className="jd-scroll">
+          {historyCursor&&<button className="jd-load-earlier" type="button" disabled={earlierLoading||sending} onClick={()=>loadConversation(conversationId,historyCursor)}>{earlierLoading?"Loading earlier messages…":"Load earlier messages"}</button>}
+          {messages.length===0 ? <div className="jd-welcome">
+            <h1 className="jd-heading">{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
+            <p className="jd-subtitle">{project ? project.name : "What would you like to build or run today?"}</p>
+            <p className="jd-welcome-description">{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Start a conversation, launch a business initiative, or build a software project."}</p>
+            <div className="jd-starter-chips" aria-label="Quick prompts">
+              {(project?.kind === "software"
+                ? [
+                    { label: "Plan architecture & screens", mode: "plan", prompt: `Design the architecture, data model, and user screens for ${project.name}.` },
+                    { label: "Review auth & security", mode: "ask", prompt: `Audit the authentication and tenant isolation requirements for ${project.name}.` },
+                    { label: "Generate feature checklist", mode: "plan", prompt: `Create a step-by-step build checklist for ${project.name}.` },
+                  ]
+                : project
+                ? [
+                    { label: "Draft launch checklist", mode: "plan", prompt: `Create an operational launch checklist with owners for ${project.name}.` },
+                    { label: "Summarise risks & blockers", mode: "ask", prompt: `Review current records and list risks or missing approvals for ${project.name}.` },
+                    { label: "Assign specialist review", mode: "execute", prompt: `Recommend the right specialist analysis for ${project.name}.` },
+                  ]
+                : [
+                    { label: "Plan a new initiative", mode: "plan", prompt: "Help me plan a new business initiative with departments, milestones, and tasks." },
+                    { label: "Review operations & tasks", mode: "ask", prompt: "Check our current operational tasks, pending approvals, and priorities." },
+                    { label: "Design a software build", mode: "plan", prompt: "Design a software application team and architecture blueprint for our organisation." },
+                  ]
+              ).map((chip) => (
+                <button key={chip.label} type="button" className="jd-starter-chip" onClick={() => { setExecutionMode(chip.mode); setDraft(chip.prompt); }}>
+                  {chip.label}
+                </button>
+              ))}
+              {!project && onCreateProject && (
+                <button type="button" className="jd-starter-chip is-project-cta" onClick={() => onCreateProject(draft)}>
+                  New project
+                </button>
+              )}
+              {!project && onOpenProject && recentProjects.slice(0, 2).map((rp) => (
+                <button key={rp.id} type="button" className="jd-starter-chip" onClick={() => onOpenProject(rp, "chat")}>
+                  Open: {rp.name}
+                </button>
+              ))}
+            </div>
+          </div> : <div className="jd-thread">
+            {messages.map((item,index)=><div className={`jd-message ${item.role}`} key={item.id||item.jobId||index}>
+              {item.role==="assistant"&&<div className="jd-message-head"><span className="jd-mini-mark">JD</span> <span className="jd-message-sender">James-Denning</span> {item.pollUnavailable?<span className="jd-job-state is-unavailable">Status unavailable</span>:waitingForAnswer(item)?<span className="jd-job-state is-awaiting">Waiting for your answer</span>:item.jobId&&<span className={"jd-job-state "+String(item.jobStatus||item.run?.status||"queued")}>{({queued:"Queued",planning:"Preparing",running:"Running",retry_wait:"Retrying",completed:"Run complete",partially_completed:"Run complete with notes",failed:"Failed",cancelled:"Cancelled"})[item.jobStatus||item.run?.status]||"Queued"}</span>}</div>}
+              {item.role==="assistant" && item.streaming ? <div className="jd-stream-text">{streamText(item.content)}</div> : item.role==="assistant"&&validateResponse(item.response) ? <StructuredResponse response={item.response} messageId={item.id} scope={taskScope} role={user?.role} answers={messages.filter(m=>m.role==="user"&&m.interaction).map(m=>m.interaction)} disabled={sending||queuePaused} renderMarkdown={renderMessageContent} onReview={()=>setShowReview(true)} onConnectService={entry=>{setSelectedConnectorId(entry?.id||null);setShowConnectors(true);}} onAnswer={(interaction,requestId)=>{const block=item.response.blocks.find(b=>b.id===interaction.blockId);return send(answerText(block,interaction.values),conversationId,interaction,requestId);}}/> : item.content ? renderMessageContent(item.role==="assistant"?decodeResponse(item.content).content:item.content) : null}
+              {item.role==="assistant" && extractAgentDeliverables(item.toolEvents).map((agent,agentIndex)=><section className="jd-agent-deliverable" key={agent.id+"-"+agentIndex} aria-label={"Result from "+agent.role}>
+                <div className="jd-agent-deliverable-head"><span className="jd-agent-avatar">AI</span><span><strong>{agent.role.replace(/\b\w/g,letter=>letter.toUpperCase())}</strong><small>Specialist agent · {agent.status.replaceAll("_"," ")}</small></span>{onOpenPreview&&<button type="button" className="jd-chip" style={{marginLeft:"auto"}} onClick={()=>onOpenPreview()}>Preview</button>}</div>
+                <div className="jd-agent-deliverable-body">{renderMessageContent(agent.report)}</div>
+                <div className="jd-agent-deliverable-foot">Agent output · {agent.scope==="reasoning_only_no_tools"?"Reasoning only; no external research or actions performed":"Execution scope recorded by JD"}{item.specialistUsage&&<> · {Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)}</>}</div>
+              </section>)}
+              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const prompt=messages.slice(0,index).filter(m=>m.role==="user").slice(-1)[0]?.content||"";const recommendation=(prompt.startsWith("[JD APPROVED SPECIALIST RUN]")||prompt.startsWith("[JD TEAM PLANNING PREVIEW]"))?null:recommendSpecialist(prompt);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Create a planning outline only for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}). Outline sequenced tasks, responsibilities, dependencies and approval checkpoints. Do not claim that a team is approved, deployed or executing.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
+              {item.role === "assistant" && !item.streaming && item.toolEvents?.length > 0 && !contextualWorkspace(item.visualWorkspace)?.blocks?.some(b=>b.type==="timeline") && (
+                <div className="jd-execution-drawers">
+                  <details className="jd-execution-drawer">
+                    <summary><span>Activity details</span><span className="jd-execution-drawer-meta">{item.toolEvents.length} {item.toolEvents.length===1?"step":"steps"}</span></summary>
+                    <div className="jd-execution-drawer-body">
+                      {item.toolEvents.map((ev,ei)=><div key={ei} className="jd-execution-drawer-row"><strong>{friendlyActivityLabel(ev.name)}</strong><span>{String(ev.status||"completed").replaceAll("_"," ")}</span></div>)}
                     </div>
-                    <div className="conversation-welcome-note"><ShieldCheck size={14} /><span>Your workspace is private. Actions stay within your permissions.</span></div>
-                  </div>
-                ) : (
-                  <div className="conversation-messages" ref={messageListRef}>
-                    {messagesLoading && <div className="conversation-loading"><Loader2 size={20} className="spin" /><span>Loading conversation…</span></div>}
-                    {visibleMessages.map((message, index) => {
-                      const isUser = message.role === 'user';
-                      const execution = message.metadata?.execution;
-                      const isEditing = editingMessageId === message.id;
-                      const previousMessage = visibleMessages[index - 1];
-                      const nextMessage = visibleMessages[index + 1];
-                      const feedback = feedbackState[message.id] ?? message.metadata?.feedback;
-                      return (
-                        <React.Fragment key={message.id}>
-                          {message.id === unreadMessages[0] && <div className="conversation-unread-marker" data-unread-marker="true"><span>New responses</span></div>}
-                          <article className={`conversation-message ${isUser ? 'is-user' : 'is-assistant'} ${message.metadata?.error ? 'is-error' : ''}`} data-message-id={message.id}>
-                            {!isUser && <div className="conversation-avatar"><Sparkles size={15} strokeWidth={1.6} /></div>}
-                            <div className="conversation-message-content">
-                              <div className="conversation-message-meta">
-                                <span>{isUser ? 'You' : activeSpecialist?.name || 'James-Denning'}</span>
-                                <time dateTime={message.created_at}>{message.created_at ? new Date(message.created_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : ''}</time>
-                              </div>
-                              {isEditing ? (
-                                <div className="conversation-edit-form">
-                                  <textarea ref={editTextareaRef} value={editDraft} onChange={event => setEditDraft(event.target.value)} onKeyDown={event => {if (event.key === 'Escape') cancelEdit(); if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') saveEdit(message)}} aria-label="Edit message" rows={1} />
-                                  <div><button type="button" className="workspace-button workspace-button-secondary" onClick={cancelEdit}>Cancel</button><button type="button" className="workspace-button workspace-button-primary" disabled={!editDraft.trim()} onClick={() => saveEdit(message)}>Save</button></div>
-                                </div>
-                              ) : (
-                                <div className={`conversation-bubble ${isUser ? 'conversation-bubble-user' : ''}`}>
-                                  {isUser ? <p className="conversation-user-text">{message.content}</p> : message.metadata?.processing ? <ProcessingStatus specialist={activeSpecialist} status="Working on your request" /> : message.content ? <Markdown content={message.content} /> : null}
-                                  <AttachmentList attachments={message.attachments || []} onPreview={preview => onOpenAttachment?.(preview)} />
-                                  {message.metadata?.researchJobId && <ResearchResults jobId={message.metadata.researchJobId} workspaceId={workspace?.id} businessId={activeBusinessRoute?.id} onOpenJob={() => onOpenTask?.(message.metadata.researchJobId, 'research')} />}
-                                  {execution && <ExecutionPanel execution={execution} expanded={selectedView !== 'Plan only'} onPlanUpdate={handlePlanUpdate} onComplete={handleCompletePlan} onExport={handleExportPlan} onOpenTask={onOpenTask} />}
-                                  {message.metadata?.toolActivity && <ToolActivityCard activity={message.metadata.toolActivity} />}
-                                  {message.metadata?.manifest && <SpecialistManifest manifest={message.metadata.manifest} />}
-                                </div>
-                              )}
-                              {!message.metadata?.processing && !isEditing && (
-                                <div className={`conversation-message-actions ${isUser ? 'conversation-message-actions-user' : ''}`}>
-                                  {message.metadata?.error ? (
-                                    <button type="button" className="conversation-text-action" disabled={message.metadata.retryable === false || sending} onClick={() => handleRetry(message)}><RotateCcw size={13} /> Retry</button>
-                                  ) : isUser ? (
-                                    <>
-                                      <button type="button" className="conversation-icon-action" aria-label="Copy message" title="Copy message" onClick={() => handleCopyMessage(message)}>{copiedMessageId === message.id ? <CheckCheck size={14} /> : <Copy size={14} />}</button>
-                                      <button type="button" className="conversation-icon-action" aria-label="Edit message" title="Edit message" onClick={() => startEdit(message)}><Pencil size={14} /></button>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <button type="button" className="conversation-icon-action" aria-label="Copy response" title="Copy response" onClick={() => handleCopyMessage(message)}>{copiedMessageId === message.id ? <CheckCheck size={14} /> : <Copy size={14} />}</button>
-                                      <button type="button" className={`conversation-icon-action ${feedback === 'up' ? 'is-selected' : ''}`} aria-label="Good response" aria-pressed={feedback === 'up'} onClick={() => handleFeedback(message, 'up')}><ThumbsUp size={14} /></button>
-                                      <button type="button" className={`conversation-icon-action ${feedback === 'down' ? 'is-selected' : ''}`} aria-label="Poor response" aria-pressed={feedback === 'down'} onClick={() => handleFeedback(message, 'down')}><ThumbsDown size={14} /></button>
-                                      <button type="button" className="conversation-icon-action" aria-label="Regenerate response" title="Regenerate response" disabled={sending} onClick={() => handleRegenerate(message)}><RotateCcw size={14} /></button>
-                                    </>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </article>
-                        </React.Fragment>
-                      );
-                    })}
-                    <div ref={messagesEndRef} />
-                  </div>
-                )}
-                {showScrollButton && <button type="button" className="conversation-scroll-bottom" aria-label="Scroll to latest message" onClick={() => {scrollToBottom(); handleMessagesRead()}}><ArrowDown size={16} /></button>}
-              </div>
-              <div className={`conversation-composer-wrap ${hasMessages ? 'is-docked' : 'is-centered'}`}>
-                {(activeSpecialist || activeBusinessRoute || attachments.length > 0) && (
-                  <div className="conversation-context-row">
-                    {activeSpecialist && <div className="conversation-context-chip"><Sparkles size={13} /><span>{activeSpecialist.name}</span><button type="button" aria-label={`Remove ${activeSpecialist.name}`} onClick={removeSpecialist}><X size={13} /></button></div>}
-                    {activeBusinessRoute && <div className="conversation-context-chip"><BriefcaseBusiness size={13} /><span>{activeBusinessRoute.name}</span><button type="button" aria-label={`Remove ${activeBusinessRoute.name}`} onClick={removeBusiness}><X size={13} /></button></div>}
-                    {attachments.map((file, index) => <div className="conversation-attachment-chip" key={`${file.id || file.name}-${index}`}><span className="conversation-attachment-chip-icon">{file.contentType?.startsWith('image/') ? <ImageIcon size={13} /> : <FileText size={13} />}</span><span title={file.name}>{file.name}</span><small>{file.status === 'uploading' ? 'Uploading…' : AttachmentMeta.formatSize(file.size)}</small><button type="button" aria-label={`Remove ${file.name}`} onClick={() => removeAttachment(index)} disabled={file.status === 'uploading'}><X size={13} /></button></div>)}
-                  </div>
-                )}
-                {uploadingAttachments && <div className="conversation-upload-progress" role="status"><Loader2 size={13} className="spin" /><span>Uploading {attachmentProgress.completed + 1} of {attachmentProgress.total}: {attachmentProgress.name}</span></div>}
-                {attachmentError && <div className="conversation-attachment-error" role="alert"><span>{attachmentError}</span><button type="button" aria-label="Dismiss attachment error" onClick={() => setAttachmentError('')}><X size={13} /></button></div>}
-                <form className={`conversation-composer ${sending ? 'is-sending' : ''}`} onSubmit={handleSubmit}>
-                  <div className="conversation-composer-main">
-                    <textarea ref={textareaRef} value={input} onChange={event => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder={activeSpecialist ? `Ask ${activeSpecialist.name}…` : 'Ask James-Denning anything…'} aria-label="Message James-Denning" rows={1} disabled={composerDisabled} />
-                  </div>
-                  <div className="conversation-composer-bottom">
-                    <div className="conversation-composer-tools">
-                      <button ref={setCompactAttachmentTrigger} type="button" className="conversation-tool-button" aria-label="Attach files" title="Attach files" disabled={composerDisabled || attachments.length >= AttachmentMeta.MAX_FILES_PER_MESSAGE} onClick={() => fileInputRef.current?.click()}><Paperclip size={16} /><span className="conversation-tool-label">Attach</span></button>
-                      <input ref={fileInputRef} type="file" hidden multiple onChange={handleFileSelect} accept={AttachmentMeta.accept} />
-                      <div className="conversation-menu-anchor" ref={modelMenuRef}>
-                        <button type="button" className={`conversation-tool-button ${modelMenuOpen ? 'is-active' : ''}`} aria-expanded={modelMenuOpen} aria-haspopup="listbox" onClick={() => setModelMenuOpen(open => !open)}><CurrentModelIcon size={15} /><span>{currentModelOption.label}</span><ChevronDown size={12} /></button>
-                        {modelMenuOpen && <div className="conversation-model-menu" role="listbox" aria-label="Choose model">{modelType.options.map(option => {const Icon = option.icon; const selected = option.value === currentModel; return <button type="button" role="option" aria-selected={selected} key={option.value} className={selected ? 'is-selected' : ''} onClick={() => {changeModel(option.value); setModelMenuOpen(false)}}><Icon size={15} /><span>{option.label}</span>{selected && <Check size={14} />}</button>})}</div>}
+                  </details>
+                  {item.run?.id && (
+                    <details className="jd-execution-drawer">
+                      <summary><span>Execution records</span><span className="jd-execution-drawer-meta">{String(item.jobStatus||item.run?.status||"recorded").replaceAll("_"," ")}</span></summary>
+                      <div className="jd-execution-drawer-body">
+                        <div className="jd-execution-drawer-row"><strong>Run status</strong><span>{String(item.jobStatus||item.run?.status||"recorded").replaceAll("_"," ")}</span></div>
+                        {item.specialistUsage && <div className="jd-execution-drawer-row"><strong>Specialist time</strong><span>{Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)}</span></div>}
+                        <button type="button" className="jd-execution-drawer-link" onClick={()=>setShowRuns(true)}>Inspect full execution monitor</button>
                       </div>
-                      <div className="conversation-menu-anchor conversation-view-menu" ref={viewMenuRef}>
-                        <button type="button" className={`conversation-tool-button ${viewMenuOpen ? 'is-active' : ''}`} aria-expanded={viewMenuOpen} aria-haspopup="listbox" onClick={() => setViewMenuOpen(open => !open)}><Activity size={15} /><span>{selectedView}</span><ChevronDown size={12} /></button>
-                        {viewMenuOpen && <div className="conversation-view-options" role="listbox" aria-label="Conversation view">{viewOptions.map(option => <button type="button" role="option" aria-selected={selectedView === option} className={selectedView === option ? 'is-selected' : ''} key={option} onClick={() => {setSelectedView(option); setViewMenuOpen(false)}}>{option}{selectedView === option && <Check size={14} />}</button>)}</div>}
-                      </div>
-                    </div>
-                    <div className="conversation-composer-submit">
-                      <span className="conversation-character-count">{input.length > 0 ? `${input.length.toLocaleString()} / 12,000` : 'Enter to send'}</span>
-                      {sending ? <button type="button" className="conversation-send-button is-stop" aria-label="Stop response" onClick={() => toast('The current request will finish before you can send another.')}><Square size={14} fill="currentColor" /></button> : <button type="submit" className="conversation-send-button" aria-label="Send message" disabled={composerDisabled || (!input.trim() && !attachments.length)}><ArrowUp size={17} strokeWidth={1.8} /></button>}
-                    </div>
-                  </div>
-                </form>
-                <div className="conversation-composer-note"><span>James-Denning can make mistakes. Review important work before acting.</span><span className="conversation-document-note">{documentCountLabel}</span></div>
-              </div>
-            </section>
-            {selectedView !== 'Chat' && hasMessages && (
-              <aside className="conversation-context-panel" aria-label="Work plan and context">
-                <div className="conversation-context-panel-header"><div><div className="workspace-eyebrow">WORKFORCE CONTROL CENTRE</div><h2>Work in motion</h2></div><span className="conversation-live-indicator"><i />{multiAgentMode ? 'Coordinated' : 'Direct'}</span></div>
-                <div className="conversation-context-panel-body">
-                  {activeExecution ? <ExecutionPanel execution={activeExecution} expanded onPlanUpdate={handlePlanUpdate} onComplete={handleCompletePlan} onExport={handleExportPlan} onOpenTask={onOpenTask} /> : <div className="conversation-context-empty"><div className="conversation-context-empty-icon"><Activity size={20} strokeWidth={1.5} /></div><h3>A clear view of the work</h3><p>When a request needs coordination, the plan, owners and progress will appear here.</p></div>}
-                  {activeSpecialist && <div className="conversation-context-section"><div className="workspace-eyebrow">ACTIVE SPECIALIST</div><div className="conversation-specialist-card"><div className="conversation-specialist-avatar"><Sparkles size={16} /></div><div><strong>{activeSpecialist.name}</strong><p>{activeSpecialist.role || activeSpecialist.description || 'Specialist support for this workspace.'}</p></div></div></div>}
-                  {activeBusinessRoute && <div className="conversation-context-section"><div className="workspace-eyebrow">BUSINESS CONTEXT</div><div className="conversation-business-card"><BriefcaseBusiness size={16} /><div><strong>{activeBusinessRoute.name}</strong><p>{activeBusinessRoute.description || 'Requests and documents stay connected to this business.'}</p></div></div></div>}
-                  <div className="conversation-context-section conversation-permission-note"><ShieldCheck size={15} /><div><strong>Permission-aware by default</strong><p>Specialists only work within the access you give them. Important actions remain reviewable.</p></div></div>
+                    </details>
+                  )}
                 </div>
-              </aside>
+              )}
+              {item.role === "assistant" && !item.streaming && contextualWorkspace(item.visualWorkspace) && <JDVisualWorkspace key={taskScope+":"+index} ui={item.visualWorkspace} onAnswer={(answer) => send("For the decision above, I choose: " + answer + ". Continue using this choice.")} onTaskToggle={taskRecords.transition} taskRecords={taskRecords.state} taskRole={user?.role} onRefreshTasks={taskRecords.refresh} onViewRuns={()=>setShowRuns(true)} onTaskWork={task=>send(`Review saved operational task ${task.id} (${JSON.stringify(task.title)}). Check its current status, dependencies, inputs and required approvals. Work on the next supported, authorised step using the available tools; if blocked, explain exactly what is needed. Do not treat changing a checklist status as executing the task, do not bypass approval, and do not claim completion without evidence.`)}/>}
+              {item.role === "assistant" && !item.pollUnavailable && !item.content && (item.submitting || ["queued", "planning", "running", "retry_wait"].includes(item.run?.status)) && (
+                <div className="jd-activity" role="status" aria-live="polite">
+                  <div className="jd-activity-title"><span className="jd-activity-dot"/>{item.run?.status === "queued" ? "Getting things ready" : item.run?.status === "retry_wait" ? "Picking up where I left off" : item.toolEvents?.length ? "Working through the details" : "Thinking through your request"}</div>
+                  {item.specialistUsage&&<div className="jd-agent-live-usage">Agent time: {Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s / {Math.floor(item.specialistUsage.allocated_seconds/60)}m · current estimate {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)} · {item.specialistUsage.status.replaceAll("_"," ")}</div>}
+                  {item.toolEvents?.length ? <div className="jd-activity-steps">{[...new Map(item.toolEvents.map((event,i) => [String(event.name||"step")+"-"+String(event.status||"running"),{...event,_key:String(event.name||"step")+"-"+String(event.status||"running")+"-"+i}])).values()].slice(-5).map((event) => {
+                    const status = String(event.status || "running");
+                    const failed = ["failed","outcome_unknown"].includes(status);
+                    const done = status === "completed";
+                    const detail = failed && event.error ? String(event.error).slice(0,180) : null;
+                    return <div className={"jd-activity-step" + (done ? " done" : "") + (failed ? " failed" : "")} key={event._key}><span>{done ? "✓" : failed ? "!" : "·"}</span><span><strong>{friendlyActivityLabel(event.name)}</strong>{detail && <small className="jd-activity-error">{detail}</small>}</span></div>;
+                  })}</div> : <div className="jd-activity-detail">{item.run?.status === "queued" ? "Your original request is saved and waiting for a worker." : item.run?.status === "retry_wait" ? "The worker is retrying this saved request. Your original prompt remains attached." : "JD has accepted your original request. Waiting for a confirmed execution event."}</div>}
+                </div>
+              )}
+              {item.pollUnavailable&&<div className="jd-response-result" role="status">Live status could not be refreshed. The job may still be running; no new execution was requested.<button type="button" onClick={()=>loadConversation(conversationId)}>Refresh conversation</button><button type="button" onClick={()=>setShowRuns(true)}>View execution runs</button></div>}
+              {item.streaming&&!item.pollUnavailable&&<div className="jd-run">JD is writing its response…</div>}
+              <div className="jd-message-actions">
+                {item.role==="user"&&<><button type="button" title="Copy prompt" aria-label="Copy prompt" onClick={()=>copyPrompt(item.content)}><Copy size={13}/>Copy</button><button type="button" title="Retry prompt as a new request" aria-label="Retry prompt" onClick={()=>retryPrompt(item)} disabled={sending||queuePaused}><RotateCcw size={13}/>Retry</button></>}
+                {item.role==="assistant"&&["owner","admin"].includes(user?.role)&&item.jobId&&["queued","retry_wait"].includes(item.jobStatus||item.run?.status)&&<button type="button" title="Stop this queued or waiting execution" aria-label="Stop queued execution" onClick={()=>cancelExecution(item)} disabled={item.cancelling}><Square size={12}/>{item.cancelling?"Stopping…":"Stop"}</button>}
+                {item.role==="assistant"&&item.id===messages.filter(m=>m.role==="assistant").slice(-1)[0]?.id&&conversationId&&<button type="button" title="Branch this conversation" aria-label="Branch conversation" onClick={branchConversation}><GitBranch size={13}/>Branch</button>}
+              </div>
+            </div>)}
+
+          </div>}
+        </div>
+        <div className="jd-compose-wrap">
+          {error&&<div className="jd-error">{error}</div>}
+          <div className="jd-compose">
+            {attachments.length > 0 && (
+              <ul className="jd-attachment-chips" aria-label="Attachments">
+                {attachments.map((item) => {
+                  const AttachmentIcon = attachmentIcons[item.kind] || attachmentIcons.file;
+                  return (
+                    <li key={item.id} className={`jd-attachment-chip is-${item.status}`}>
+                      <AttachmentIcon size={15} aria-hidden="true" />
+                      <span className="jd-attachment-chip-copy">
+                        <strong title={item.name}>{item.name.length > 42 ? item.name.slice(0, 40) + "…" : item.name}</strong>
+                        <small>{formatBytes(item.size)}{item.status === "uploading" ? " · Uploading…" : item.status === "error" ? ` · ${item.error}` : ""}</small>
+                      </span>
+                      <button type="button" className="jd-attachment-chip-remove" aria-label={`Remove ${item.name}`} onClick={() => removeAttachment(item.id)}><XIcon size={13} /></button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <ComposerTools draft={draft} setDraft={setDraft} onSend={()=>send()} isWorking={isWorking} role={user?.role} actions={[]}
+              attachControl={(
+                <>
+                  <input ref={attachmentInputRef} type="file" hidden multiple aria-hidden="true" tabIndex={-1}
+                    accept="image/*,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.ppt,.pptx,.odp,.zip,.tar,.gz"
+                    onChange={handleFilesSelected} />
+                  <button type="button" className="jd-add-tool" aria-label="Attach files" title="Attach files" onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button>
+                </>
+              )}
+              toolbarExtra={
+                <button type="button" className="jd-exec-modes--trigger" aria-haspopup="dialog" aria-label={`Execution mode: ${EXECUTION_MODES.find((m) => m.id === executionMode)?.label || executionMode}. Change mode`} title={EXECUTION_MODES.find((m) => m.id === executionMode)?.hint || "Execution mode"} onClick={() => setShowModeSheet(true)}>
+                  <span className="jd-mode-trigger-dot" aria-hidden="true" />
+                  {EXECUTION_MODES.find((m) => m.id === executionMode)?.label || executionMode}
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+              }
+              onNavigate={view=>{setShowConnectors(view==="connectors");setShowReview(view==="review");setShowRuns(view==="runs");setShowWorkforce(view==="workforce");setShowUsage(false);setShowDepartments(false);}}>
+              <div style={{display:"flex",alignItems:"center",gap:7}}>{speechRecognitionSupported && <button className={"jd-mic"+(listening?" is-listening":"")} type="button" aria-pressed={listening} aria-label={listening?"Stop dictation":"Dictate prompt with microphone"} title={listening?"Stop dictation":"Dictate with microphone"} disabled={isWorking} onClick={toggleDictation}><Mic size={16} aria-hidden="true"/></button>}{isWorking && draft.trim() && <button className="jd-pause" type="button" disabled={queuePaused} onClick={()=>send()}>Send alongside</button>}<button className="jd-send" type="button" disabled={isWorking ? false : (!draft.trim() || queuePaused || attachmentsBlocking(attachments))} title={attachmentsBlocking(attachments) ? "Wait for uploads to finish, or remove failed attachments, to send" : undefined} onClick={()=>isWorking ? setQueuePaused(value=>!value) : send()} aria-label={isWorking ? (queuePaused ? "Resume new requests" : "Pause new requests") : "Send message"}>{isWorking ? (queuePaused ? <Play size={15}/> : <Pause size={15}/>) : <Send size={17}/>}</button></div>
+            </ComposerTools>
+          </div>
+          <div className="jd-composer-footer-row">
+            <div className="jd-response-style" role="group" aria-label="Preferred response style"><span>Style</span>{[{value:"concise",label:"A · Concise"},{value:"balanced",label:"B · Balanced"},{value:"detailed",label:"C · Detailed"}].map(option=><button key={option.value} type="button" className={responseStyle===option.value?"active":""} aria-pressed={responseStyle===option.value} onClick={()=>setResponseStyle(option.value)}>{option.label}</button>)}</div>
+            {!project && onCreateProject && draft.trim().length >= 4 && (
+              <button type="button" className="jd-save-project-link" onClick={()=>onCreateProject(draft)}>Save as project</button>
             )}
           </div>
-        </main>
-      </div>
-      {skillLaunchRequest && <SkillLaunchModal skill={activeSkill} initialMessage={initialMessage} initialAttachments={activeSkillAttachments} workspace={workspace} business={activeBusinessRoute} specialist={selectedSpecialist} enabledSkills={enabledSkills} onLaunch={handleSkillLaunch} onClose={() => setSkillLaunchRequest(null)} />}
-      {researchLaunchRequest && <ResearchBriefModal initialBrief={typeof researchLaunchRequest === 'string' ? researchLaunchRequest : researchLaunchRequest?.brief} workspace={workspace} business={activeBusinessRoute} submitting={creatingResearch} onSubmit={handleResearchLaunch} onClose={() => setResearchLaunchRequest(null)} />}
+            {activeSends>0&&<div className="jd-queue-note"><span><strong>{activeSends}</strong> request{activeSends===1?"":"s"} submitting{queuePaused?" · new requests paused":""}</span></div>}
+          <div className="jd-disclaimer">{queuePaused ? "New requests are paused. Running jobs continue in the background — safe to close this tab." : "Runs continue in the background — safe to close this tab."}</div>
+        </div>
+      </section>)}
+      <Suspense fallback={null}>
+        <ModeSheet open={showModeSheet} value={executionMode} onSelect={setExecutionMode} onClose={()=>setShowModeSheet(false)}/>
+        {showRuns && <div className="jd-tool-overlay" role="dialog" aria-modal="true" aria-label="Automation runs"><RunMonitor onClose={()=>{setShowRuns(false);onReturnHome?.();}}/></div>}
+        {showWorkforce && <div className="jd-tool-overlay" role="dialog" aria-modal="true" aria-label="Workforce control centre"><WorkforceControlCentre onClose={()=>{setShowWorkforce(false);onReturnHome?.();}} onHireRequest={(message)=>{setShowWorkforce(false);onReturnHome?.(); setDraft(message);}}/></div>}
+        {showUsage && <div className="jd-tool-overlay" role="dialog" aria-modal="true" aria-label="AI usage"><AgentUsage onClose={()=>{setShowUsage(false);onReturnHome?.();}}/></div>}
+        {showDepartments && <div className="jd-tool-overlay" role="dialog" aria-modal="true" aria-label="Departments"><JDDepartments onClose={()=>{setShowDepartments(false);onReturnHome?.();}}/></div>}
+        {showReview && <ReviewCentre onClose={()=>{setShowReview(false);onReturnHome?.();}} onDecision={(decision,item,data,note)=>{
+          if(item.action_key==="settings.apply"&&decision==="approve")return; // Keep the reviewed diff and explicit Apply action visible.
+          setShowReview(false);
+          const targetConversationId=data?.conversationId||conversationId;
+          if(targetConversationId){
+            setConversationId(targetConversationId);
+            const feedback=note?.trim()? " My feedback: "+note.trim() : "";
+            const followup=decision==="approve"
+              ? data?.execution?.status==="completed"
+                ? "I accepted the proposed business departments and JD completed the approved setup. Please check what now exists and explain the result in plain English."
+                : "I accepted this request, but the system has not confirmed that the change was completed. Check what is available and tell me honestly what happened. Do not claim anything changed without confirmation."
+              : "I rejected the proposed change."+feedback+" Please respond to my feedback, revise the proposal if appropriate, and send the revised version for review.";
+            void send(followup,targetConversationId);
+          }
+        }}/>}
+      </Suspense>
     </div>
   );
 }
-
-export default ChatHome;
