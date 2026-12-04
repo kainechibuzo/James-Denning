@@ -160,12 +160,14 @@ test("finish RPC remains service-role-only with a pinned search path",async()=>{
 
 test("approval decision replay recovers a missing durable job without duplicate release",()=>{
   const replay=automationSource.indexOf("if(result?.idempotent_replay===true)");
-  const release=automationSource.indexOf('admin.rpc("jd_release_approved_execution"',replay);
-  const dispatch=automationSource.indexOf('/functions/v1/jd-execution-worker',replay);
-  const replayReturn=automationSource.indexOf("return json({",replay);
-  assert.ok(replay>=0,"same-actor replay is recognised");
-  assert.ok(release>replay&&release<replayReturn,"replay retries durable release before returning");
-  assert.ok(dispatch>release&&dispatch<replayReturn,"queued replay job can be dispatched before returning");
-  assert.ok(automationSource.includes('["queued","running","completed"].includes(releasedStatus)'),"only an existing durable job state is accepted");
-  assert.ok(automationSource.includes('if(releasedStatus==="queued")'),"only queued jobs are dispatched again");
+  const replayEnd=automationSource.indexOf('if(result?.status==="expired")',replay);
+  const replayBlock=automationSource.slice(replay,replayEnd);
+  const release=replayBlock.indexOf('admin.rpc("jd_release_approved_execution"');
+  const dispatch=replayBlock.indexOf('/functions/v1/jd-execution-worker');
+  const response=replayBlock.lastIndexOf("return json({");
+  assert.ok(replay>=0&&replayEnd>replay,"same-actor replay branch is present");
+  assert.ok(release>=0&&release<response,"replay retries durable release before its response");
+  assert.ok(dispatch>release&&dispatch<response,"queued replay job can be dispatched before the replay response");
+  assert.ok(replayBlock.includes('["queued","running","completed"].includes(releasedStatus)'),"only an existing durable job state is accepted");
+  assert.ok(replayBlock.includes('if(releasedStatus==="queued")'),"only queued jobs are dispatched again");
 });
