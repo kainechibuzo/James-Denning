@@ -111,8 +111,8 @@ try{
       blueSection:!!document.querySelector('.landing-control'),
       laptopSource:document.querySelector('.reference-laptop img')?.currentSrc,
     }));
-    assert.equal(design.paper,'rgb(246, 239, 228)');
-    assert.ok(design.font.includes('JD Caslon Text'));
+    assert.equal(design.paper,'oklch(0.97983 0.00452 78.3)');
+    assert.ok(design.font.includes('JD Marcellus'));
     assert.ok(!design.preview&&design.laptop&&!design.blueSection);
     assert.ok(design.laptopSource.endsWith(width<=760?'dashboard-laptop-front.webp':'dashboard-laptop.webp'));
     await page.getByRole('button',{name:'Operations teams',exact:true}).click();
