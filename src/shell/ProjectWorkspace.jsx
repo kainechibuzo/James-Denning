@@ -215,7 +215,7 @@ export function ProjectPreviewPane({
                 <p className="jd-hub-eyebrow" style={{ marginBottom: 4 }}>
                   {organizationName} · {isSoftware ? "APPLICATION PREVIEW" : "INITIATIVE BLUEPRINT"}
                 </p>
-                <h2 style={{ fontFamily: "'JD Caslon Text', Georgia, serif", fontSize: 26, fontWeight: 500, margin: "0 0 6px" }}>
+                <h2 style={{ fontFamily: "'JD Noto Sans Display', 'Segoe UI', sans-serif", fontSize: 26, fontWeight: 500, margin: "0 0 6px" }}>
                   {previewConfig.headline || project.name}
                 </h2>
                 <p style={{ fontSize: 13, color: "var(--jd-muted)", lineHeight: 1.65, margin: 0, maxWidth: 640 }}>
@@ -318,12 +318,12 @@ export function ProjectPreviewPane({
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
                   <div className="jd-sheet-card">
                     <div style={{ fontSize: 12, fontWeight: 700 }}>Project Threads</div>
-                    <div style={{ fontSize: 22, fontFamily: "'JD Caslon Text', Georgia, serif" }}>{conversations.length}</div>
+                    <div style={{ fontSize: 22, fontFamily: "'JD Noto Sans Display', 'Segoe UI', sans-serif" }}>{conversations.length}</div>
                     <p style={{ fontSize: 11, color: "var(--jd-muted)", margin: 0 }}>Conversations linked to this initiative</p>
                   </div>
                   <div className="jd-sheet-card">
                     <div style={{ fontSize: 12, fontWeight: 700 }}>Organisation Memory</div>
-                    <div style={{ fontSize: 22, fontFamily: "'JD Caslon Text', Georgia, serif" }}>{memory.length}</div>
+                    <div style={{ fontSize: 22, fontFamily: "'JD Noto Sans Display', 'Segoe UI', sans-serif" }}>{memory.length}</div>
                     <p style={{ fontSize: 11, color: "var(--jd-muted)", margin: 0 }}>Confirmed business context items</p>
                   </div>
                 </div>
