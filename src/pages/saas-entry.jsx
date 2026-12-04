@@ -12,8 +12,24 @@ export function EmailAuthPage({mode="signin",initialError="",onBack,onAuthentica
  const configurationMissing=db.isConfigured===false;
  const submit=async e=>{e.preventDefault();setError("");setMessage("");if((view!=="update"&&view!=="invite-sent"&&!email.trim())){setError("Enter your email address.");return}if(!password&&view!=="reset"&&view!=="signup"&&view!=="invite-sent"){setError(view==="update"?"Create a new password to continue.":"Enter your password.");return}if(view==="signup"&&(!name.trim()||!org.trim())){setError("Add your name and organization name.");return}if(view==="update"&&password.length<10){setError("Choose a password with at least 10 characters.");return}if(view==="update"&&password!==confirmPassword){setError("Your passwords do not match.");return}setBusy(true);try{
   if(view==="reset"){const r=await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(),{redirectTo:window.location.origin});if(r.error)throw r.error;setMessage("If an account exists for that address, a password reset link is on its way.");return}
-  if(view==="update"){const u=await supabase.auth.updateUser({password});if(u.error)throw u.error; if(window.location.search.includes("invite=1")) window.history.replaceState({},document.title,window.location.pathname); const a=await supabase.auth.getSession();if(!a.data.session?.user)throw new Error("Password updated. Please sign in again.");const p=await supabase.from("profiles").select("*").eq("id",a.data.session.user.id).single();if(p.error||!p.data?.school_id)throw new Error("Password updated. Please sign in again.");const s=await db.getSchool(p.data.school_id);if(s.error||!s.data)throw new Error("Password updated. Please sign in again.");onAuthenticated({session:a.data.session,user:a.data.session.user,profile:p.data,school:s.data});return}
-  if(view==="signup"){const r=await db.createSchoolSignup({name:org.trim(),admin_name:name.trim(),admin_email:email.trim().toLowerCase(),redirect_to:"https://james-denning-james-projects-57651351.vercel.app"});if(r.error)throw new Error(r.error.message||"Workspace creation failed.");setView("invite-sent");setMessage("Your workspace has been created. Check your inbox for an invitation link to verify your email and set your password.");return}
+  if(view==="update"){
+   const before=await supabase.auth.getSession();
+   if(before.error)throw before.error;
+   if(!before.data.session?.user)throw new Error("Your invitation or reset session is missing. Request a fresh link and open it in the same browser.");
+   const verified=await supabase.auth.getUser();
+   if(verified.error||!verified.data?.user||verified.data.user.id!==before.data.session.user.id)throw new Error("Your invitation session could not be verified. Request a fresh link.");
+   const u=await supabase.auth.updateUser({password});
+   if(u.error)throw u.error;
+   window.history.replaceState({},document.title,window.location.pathname);
+   const a=await supabase.auth.getSession();
+   if(!a.data.session?.user)throw new Error("Password updated, but the session ended. Sign in again.");
+   const p=await supabase.from("profiles").select("*").eq("id",a.data.session.user.id).single();
+   if(p.error||!p.data?.school_id)throw new Error("Password updated, but no workspace is linked to this account. Contact your administrator.");
+   const s=await db.getSchool(p.data.school_id);
+   if(s.error||!s.data)throw new Error("Password updated, but your workspace could not be loaded. Contact your administrator.");
+   onAuthenticated({session:a.data.session,user:a.data.session.user,profile:p.data,school:s.data});return
+  }
+  if(view==="signup"){const r=await db.createSchoolSignup({name:org.trim(),admin_name:name.trim(),admin_email:email.trim().toLowerCase(),redirect_to:window.location.origin});if(r.error)throw new Error(r.error.message||"Workspace creation failed.");setView("invite-sent");setMessage("Your workspace has been created. Check your inbox for an invitation link to verify your email and set your password.");return}
   const a=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});if(a.error)throw a.error;
   const p=await supabase.from("profiles").select("*").eq("id",a.data.user.id).single();if(p.error||!p.data)throw new Error("Your account is not linked to an organisation workspace yet. Contact your workspace administrator.");
   if(!p.data.school_id)throw new Error("Your account is not connected to a workspace yet.");
