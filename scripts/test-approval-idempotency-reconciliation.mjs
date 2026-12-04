@@ -158,15 +158,13 @@ test("finish RPC remains service-role-only with a pinned search path",async()=>{
   assert.equal(config.prosecdef,true);assert.ok(config.proconfig.includes('search_path=""'));
 });
 
-test("automation replay exits before release, provisioning or worker dispatch",()=>{
-  const replay=automationSource.indexOf('if(result?.idempotent_replay===true)');
-  const release=automationSource.indexOf('jd_release_approved_execution',replay);
-  const provision=automationSource.indexOf('jd_provision_approved_departments',replay);
-  const dispatch=automationSource.indexOf('/functions/v1/jd-execution-worker',replay);
-  assert.ok(replay>=0,"idempotent replay guard is present");
-  assert.ok(release>replay,"release path follows the replay guard");
-  assert.ok(provision>replay,"provisioning path follows the replay guard");
-  assert.ok(dispatch>replay,"worker dispatch follows the replay guard");
-  assert.ok(automationSource.includes("JD_APPROVAL_DECISION_ATTEMPT"));
-  assert.ok(automationSource.includes("JD_APPROVAL_DECISION_REPLAY"));
+test("approval retries reach the idempotent durable release path",()=>{
+  const decision=automationSource.indexOf('admin.rpc("jd_decide_approval"');
+  const release=automationSource.indexOf('admin.rpc("jd_release_approved_execution"');
+  const dispatch=automationSource.indexOf('/functions/v1/jd-execution-worker');
+  assert.ok(decision>=0,"approval decision is recorded through the guarded RPC");
+  assert.ok(release>decision,"approved retries can reach the durable release RPC");
+  assert.ok(dispatch>release,"worker dispatch follows confirmed durable release");
+  assert.ok(!automationSource.includes('if(result?.idempotent_replay===true)'),"replay must not return before idempotent release recovery");
+  assert.ok(automationSource.includes("execution_status!==\"queued\""),"the handler requires a confirmed queued job before dispatch");
 });
