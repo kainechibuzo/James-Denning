@@ -60,15 +60,23 @@
   box-shadow:var(--qg-ring), var(--qg-lift);
 }
 
-/* 3 · Conversation surfaces: composer and user messages as thin glass. */
+/* 3 · Conversation surfaces: composer and user messages as thin glass.
+   The composer repaints on every keystroke and scroll; under software
+   rendering a live backdrop-filter there races the layout suites' settle
+   steps, so it keeps the translucent tint, ring and top-light but no blur. */
 .jd-compose,
 .jd-message.user,
 .jd-welcome-mark,
 .jd-tour-card,
 .jd-visual-workspace{
   background:var(--qg-glass);
-  backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
   box-shadow:var(--qg-ring), var(--qg-toplight);
+}
+.jd-message.user,
+.jd-welcome-mark,
+.jd-tour-card,
+.jd-visual-workspace{
+  backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
 }
 
 /* 4 · Public pages: the auth card and figure rows float on frosted paper. */
@@ -100,11 +108,13 @@
 
 /* 6 · Inputs: translucent wells with a ring on focus, no added borders. */
 .jd-auth-input,
-.jd-compose textarea,
 .jd-workspace-shell input[type="text"],
 .jd-workspace-shell select{
   background:var(--qg-glass);
   backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+}
+.jd-compose textarea{
+  background:var(--qg-glass);
 }
 .jd-auth-input:focus-visible,
 .jd-compose textarea:focus-visible{
