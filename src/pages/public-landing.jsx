@@ -4,6 +4,7 @@ import { HeritageTile, HeritageWordmark, HeritageRule } from "../components/refe
 import "../styles/reference-design.css";
 import "../styles/landing-growth.css";
 import "../styles/landing-heritage.css";
+import "../styles/liquid-glass.css";
 
 function LandingBrand(){return <span className="landing-brand"><HeritageTile size={38}/><span><HeritageWordmark/><HeritageRule compact/></span></span>;}
 
@@ -84,7 +85,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
       <section className="reference-hero" id="top">
         <div className="reference-hero-copy">
           <p className="landing-eyebrow">YOUR BUSINESS. LESS BUSYWORK.</p>
-          <h1>Run. Monitor.<br/><em>Grow.</em></h1>
+          <h1>Run. Monitor.<br/><em className="jd-swash">Grow.</em></h1>
           <HeritageRule/>
           <p className="reference-lead">Meet James-Denning, your AI-powered operations assistant. Bring scattered tasks, business records and decisions into one conversation. Know what needs attention. Prepare the next step. Keep control of what happens next.</p>
           <div className="reference-hero-actions">
@@ -103,7 +104,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
         <article><span className="reference-feature-icon"><Layers3 aria-hidden="true"/></span><h2>Workflows</h2><p>Keep everyday operations, approvals and team workflows moving with less friction.</p></article>
       </section>
       <section className="landing-use-cases" aria-labelledby="use-cases-title">
-        <div className="landing-section-heading"><p className="landing-eyebrow">BUILT AROUND YOUR WORK</p><h2 id="use-cases-title">A clearer day starts<br/>with a better question.</h2><p>You don’t need another dashboard to watch. You need a way to turn what you know into what you do next.</p></div>
+        <div className="landing-section-heading"><p className="landing-eyebrow">BUILT AROUND YOUR WORK</p><h2 id="use-cases-title">A clearer day starts<br/><em>with a better question.</em></h2><p>You don’t need another dashboard to watch. You need a way to turn what you know into what you do next.</p></div>
         <div className="landing-scenario">
           <div className="landing-scenario-tabs" aria-label="Explore use cases">{scenarios.map((item,index)=><button key={item.name} type="button" aria-pressed={scenario===index} onClick={()=>{setScenario(index);setSelectedDemoChoice(0);}}>{item.name}</button>)}</div>
           <div className="landing-demo" aria-live="polite">
@@ -171,7 +172,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
         </div>
       </section>
       <section id="how-it-works" className="landing-how" aria-labelledby="how-title">
-        <div className="landing-section-heading"><p className="landing-eyebrow">FROM A QUESTION TO A NEXT STEP</p><h2 id="how-title">One conversation.<br/>A more organised business.</h2></div>
+        <div className="landing-section-heading"><p className="landing-eyebrow">FROM A QUESTION TO A NEXT STEP</p><h2 id="how-title">One conversation.<br/><em>A more organised business.</em></h2></div>
         <div className="landing-steps">{[
           [MessageSquare,"01","Tell JD what matters","Ask a question, describe a goal or bring the records you want to work with."],
           [ClipboardCheck,"02","Review the plan","Inspect proposed tasks, changes and decisions. Keep approval in the hands of the right people."],
@@ -184,8 +185,8 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
         ["Do I need a fixed department structure?","No. Start with the way your business works. Review proposed roles and workspace changes before adopting them; you don’t need to invent departments just to use JD."],
         ["How does billing work?","The platform has its own billing. AI employee usage is additional and separate. Review the applicable plan and usage terms before enabling paid work; this page does not quote a price or promise free usage."],
       ].map(([question,answer])=><details key={question}><summary>{question}<span aria-hidden="true">+</span></summary><p>{answer}</p></details>)}</div></section>
-      <section className="landing-final-cta"><p className="landing-eyebrow">MAKE ROOM FOR THE WORK THAT MATTERS</p><h2>Less chasing.<br/><em>More moving forward.</em></h2><p>Bring your next business question to James-Denning.</p><button className="reference-primary" onClick={onGetStarted}>Start your workspace <ArrowRight size={18} aria-hidden="true"/></button><button className="landing-signin" onClick={onSignIn}>Already have an account? Sign in</button></section>
-      <footer className="landing-footer"><LandingBrand/><span>Your organisation, one conversation.</span><a href="#top">Back to top ↑</a></footer>
+      <section className="landing-final-cta"><p className="landing-eyebrow">MAKE ROOM FOR THE WORK THAT MATTERS</p><h2>Less chasing.<br/><em className="jd-swash">More moving forward.</em></h2><p>Bring your next business question to James-Denning.</p><button className="reference-primary" onClick={onGetStarted}>Start your workspace <ArrowRight size={18} aria-hidden="true"/></button><button className="landing-signin" onClick={onSignIn}>Already have an account? Sign in</button></section>
+      <footer className="landing-footer"><LandingBrand/><span>Your organisation, <span className="jd-script-accent">one conversation.</span></span><a href="#top">Back to top ↑</a></footer>
     </div>
   </main>;
 }
