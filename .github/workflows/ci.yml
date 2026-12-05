@@ -357,12 +357,20 @@ jobs:
           test -x "$CHROMIUM_EXECUTABLE_PATH"
           echo "CHROMIUM_EXECUTABLE_PATH=$CHROMIUM_EXECUTABLE_PATH" >> "$GITHUB_ENV"
       - name: Run complete Chromium suite
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           out=$(bash -c '${{ matrix.suite.command }}' 2>&1); code=$?
           echo "$out" | tail -80
           if [ $code -ne 0 ]; then
-            echo "$out" | sed -e 's/\x1b\[[0-9;]*m//g' | tail -30 | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::error::${line}"
-            done
+            body=$(echo "$out" | sed -e 's/\x1b\[[0-9;]*m//g' | tail -40)
+            pr=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" | head -c 4000 | grep -o '"number": *[0-9]*' | head -1 | grep -o '[0-9]*')
+            if [ -n "$pr" ]; then
+              printf '{"body":"CI probe %s [%s] exit=%s\n```\n%s\n```"}' "${GITHUB_RUN_ID}" "${{ matrix.suite.name }}" "$code" "$body" \
+                | python3 -c 'import json,sys; d=json.load(sys.stdin); d["body"]=d["body"][:30000]; print(json.dumps(d))' \
+                | curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+                  -d @- "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" > /dev/null
+            fi
           fi
           exit $code
