@@ -1,3 +1,4 @@
+import {contrastAudit} from './fixtures/contrast-audit.mjs';
 // Regression for supplied mobile screenshots: real shell + populated history,
 // synthetic read-only records. No production services or execution claims.
 import assert from 'node:assert/strict';
@@ -40,21 +41,11 @@ try{for(const width of [320,393,708,1280]){
   if(theme==='dark')await page.getByRole('button',{name:'Switch to dark mode',exact:true}).click();
   assert.equal(await details.getAttribute('open'),null);
   assert.equal(await page.getByRole('button',{name:'Refresh task records',exact:true}).isVisible(),false);
-  // Check actual rendered foreground/background contrast, including placeholder.
-  const contrast=await page.evaluate(()=>{
-   const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
-   const lum=c=>c.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
-   const ratio=(a,b)=>{const x=lum(rgb(a)),y=lum(rgb(b));return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
-   const canvas=getComputedStyle(document.querySelector('.jd-command')).backgroundColor;
-   const selectors=['.jd-markdown','.jd-markdown h2','.jd-markdown strong','.jd-markdown a','.jd-message-head','.jd-disclaimer'];
-   const measures=selectors.map(selector=>{const el=document.querySelector(selector);if(!el)throw Error('Missing contrast target '+selector);return{selector,ratio:ratio(getComputedStyle(el).color,canvas)};});
-   const input=document.querySelector('.jd-compose textarea'),composer=getComputedStyle(document.querySelector('.jd-compose'));
-   measures.push({selector:'placeholder',ratio:ratio(getComputedStyle(input,'::placeholder').color,composer.backgroundColor)});
-   measures.push({selector:'input',ratio:ratio(getComputedStyle(input).color,composer.backgroundColor)});
-   return{measures,inputBackground:getComputedStyle(input).backgroundColor,inputFont:parseFloat(getComputedStyle(input).fontSize)};
-  });
-  for(const item of contrast.measures)assert.ok(item.ratio>=4.5,`${theme} ${width} ${item.selector} contrast ${item.ratio}`);
-  assert.equal(contrast.inputBackground,'rgba(0, 0, 0, 0)');assert.ok(contrast.inputFont>=16);
+  // Audit every visible text node and form placeholder on the real composited surfaces.
+  const contrast=await contrastAudit(page,'.jd-command');
+  assert.deepEqual(contrast.findings,[],`${theme} ${width} conversation contrast`);
+  const composer=await page.evaluate(()=>{const input=document.querySelector('.jd-compose textarea'),surface=getComputedStyle(document.querySelector('.jd-compose'));return{inputBackground:getComputedStyle(input).backgroundColor,inputFont:parseFloat(getComputedStyle(input).fontSize),composerBackground:surface.backgroundColor};});
+  assert.equal(composer.inputBackground,'rgba(0, 0, 0, 0)');assert.ok(composer.inputFont>=16);
   await page.locator('.jd-scroll').evaluate(e=>e.scrollTop=0);await save('response-'+theme);
   await details.locator('summary').focus();await page.keyboard.press('Enter');assert.equal(await details.getAttribute('open'),'');
   assert.equal(await page.getByRole('button',{name:'Refresh task records',exact:true}).isVisible(),true);
@@ -89,7 +80,7 @@ try{for(const width of [320,393,708,1280]){
  await page.locator('#questions summary').filter({hasText:'Will JD complete every task automatically?'}).click();
  assert.equal(await page.getByText('No. A checklist is a set of records, not a promise of autonomous completion.',{exact:false}).isVisible(),true);
  await save('landing');
- await page.getByRole('button',{name:'Start your workspace',exact:true}).click();await page.locator('.jd-auth-card').waitFor();
+ await page.getByRole('button',{name:'Create your workspace',exact:true}).first().click();await page.locator('.jd-auth-card').waitFor();
  assert.deepEqual(errors,[]);await page.close();
 }}finally{if(dir)writeFileSync(resolve(dir,'conversation-results.json'),JSON.stringify(results,null,2)+'\n');await browser.close();}
 console.log(`${results.length} populated conversation / sidebar / landing checks passed.`);

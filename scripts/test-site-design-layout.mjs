@@ -40,10 +40,10 @@ try{for(const width of [320,393,1280]){
    // Heritage colours are intentional, not legacy accent leakage. Resolve
    // tokens to RGB so this audit follows the shared light/dark palette.
    const probe=document.createElement('span');document.body.append(probe);
-   const approved=new Set(['#2b3447','#313c52','#1e2a42','#8d2f26'].map(value=>{probe.style.color=value;return getComputedStyle(probe).color;}));
-   for(const token of ['--jd-paper','--jd-paper-raised','--jd-paper-sunk','--jd-paper-deep','--jd-ink','--jd-ink-heading','--jd-ink-soft','--jd-ink-muted','--jd-rule-navy']){
-    probe.style.color=`var(${token})`;approved.add(getComputedStyle(probe).color);
-   }
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const context=canvas.getContext('2d',{willReadFrequently:true});
+   const approved=new Set();const approve=value=>{probe.style.color=value;const color=getComputedStyle(probe).color;approved.add(color);context.clearRect(0,0,1,1);context.fillStyle=color;context.fillRect(0,0,1,1);const pixel=context.getImageData(0,0,1,1).data;approved.add(`rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`);};
+   ['#2b3447','#313c52','#1e2a42','#8d2f26'].forEach(approve);
+   for(const token of ['--jd-paper','--jd-paper-raised','--jd-paper-sunk','--jd-paper-deep','--jd-ink','--jd-ink-heading','--jd-ink-soft','--jd-ink-muted','--jd-rule-navy'])approve(`var(${token})`);
    probe.remove();
    for(const e of document.querySelectorAll('button,input,select,textarea,h1,h2,h3,section,article')){
     if(!e.getClientRects().length)continue;
@@ -57,6 +57,14 @@ try{for(const width of [320,393,1280]){
   assert.ok(measurement.documentWidth<=width,`${name}: page overflow ${JSON.stringify(measurement)}`);
   assert.ok(!measurement.mainWidth||measurement.mainScroll<=measurement.mainWidth+1,`${name}: clipped workspace ${JSON.stringify(measurement)}`);
   assert.deepEqual(measurement.paletteViolations,[],`${name}: legacy colour`);
+  if(name==='auth-signin'&&[393,1280].includes(width)){
+   const material=await page.evaluate(()=>{const card=document.querySelector('.jd-auth-card'),style=getComputedStyle(card);return{glass:style.backdropFilter,shadow:style.boxShadow,motion:style.animationName,storyOpacity:getComputedStyle(document.querySelector('.jd-auth-story-copy')).opacity};});
+   assert.match(material.glass,/blur\(/,`${name}: authentication uses real backdrop filtering`);assert.notEqual(material.shadow,'none');assert.equal(material.motion,'jd-auth-card-enter');assert.equal(material.storyOpacity,'1',`${name}: the product explanation never fades during motion`);
+   await page.emulateMedia({reducedMotion:'reduce'});
+   const reduced=await page.locator('.jd-auth-card').evaluate(el=>({motion:getComputedStyle(el).animationName,opacity:getComputedStyle(el).opacity,transform:getComputedStyle(el).transform}));
+   assert.equal(reduced.motion,'none');assert.equal(reduced.opacity,'1');assert.equal(reduced.transform,'none',`${name}: reduced-motion content is immediately visible`);
+   await page.emulateMedia({reducedMotion:'no-preference'});await settle();
+  }
   if(dir&&screenshot&&[393,1280].includes(width))await page.screenshot({path:resolve(dir,`${name}-${width}.png`),fullPage:true});
   results.push({name,width,...measurement,result:'PASS'});console.log(`${width} ${name}: PASS`);
   if(themeAudit){
@@ -150,6 +158,42 @@ try{for(const width of [320,393,1280]){
  if(await menuToggle.getAttribute('aria-expanded')==='false')await menuToggle.click();
  await page.locator('#workspace-navigation').getByRole('button',{name:'Switch organisation',exact:true}).click();await check('workspace-switch-dialog',true);await page.getByRole('button',{name:'Stay here'}).click();
  for(const mode of ['signin','signup','reset','update','invite-sent']){await page.evaluate(mode=>window.__mountSite(mode),mode);await check('auth-'+mode,['signin','signup'].includes(mode));}
+ if(width===393&&!themeAudit){
+  // Drive the actual auth handlers against the synthetic client. These are
+  // protocol tests only: no account, email, password update or workspace is created.
+  await page.evaluate(()=>window.__mountSite('signin'));
+  const email=page.getByLabel('Work email',{exact:true}),password=page.getByLabel('Password',{exact:true});
+  await email.fill('OWNER@EXAMPLE.TEST');await password.fill('synthetic-password');
+  await page.getByRole('button',{name:'Show password',exact:true}).click();assert.equal(await password.getAttribute('type'),'text');
+  await page.getByRole('button',{name:'Hide password',exact:true}).click();assert.equal(await password.getAttribute('type'),'password');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('alert').getByText('Synthetic sign-in failure — no live account was contacted.',{exact:true}).waitFor();
+  const signIn=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='auth'&&c.name==='signInWithPassword').at(-1));assert.equal(signIn.args[0].email,'owner@example.test');
+  await page.getByRole('button',{name:'Continue with Google',exact:true}).click();
+  const google=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='auth'&&c.name==='signInWithOAuth').at(-1));
+  assert.equal(google.args[0].provider,'google');assert.equal(google.args[0].options.redirectTo,'http://site.test/?auth=google');assert.equal(google.args[0].options.queryParams.prompt,'select_account');
+  assert.equal(new URL(page.url()).origin,'http://site.test','synthetic OAuth must not contact a live provider');
+  await page.getByRole('button',{name:'Forgot password?',exact:true}).click();await page.getByRole('heading',{name:'Reset your password',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Send reset link',exact:true}).click();await page.getByRole('status').getByText('If an account exists for that address, a password reset link is on its way.',{exact:true}).waitFor();
+  const reset=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='auth'&&c.name==='resetPasswordForEmail').at(-1));assert.equal(reset.args[0],'owner@example.test');
+
+  await page.evaluate(()=>window.__mountSite('signup'));
+  await page.getByLabel('Full name',{exact:true}).fill('Synthetic Owner');await page.getByLabel('Organisation name',{exact:true}).fill('Synthetic Organisation');await page.getByLabel('Work email',{exact:true}).fill('OWNER@EXAMPLE.TEST');
+  await page.evaluate(()=>{window.__authSignupSuccess=true;});await page.getByRole('button',{name:'Send verification email',exact:true}).click();await page.getByRole('heading',{name:'Check your email',exact:true}).waitFor();
+  await page.evaluate(()=>{window.__authSignupSuccess=false;});const signup=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='db'&&c.name==='createSchoolSignup').at(-1));
+  assert.equal(signup.args[0].admin_email,'owner@example.test');assert.equal(signup.args[0].redirect_to,'https://james-denning-james-projects-57651351.vercel.app');
+  await page.locator('.jd-auth-switch').getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
+
+  await page.evaluate(()=>window.__mountSite('update'));
+  const nextPassword=page.getByLabel('New password',{exact:true}),confirm=page.getByLabel('Confirm new password',{exact:true});
+  await nextPassword.fill('short');await confirm.fill('short');await page.getByRole('button',{name:'Create password & continue',exact:true}).click();
+  assert.equal(await nextPassword.evaluate(el=>el.validity.tooShort),true,'native password minimum blocks short updates');
+  await nextPassword.fill('synthetic-long-password');await confirm.fill('different-long-password');await page.getByRole('button',{name:'Create password & continue',exact:true}).click();
+  await page.getByRole('alert').getByText('Your passwords do not match.',{exact:true}).waitFor();
+  await confirm.fill('synthetic-long-password');await page.evaluate(()=>{window.__authUpdateSuccess=true;});await page.getByRole('button',{name:'Create password & continue',exact:true}).click();await page.locator('.reference-workspace-header').waitFor();
+  await page.evaluate(()=>{window.__authUpdateSuccess=false;});assert.ok(await page.evaluate(()=>window.__siteCalls.some(c=>c.kind==='auth'&&c.name==='updateUser')),'password update reaches Supabase Auth');
+  assert.deepEqual(errors,[],'auth interactions produce no browser errors');assert.deepEqual(await page.evaluate(()=>window.__siteUnexpected||[]),[],'auth interactions use only declared synthetic methods');
+  results.push({name:'auth-interactions',width,result:'PASS'});console.log('393 auth-interactions: PASS');
+ }
  await page.evaluate(()=>{history.replaceState({},'','/oauth/consent?authorization_id=synthetic');window.__mountSite('oauth');});await check('oauth-consent',true);
  await page.evaluate(()=>{history.replaceState({},'','/apply/sample-role');window.__mountSite('workspace');});await check('public-application',true);
  await page.goto('http://site.test/offline.html');await check('offline',true);

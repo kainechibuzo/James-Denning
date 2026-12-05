@@ -1,13 +1,13 @@
 /* ══════════════════════════════════════════════════════════════════════════════
    INTERIOR PAGES — shared framing for every workspace route that is not the
-   JD Assistant conversation. A Caslon title, the tri-colour rule, a quiet lede,
-   then paper cards. Nothing here changes page logic or permissions.
+   JD Assistant conversation. A compact sans-serif title, a restrained rule,
+   a quiet lede, then simple cards. Nothing here changes logic or permissions.
    ══════════════════════════════════════════════════════════════════════════════ */
 
 .jd-workspace-page{
   background:var(--jd-paper)!important;
   color:var(--jd-ink);
-  font-family:var(--jd-font-display);
+  font-family:var(--jd-font-body);
 }
 .jd-workspace-page *{box-sizing:border-box}
 
@@ -25,7 +25,7 @@
   color:var(--jd-ink-heading);
 }
 .jd-page-lede{
-  margin:0;font-family:var(--jd-font-display);font-size:16.5px;line-height:1.6;
+  margin:0;font-family:var(--jd-font-body);font-size:16px;line-height:1.65;
   color:var(--jd-ink-soft);max-width:680px;
 }
 .jd-page-header-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;flex-shrink:0}
@@ -43,7 +43,7 @@
   margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--jd-hairline-soft);
 }
 .jd-paper-card-title{margin:0;font-family:var(--jd-font-display);font-weight:400;font-size:21px;line-height:1.25;color:var(--jd-ink-heading)}
-.jd-paper-card-lede{margin:5px 0 0;font-family:var(--jd-font-display);font-size:14.5px;line-height:1.6;color:var(--jd-ink-muted)}
+.jd-paper-card-lede{margin:5px 0 0;font-family:var(--jd-font-body);font-size:14px;line-height:1.6;color:var(--jd-ink-muted)}
 .jd-paper-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
 .jd-figure-row{
@@ -56,21 +56,21 @@
 .jd-figure:first-child{border-top:0}
 .jd-figure-label{font-family:var(--jd-font-ui);font-size:10px;font-weight:600;letter-spacing:.17em;text-transform:uppercase;color:var(--jd-ink-muted)}
 .jd-figure-value{font-family:var(--jd-font-display);font-size:30px;line-height:1.15;color:var(--jd-ink-heading);margin-top:7px}
-.jd-figure-note{font-family:var(--jd-font-display);font-size:13.5px;line-height:1.55;color:var(--jd-ink-muted);margin-top:6px}
+.jd-figure-note{font-family:var(--jd-font-body);font-size:13px;line-height:1.55;color:var(--jd-ink-muted);margin-top:6px}
 
 /* Page-level controls: outlined paper buttons, never filled bars. */
 .jd-workspace-page :is(button,input,select,textarea){font-family:var(--jd-font-ui)}
 .jd-workspace-page button{
-  border-radius:999px;
-  min-height:40px;
+  border-radius:4px;
+  min-height:44px;
 }
 .jd-workspace-page input,.jd-workspace-page select,.jd-workspace-page textarea{
   border-radius:10px!important;
   background:var(--jd-paper-raised)!important;
   border:1px solid var(--jd-hairline)!important;
   color:var(--jd-ink)!important;
-  font-family:var(--jd-font-display)!important;
-  font-size:15px!important;
+  font-family:var(--jd-font-ui)!important;
+  font-size:16px!important;
 }
 .jd-workspace-page :is(h1,h2,h3,h4){font-family:var(--jd-font-display);color:var(--jd-ink-heading);letter-spacing:-.01em}
 .jd-workspace-page :is(p,li,td,th,label,span){letter-spacing:0}
@@ -102,4 +102,79 @@
   .jd-page-header-actions{width:100%}
   .jd-paper-card{padding:16px;border-radius:12px}
   .jd-paper-card-title{font-size:19px}
+}
+
+
+/* Authentication: a quiet product introduction beside a readable access form. */
+.jd-auth-shell{display:grid!important;grid-template-columns:minmax(420px,1.06fr) minmax(440px,.94fr);min-height:100dvh;background:var(--jd-paper)!important;background-image:none!important;color:var(--jd-ink)!important;font-family:var(--jd-font-body)!important}
+.jd-auth-shell *{box-sizing:border-box}
+.jd-auth-shell .jd-auth-story{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(32px,4vw,56px);background:var(--jd-paper-sunk)!important;color:var(--jd-ink);border:0!important;border-right:1px solid var(--jd-hairline)!important;min-width:0}
+.jd-auth-brand{align-self:flex-start;border:0;background:transparent;color:var(--jd-ink)!important;padding:0;cursor:pointer}
+.jd-auth-brand-lockup{display:inline-flex;align-items:center;gap:12px;text-align:left}
+.jd-auth-brand-lockup>span:last-child{display:flex;flex-direction:column;align-items:flex-start;gap:7px;font-size:24px}
+.jd-auth-brand .jd-wordmark{color:var(--jd-ink-heading)}
+.jd-auth-story-copy{width:100%;max-width:570px;margin:64px 0}
+.jd-auth-eyebrow{font-size:11px;font-weight:650;letter-spacing:.12em;line-height:1.7;color:var(--jd-ink-muted);margin:0 0 18px}
+.jd-auth-story h1{font-family:var(--jd-font-display);font-size:clamp(38px,4vw,52px)!important;font-weight:600!important;letter-spacing:-.035em!important;line-height:1.14!important;color:var(--jd-ink-heading)!important;margin:0 0 22px;text-wrap:balance}
+.jd-auth-story-copy>p:not(.jd-auth-eyebrow){font-size:16px;line-height:1.75;color:var(--jd-ink-soft);max-width:520px;margin:0}
+.jd-auth-principles{margin-top:36px;border-top:1px solid var(--jd-hairline);border-bottom:1px solid var(--jd-hairline)}
+.jd-auth-principles>div{display:flex;align-items:flex-start;gap:15px;padding:17px 0;border-bottom:1px solid var(--jd-hairline-soft)}
+.jd-auth-principles>div:last-child{border-bottom:0}
+.jd-auth-principles svg{width:19px;height:19px;flex:0 0 auto;margin-top:2px;color:var(--jd-ink-muted);stroke-width:1.6}
+.jd-auth-principles span{display:grid;gap:4px}
+.jd-auth-principles strong{font-size:14px;font-weight:600;color:var(--jd-ink-heading)}
+.jd-auth-principles small{font-size:12px;line-height:1.55;color:var(--jd-ink-soft)}
+.jd-auth-story>small{font-size:12px;color:var(--jd-ink-muted)}
+.jd-auth-shell .jd-auth-panel{display:grid;place-items:center;padding:48px clamp(24px,5vw,72px);background:var(--jd-paper)!important;background-image:radial-gradient(ellipse at 78% 16%,oklch(1 0 0 / .92),transparent 44%),radial-gradient(ellipse at 24% 84%,oklch(0.82 0.025 255 / .12),transparent 42%)!important;min-width:0}
+.jd-auth-shell .jd-auth-card{width:100%;max-width:460px;padding:clamp(22px,3vw,32px);background:var(--jd-glass-surface)!important;border:1px solid var(--jd-glass-line)!important;border-radius:16px!important;box-shadow:inset 0 1px 0 var(--jd-glass-edge),var(--jd-shadow-glass)!important;color:var(--jd-ink)!important;backdrop-filter:blur(var(--jd-glass-blur)) saturate(120%);-webkit-backdrop-filter:blur(var(--jd-glass-blur)) saturate(120%);animation:jd-auth-card-enter 600ms var(--jd-ease-out) 100ms both}
+.jd-auth-story-copy{animation:jd-auth-copy-enter 560ms var(--jd-ease-out) both}
+@keyframes jd-auth-card-enter{from{opacity:0;transform:translateY(16px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes jd-auth-copy-enter{from{transform:translateY(14px)}to{transform:translateY(0)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.jd-auth-shell .jd-auth-card{background:var(--jd-paper-raised)!important}}
+.jd-auth-card-top{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:36px;font-size:10px;font-weight:650;letter-spacing:.14em;color:var(--jd-ink-muted)}
+.jd-auth-card-top>button{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;padding:8px 0;min-height:44px;font-size:12px;font-weight:550;letter-spacing:0;cursor:pointer}
+.jd-auth-heading{margin-bottom:28px}
+.jd-auth-kicker{display:flex;align-items:center;gap:7px;font-size:12px!important;font-weight:600;color:var(--jd-rule-navy)!important;margin:0 0 13px}
+.jd-auth-kicker svg{color:var(--jd-brass)}
+.jd-auth-shell .jd-auth-card h2{font-family:var(--jd-font-display);font-size:clamp(30px,3vw,36px)!important;line-height:1.2!important;letter-spacing:-.03em!important;font-weight:600!important;color:var(--jd-ink-heading)!important;margin:0 0 14px;text-wrap:balance}
+.jd-auth-heading>p:last-child{font-size:14px!important;line-height:1.7;color:var(--jd-ink-muted)!important;margin:0}
+.jd-auth-google{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;border:1px solid var(--jd-hairline-strong)!important;border-radius:6px;background:var(--jd-paper-raised)!important;color:var(--jd-ink-heading)!important;font-size:14px;font-weight:600;cursor:pointer;transition:background-color var(--jd-motion-fast),box-shadow var(--jd-motion-fast),transform var(--jd-motion-fast) var(--jd-ease-out)}
+.jd-auth-google:hover{background:var(--jd-paper-sunk)!important;transform:translateY(-1px);box-shadow:0 5px 14px oklch(0.27 0.065 255 / .07)}
+.jd-auth-google:disabled{opacity:.6;cursor:wait}
+.jd-auth-provider-note{margin:8px 0 0!important;text-align:center;font-size:12px!important;line-height:1.5;color:var(--jd-ink-muted)!important}
+.jd-auth-divider{display:flex;align-items:center;gap:12px;margin:22px 0;color:var(--jd-ink-muted);font-size:12px;line-height:1}
+.jd-auth-divider:before,.jd-auth-divider:after{content:"";height:1px;flex:1;background:var(--jd-hairline)}
+.jd-auth-form{display:grid;gap:17px}
+.jd-auth-shell .jd-auth-card label{display:grid;gap:7px;color:var(--jd-ink)!important;font-size:13px!important;font-weight:600;line-height:1.4}
+.jd-auth-shell .jd-auth-card input{width:100%;min-height:50px;box-sizing:border-box;border:1px solid var(--jd-hairline-strong)!important;background:var(--jd-paper-raised)!important;color:var(--jd-ink)!important;border-radius:4px!important;padding:12px 14px;font-family:var(--jd-font-ui);font-size:16px!important;outline:none}
+.jd-auth-shell .jd-auth-card input:focus{border-color:var(--jd-rule-navy)!important;outline:2px solid var(--jd-rule-navy);outline-offset:2px}
+.jd-auth-shell .jd-auth-card input::placeholder{color:var(--jd-ink-muted)!important;opacity:1}
+.jd-auth-input{position:relative}
+.jd-auth-input>svg{position:absolute;left:14px;top:17px;color:var(--jd-ink-muted);pointer-events:none}
+.jd-auth-shell .jd-auth-card .jd-auth-input>svg+input{padding-left:43px}
+.jd-auth-shell .jd-auth-card .jd-auth-input:has(>button)>input{padding-right:48px}
+.jd-auth-input>button{position:absolute;right:4px;top:3px;width:44px;height:44px;display:grid;place-items:center;border:0;background:transparent;cursor:pointer}
+.jd-auth-submit{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;margin-top:4px;border:1px solid var(--jd-rule-navy)!important;border-radius:4px;background:var(--jd-rule-navy)!important;color:var(--jd-on-navy)!important;font-size:14px;font-weight:650;cursor:pointer;transition:background-color var(--jd-motion-fast),box-shadow var(--jd-motion-fast),transform var(--jd-motion-fast) var(--jd-ease-out)}
+.jd-auth-submit:hover{background:var(--jd-navy-700)!important;transform:translateY(-1px);box-shadow:0 7px 16px oklch(0.27 0.065 255 / .14)}
+.jd-auth-submit:disabled{opacity:.6;cursor:wait}
+.jd-auth-card .jd-auth-forgot{justify-self:end;border:0;background:transparent;padding:4px 0;min-height:32px;font-size:12px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.jd-auth-notice{margin-bottom:18px;padding:13px 14px;border:1px solid var(--jd-hairline-strong)!important;border-radius:4px;background:var(--jd-paper-sunk)!important;color:var(--jd-ink)!important;font-size:13px;line-height:1.6}
+.jd-auth-switch{margin-top:26px;font-size:13px;line-height:1.6;color:var(--jd-ink-muted);text-align:center}
+.jd-auth-switch>button{border:0;background:transparent;padding:6px 2px;min-height:40px;font-size:13px;font-weight:650;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.jd-auth-shell :focus-visible{outline-color:var(--jd-brass)!important;outline-offset:3px}
+@media(max-width:900px){.jd-auth-shell{grid-template-columns:minmax(340px,.85fr) minmax(400px,1.15fr)}.jd-auth-story h1{font-size:40px!important}.jd-auth-principles{margin-top:30px}}
+@media(max-width:760px){
+ .jd-auth-shell{--jd-glass-blur:12px;display:block!important;min-height:100dvh!important}
+ .jd-auth-shell .jd-auth-story{display:flex!important;min-height:70px;padding:15px 20px!important;border:0!important}
+ .jd-auth-shell .jd-auth-story-copy,.jd-auth-shell .jd-auth-story>small{display:none}
+ .jd-auth-brand-lockup>span:last-child{font-size:21px}
+ .jd-auth-shell .jd-auth-panel{display:block;padding:32px 20px 48px!important;min-height:calc(100dvh - 70px)}
+ .jd-auth-shell .jd-auth-card{max-width:520px;margin:0 auto}
+ .jd-auth-card-top{margin-bottom:34px}
+ .jd-auth-shell .jd-auth-card h2{font-size:32px!important}
+}
+@media(max-width:370px){.jd-auth-shell .jd-auth-panel{padding-inline:16px!important}.jd-auth-card-top{margin-bottom:28px}.jd-auth-brand-lockup>span:last-child{font-size:19px}}
+@media(prefers-reduced-motion:reduce){
+ .jd-auth-shell *,.jd-auth-shell *:before,.jd-auth-shell *:after{animation:none!important;transition:none!important}
+ .jd-auth-shell .jd-auth-card,.jd-auth-shell .jd-auth-story-copy{opacity:1!important;transform:none!important}
 }

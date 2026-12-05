@@ -4,12 +4,11 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./jd-mark.svg" />
 
-    <!-- Mobile viewport — prevents double-tap zoom -->
-    <meta name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <!-- Mobile viewport — preserve browser zoom for accessibility -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- JAMES-DENNING monochrome product identity -->
-    <meta name="theme-color" content="#f6efe4" />
+    <!-- JAMES-DENNING ivory-and-navy product identity -->
+    <meta name="theme-color" content="#faf8f5" />
 
     <!-- PWA manifest -->
     <link rel="manifest" href="/manifest.json" />
@@ -26,11 +25,11 @@
     <link rel="apple-touch-icon" sizes="120x120" href="/icons/apple-touch-icon-120.png" />
 
 
-    <meta name="description" content="JAMES-DENNING brings people, operations, billing, performance and communication into one connected workspace." />
-    <meta property="og:title" content="JAMES-DENNING — Organization Operations" />
-    <meta property="og:description" content="A connected workspace for managing people, operations, billing, performance and communication." />
+    <meta name="description" content="James-Denning turns business objectives into scoped specialist work, explicit approvals and an inspectable operating record." />
+    <meta property="og:title" content="James-Denning — Objectives into accountable work" />
+    <meta property="og:description" content="Plan work, coordinate AI specialists, approve consequential actions and inspect evidence of completed operations." />
     <meta property="og:type" content="website" />
-    <title>JAMES-DENNING — Organization Operations</title>
+    <title>James-Denning — Objectives into accountable work</title>
 
     <style>
       /* ── Global typography ──────────────────────────────────────────────
@@ -42,23 +41,23 @@
       /* The workspace is a paper surface with a serif voice; native controls
          must inherit it rather than falling back to Times New Roman. */
       :root {
-        --font-sans: 'JD Caslon Text', Georgia, 'Times New Roman', serif,
+        --font-sans: 'JD Noto Sans Display', 'Segoe UI', sans-serif,
           "Apple Color Emoji", "Segoe UI Emoji";
-        --jd-paper: #f6efe4;
+        --jd-paper: #faf8f5;
       }
       html, body, #root {
         height: 100%;
         overflow: hidden;   /* Capacitor manages scrolling inside pages */
       }
       html {
-        background: #f6efe4;
+        background: #faf8f5;
         font-family: var(--font-sans);
         -webkit-text-size-adjust: 100%;
       }
       body {
         margin: 0;
         padding: 0;
-        background: #f6efe4;
+        background: #faf8f5;
         font-family: var(--font-sans);
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;

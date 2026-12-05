@@ -1,21 +1,24 @@
 /* ── Liquid glass system for the public landing ─────────────────────────────
    Layered frosted-glass surfaces, a drifting ambient liquid field and fancy
-   italic display type (JD Caslon Text italics + JD Script accents).
+   italic emphasis (italic display type with a liquid swash underline).
 
    Imported last by public-landing.jsx so it wins over the heritage sheets at
-   equal specificity. Deliberate invariants (asserted by scripts/test-reference-layout.mjs):
-     • .reference-landing keeps backgroundColor var(--jd-paper) — every tint
-       lives in background-image gradients or pseudo-elements, never in the
-       root background-color;
-     • the hero h1 keeps JD Caslon Text in its font-family stack;
-     • JD Inter and JD Script stay loaded (the footer script accent and the
-       step numerals below keep JD Script in use on this page);
-     • no new horizontal overflow: all decorative layers are fixed or inset
+   equal specificity, and composed with the design system's own jd-liquid-glass
+   surfaces (hero folio, demo sheet, rate ledger).
+
+   Deliberate invariants (asserted by scripts/test-reference-layout.mjs):
+     • .reference-landing keeps its token paper background-color — every tint
+       lives in background-image gradients or pseudo-elements;
+     • public headings stay in the neutral interface sans (--jd-font-display):
+       italics come from font-style on <em> children only, never from a
+       Caslon/Georgia/Marcellus family on the heading itself;
+     • hero folio, demo and ledger keep their own backdrop-filter, specular
+       and shadow layers; this sheet extends glass to the remaining surfaces;
+     • no new horizontal overflow: decorative layers are fixed or inset
        pseudo-elements inside the overflow-x:clip root.
-   The site-design palette audit only inspects color/backgroundColor on
-   button,input,select,textarea,h1-h3,section,article — every glass surface on
-   those tags therefore uses either a `background:` gradient shorthand (which
-   leaves background-color transparent) or a neutral white/black tint. */
+   Glass tints on palette-audited tags (button, input, select, textarea, h1-h3,
+   section, article) use `background:` gradient shorthands or neutral whites so
+   computed backgroundColor stays audit-clean. */
 
 .reference-landing{
   --glass:rgba(255,255,255,.46);
@@ -69,7 +72,6 @@
   background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
 }
-.reference-landing .landing-final-cta .landing-eyebrow{margin-inline:auto}
 .reference-landing .reference-proof{
   width:fit-content;padding:10px 16px;border-radius:999px;
   background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
@@ -93,13 +95,6 @@
   background:linear-gradient(90deg,transparent,rgba(30,42,82,.5) 18%,rgba(122,163,138,.55) 62%,transparent);
   transform:rotate(-2.2deg);filter:blur(.4px);
 }
-.reference-landing .jd-script-accent{
-  font-family:JD Script,cursive;font-size:1.22em;line-height:1;padding-inline:.08em;
-}
-.reference-landing .landing-steps article>div span:first-child{
-  font-family:JD Script,cursive;font-size:1.3em;line-height:1;
-}
-
 /* 5 · Buttons: deep navy glass with a specular sweep; clear glass secondaries. */
 .reference-landing .reference-primary{
   /* Translucent base on purpose: backdrop-filter only reads as glass when
@@ -122,17 +117,19 @@
   border:1px solid var(--glass-edge);border-radius:999px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
 }
-.reference-landing .reference-explore>span{background:var(--glass-deep)}
 
-/* 6 · Laptop on a glass pedestal. */
-.reference-landing .reference-laptop{position:relative}
-.reference-landing .reference-laptop::before{
-  content:"";position:absolute;inset:6% -3% -4% -3%;z-index:-1;border-radius:30px;
-  background:linear-gradient(160deg,rgba(255,255,255,.66),rgba(255,255,255,.24) 58%,rgba(255,255,255,.4));
-  backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);
-  border:1px solid var(--glass-edge);box-shadow:var(--glass-lift),var(--glass-inner);
+/* 6 · Hero folio objective card and the specialist rate ledger tiles. */
+.reference-landing .reference-folio-objective{
+  background:var(--glass-deep);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--glass-edge);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
 }
-.reference-landing .reference-laptop img{filter:drop-shadow(0 26px 44px rgba(40,56,46,.28))}
+.reference-landing .landing-rate-ledger article{
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.62);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.reference-landing .landing-rate-ledger article :is(h3,small,p,dt,dd){position:relative}
 
 /* 7 · Feature cards become floating glass tiles. */
 .reference-landing .reference-features{border-block:0;padding-block:28px;gap:22px}
@@ -246,9 +243,6 @@
   background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,.1));
   border:1px solid rgba(255,255,255,.28);
   box-shadow:0 6px 16px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.2);
-}
-[data-theme="dark"] .reference-landing .reference-laptop::before{
-  background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.06) 58%,rgba(255,255,255,.1));
 }
 [data-theme="dark"] .reference-landing .landing-footer{background:rgba(12,14,18,.5)}
 

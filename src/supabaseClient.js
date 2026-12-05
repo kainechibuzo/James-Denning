@@ -2,20 +2,25 @@ import { createClient } from '@supabase/supabase-js'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+const SUPABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY)
+const SUPABASE_CONFIG_ERROR =
+  "Account access is unavailable because VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY " +
+  "are not configured. Set only the browser-safe project URL and publishable or anon " +
+  "key, then rebuild. No fallback credentials are used."
 
-if(!SUPABASE_URL || !SUPABASE_ANON_KEY){
-  throw new Error(
-    "Missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY. Set them in your .env " +
-    "(or Vercel project env vars) — there is no fallback. This app used to " +
-    "silently fall back to another project's live credentials, which is a " +
-    "real security problem; it now fails loudly instead."
-  )
+const requireSupabase = () => {
+  if(!SUPABASE_CONFIGURED) throw new Error(SUPABASE_CONFIG_ERROR)
 }
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+// Public pages must remain renderable without backend credentials. Any attempted
+// service operation still fails closed; no placeholder project or key is created.
+export const supabase = SUPABASE_CONFIGURED
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : new Proxy({}, {get(){requireSupabase()}})
 
 const edgePost = async (name, body) => {
   try {
+    requireSupabase()
     const response = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${SUPABASE_ANON_KEY}`},body:JSON.stringify(body)});
     const data=await response.json().catch(()=>({}));
     if(!response.ok)return {data:null,error:{message:data.error||`Request failed (${response.status})`,status:response.status}};
@@ -44,6 +49,10 @@ if(import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY){
 }
 
 export const db = {
+
+  isConfigured: SUPABASE_CONFIGURED,
+
+  configurationError: SUPABASE_CONFIGURED ? '' : SUPABASE_CONFIG_ERROR,
 
   // ── Organisation context (multi-tenant; legacy column names, see docs/LEGACY_SCHEMA.md) ─────────────────────────────────────────
 
@@ -426,6 +435,7 @@ export const db = {
   // Trigger the scheduled-digest edge function immediately (admin "Send Now" button)
   async triggerDigestNow(){
     try{
+      requireSupabase()
       const res=await fetch(`${SUPABASE_URL}/functions/v1/scheduled-digest`,{
         method:'POST',
         headers:{'Authorization':`Bearer ${SUPABASE_ANON_KEY}`,'Content-Type':'application/json'},
@@ -444,6 +454,7 @@ export const db = {
   //   config   — pass notif_config directly to skip the DB fetch (e.g. test button)
   async sendAdminAlert({subject, html, eventKey, config}){
     try{
+      requireSupabase()
       const nc = config || (await this.getNotifConfig())?.data;
       if(!nc?.admin_email || !nc.admin_email.includes('@')) return;
       // Event-level gate: if events map exists and the key is explicitly false, skip
@@ -738,4 +749,3 @@ export const db = {
   },
 
 }
-

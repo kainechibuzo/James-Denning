@@ -1243,13 +1243,22 @@ function AppInner(){
     });
   },[user]);
 
-  // Auto-start tour on first login for this user
+  // Auto-start tour on first login for this user. Recheck completion when the
+  // timer fires: a manually opened tour may already have been closed meanwhile.
   useEffect(()=>{
     if(!user) return;
     const uid = user._authUserId || user.id;
     const key = `jd_tour_done_${uid}`;
-    try { if(!localStorage.getItem(key)){ setTimeout(()=>setShowTour(true),1800); } }
-    catch(e){}
+    let timer;
+    try {
+      if(!localStorage.getItem(key)){
+        timer=setTimeout(()=>{
+          try { if(!localStorage.getItem(key)) setShowTour(true); }
+          catch(e){}
+        },1800);
+      }
+    } catch(e){}
+    return()=>{if(timer)clearTimeout(timer);};
   },[user?._authUserId||user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load inactivity timeout setting from school_settings on login

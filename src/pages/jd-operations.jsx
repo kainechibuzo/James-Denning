@@ -13,7 +13,7 @@ import {JDBusinessPlatform} from "./jd-business-platform.jsx";
 import {Figure, PageHeader} from "../components/page-furniture.jsx";
 
 const styles={
- page:{maxWidth:1180,margin:"0 auto",padding:"26px 22px 48px",color:"var(--jd-ink, #22252b)",fontFamily:"var(--jd-font-display, 'JD Caslon Text', Georgia, serif)"},
+ page:{maxWidth:1180,margin:"0 auto",padding:"26px 22px 48px",color:"var(--jd-ink, #22252b)",fontFamily:"var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif)"},
  tabs:{display:"flex",gap:4,flexWrap:"wrap",borderBottom:"1px solid var(--jd-hairline, rgba(34,37,43,.16))",paddingBottom:10,marginBottom:22},
  muted:{color:"var(--jd-muted,#60616b)"},
  card:{background:"var(--jd-card,#fff)",border:"1px solid var(--jd-border,#e7e9ed)",borderRadius:16,padding:18},

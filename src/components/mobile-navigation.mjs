@@ -1,3 +1,16 @@
+// The notification popover is shared by mobile and desktop workspace shells.
+// Delegate Escape at document level so it dismisses before adjacent controls are used.
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const trigger = document.querySelector('button[aria-label="Notifications"][aria-expanded="true"]');
+    if (!trigger) return;
+    event.preventDefault();
+    trigger.click();
+    trigger.focus();
+  });
+}
+
 // Bind only while the authenticated mobile drawer is mounted and open.
 // Return cleanup for close, logout, workspace changes, PDF replacement or resize.
 export function bindMobileNavigation(drawer, { onClose, returnFocus }) {

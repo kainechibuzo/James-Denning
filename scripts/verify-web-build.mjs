@@ -12,27 +12,46 @@ const profileMigration = read("supabase/migrations/20261118174815_profiles_authe
 const product = read("src/config/product.js");
 const tour = read("src/AppDemo.jsx");
 const jdChat = read("src/chat/ChatHome.jsx");
+const jdChatRenderers = read("src/chat/chat-renderers.jsx");
 const jdVisual = read("src/chat/JDVisualWorkspace.jsx");
+const sourceHtml = read("index.html");
 
 assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/AppDemo\.jsx["']\)\)/, "Workspace must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)/, "Authentication must be lazy-loaded");
-assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)/, "Landing page must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/saas-entry\.jsx["']\)\.then\(/, "Authentication must be lazy-loaded");
+assert.match(app, /lazy\(\(\)\s*=>\s*import\(["']\.\/pages\/public-landing\.jsx["']\)\.then\(/, "Landing page must be lazy-loaded");
 assert.match(app, /<Suspense\s+fallback=/, "Lazy routes need a loading state");
-assert.match(jdChat, /function loadKatexAssets\(/, "KaTeX must load on demand from the chat math renderer");
-assert.match(jdChat, /import\("katex"\)[\s\S]*import\("katex\/dist\/katex.min.css"\)/, "KaTeX must load from locally bundled, on-demand assets");
+assert.match(jdChat, /import \{renderMessageContent, friendlyActivityLabel\} from "\.\/chat-renderers\.jsx"/, "Chat must use the extracted response renderer");
+assert.match(jdChatRenderers, /function loadKatexAssets\(/, "KaTeX must load on demand from the chat math renderer");
+assert.match(jdChatRenderers, /import\("katex"\)[\s\S]*import\("katex\/dist\/katex.min.css"\)/, "KaTeX must load from locally bundled, on-demand assets");
 assert.doesNotMatch(jdChat, /cdn\.jsdelivr\.net/, "The response renderer must not rely on a third-party CDN");
 assert.match(app, /class LazyRouteBoundary/, "Lazy routes need a recoverable error boundary");
 
 // Multi-industry product identity and mobile regression guards.
 assert.match(product, /defaultIndustry:\s*"business"/, "General business is the default workspace type");
 assert.match(product, /defaultModule:\s*"core"/, "The core module is the default");
-assert.match(landing, /Meet James-Denning, your AI-powered operations assistant/i, "Landing page must use the approved reference identity and positioning");
-assert.match(landing, /revenue, expenses and business performance/i, "Landing artwork must describe its business metrics accessibly");
-for (const asset of ["dashboard-laptop.webp", "dashboard-laptop-front.webp", "jd-monogram.png", "jd-tile.png"]) {
-  assert.ok(existsSync(join(root, "public/design", asset)), `Missing supplied reference artwork: ${asset}`);
-  assert.ok(existsSync(join(root, "dist/design", asset)), `Reference artwork missing from build: ${asset}`);
+assert.match(landing, /James-Denning turns business questions into approved, trackable work/i, "Landing page must use the approved-work operating-system positioning");
+assert.match(landing, /Illustrative James-Denning work plan/i, "The hero must expose an accessible product-artifact description");
+assert.match(landing, /Sample workflow, not live workspace data/i, "The work plan must disclose that it is illustrative");
+assert.match(landing, /className="[^"]*\breference-folio\b[^"]*"/, "The public hero must show the work plan");
+assert.match(landing, /data-motion="folio"/, "The work plan must expose its intentional motion hook");
+assert.doesNotMatch(jdChat, /paris-skyline|jd-script/i, "The workspace greeting must not use geographic or script-font decoration");
+for (const asset of ["jd-monogram.png", "jd-tile.png"]) {
+  assert.ok(existsSync(join(root, "public/design", asset)), `Missing product identity artwork: ${asset}`);
+  assert.ok(existsSync(join(root, "dist/design", asset)), `Product identity artwork missing from build: ${asset}`);
 }
-assert.match(landing, /sample figures, not live workspace records/, "Illustrative marketing metrics must not claim live records");
+const embeddedFonts = read("src/styles/font-noto.css");
+assert.equal([...embeddedFonts.matchAll(/data:font\/woff2;base64,/g)].length, 1, "The interface font must use a binary-safe embedded source");
+for (const license of ["noto-sans-display-LICENSE.txt"]) {
+  assert.ok(existsSync(join(root, "public/fonts", license)), `Missing interface font license: ${license}`);
+  assert.ok(existsSync(join(root, "dist/fonts", license)), `Interface font license missing from build: ${license}`);
+}
+const builtCss = readdirSync(join(root, "dist/assets")).filter(file => file.endsWith(".css")).map(file => read(`dist/assets/${file}`)).join("\n");
+assert.match(builtCss, /JD Noto Sans Display[\s\S]*data:font\/woff2;base64,/, "Noto Sans Display must be embedded in the production CSS");
+assert.match(builtCss, /jd-folio-enter[\s\S]*jd-glass-sheen/, "Production CSS must retain the finite hero and material motion");
+assert.match(builtCss, /backdrop-filter:\s*blur\(/, "Production CSS must retain real glass backdrop filtering");
+assert.match(builtCss, /prefers-reduced-motion:\s*reduce/, "Production CSS must retain reduced-motion behavior");
+assert.doesNotMatch(builtCss, /JD Marcellus|JD Caslon|JD Script/, "Retired editorial and script fonts must not ship in the production CSS");
+assert.doesNotMatch(sourceHtml, /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\D|$)/i, "Mobile browser zoom must remain available");
 assert.match(tour, /if\(isMobile \|\| left < 12\)/, "Tour tooltip must stay inside mobile viewport");
 assert.match(auth, /james-denning-james-projects-57651351\.vercel\.app/, "Auth redirects must use the verified production deployment URL");
 assert.doesNotMatch(auth, /rgs-portal-master\.vercel\.app/, "Auth must not redirect to the retired school-portal deployment URL");
@@ -56,7 +75,7 @@ assert.match(landing, /onGetStarted/, "Get-started actions must be wired");
 assert.match(landing, /onSignIn/, "Sign-in action must be wired");
 
 // Guard the auth flows and the app's hand-off into the authenticated workspace.
-for (const method of ["signInWithPassword", "createSchoolSignup", "resetPasswordForEmail", "updateUser"]) {
+for (const method of ["signInWithPassword", "signInWithOAuth", "createSchoolSignup", "resetPasswordForEmail", "updateUser"]) {
   assert.ok(auth.includes(method), `Missing authentication flow: ${method}`);
 }
 assert.match(app, /onAuthenticated=\{onAuthenticated\}/, "Successful auth must hand off to the app");

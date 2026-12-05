@@ -1,4 +1,4 @@
--- Rollback for 20261128120000_jd_projects_and_modes.sql
+-- Rollback for 20261129145733_jd_projects_and_modes.sql
 revoke execute on function public.jd_link_conversation_project(uuid,uuid,uuid) from service_role;
 drop function if exists public.jd_link_conversation_project(uuid,uuid,uuid);
 

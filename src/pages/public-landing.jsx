@@ -1,12 +1,39 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Activity, Layers3, Menu, X, Play, ShieldCheck, ArrowRight, Check, MessageSquare, ClipboardCheck } from "lucide-react";
+import { ArrowUpRight, Activity, Layers3, Menu, X, ShieldCheck, ArrowRight, Check, MessageSquare, ClipboardCheck, LockKeyhole, FileText } from "lucide-react";
 import { HeritageTile, HeritageWordmark, HeritageRule } from "../components/reference-brand.jsx";
 import "../styles/reference-design.css";
 import "../styles/landing-growth.css";
 import "../styles/landing-heritage.css";
 import "../styles/liquid-glass.css";
 
+const SPECIALIST_TEAMS = [
+  {id:"full",letter:"A",title:"Full Product Launch Team",recommended:true,sub:"4-agent team",rate:"NGN 6,000 / active hour",items:["Market & competitor research","Product positioning & UX plan","Frontend & backend architecture"],time:"1.5–2.5 hrs",cost:"NGN 9,000–15,000"},
+  {id:"mvp",letter:"B",title:"Lean MVP Builder Team",recommended:false,sub:"3-agent team",rate:"NGN 4,500 / active hour",items:["Product & UX design","Core web app development"],time:"1–2 hrs",cost:"NGN 4,500–9,000"},
+];
+
 function LandingBrand(){return <span className="landing-brand"><HeritageTile size={38}/><span><HeritageWordmark/><HeritageRule compact/></span></span>;}
+
+function OperatingFolio(){
+  const rows=[
+    {icon:FileText,label:"Research entry conditions",owner:"Market Research",state:"Scope ready"},
+    {icon:Layers3,label:"Sequence the launch work",owner:"Operations Lead",state:"Planned"},
+    {icon:LockKeyhole,label:"Publish external campaign",owner:"Communications",state:"Approval required"},
+  ];
+  return <aside className="reference-folio jd-liquid-glass" data-motion="folio" aria-label="Illustrative James-Denning work plan. Sample workflow, not live workspace data.">
+    <div className="reference-folio-head"><span>WORK PLAN</span><span>ILLUSTRATIVE · NOT LIVE DATA</span></div>
+    <div className="reference-folio-objective"><small>EXAMPLE OBJECTIVE</small><h2>Prepare the regional launch plan.</h2><p>One brief becomes scoped work, named ownership and explicit decision points.</p></div>
+    <div className="reference-folio-ledger" aria-label="Example specialist assignments">
+      {rows.map(({icon:Icon,label,owner,state},index)=><div className="reference-folio-row" key={label} style={{"--motion-index":index}}>
+        <span className="reference-folio-index">{String(index+1).padStart(2,"0")}</span>
+        <Icon size={18} aria-hidden="true"/>
+        <span className="reference-folio-work"><strong>{label}</strong><small>{owner}</small></span>
+        <span className={"reference-folio-state"+(state==="Approval required"?" needs-approval":"")}>{state}</span>
+      </div>)}
+    </div>
+    <div className="reference-folio-record"><ShieldCheck size={18} aria-hidden="true"/><p><strong>Approval before commitment.</strong><br/>Public, financial and irreversible actions stay behind a human decision.</p></div>
+    <div className="reference-folio-foot"><span>Plan</span><span>Assign</span><span>Approve</span><span>Record evidence</span></div>
+  </aside>;
+}
 
 export function PublicLanding({ onSignIn, onGetStarted }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -56,6 +83,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
       specialistPreview:true,
     },
   ];
+  const landingRef = useRef(null);
   const menuRef = useRef(null);
   useEffect(() => {
     if (!menuOpen) return;
@@ -65,50 +93,69 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
     document.addEventListener("keydown", dismiss);
     return () => document.removeEventListener("keydown", dismiss);
   }, [menuOpen]);
-  return <main className="reference-landing">
+  useEffect(() => {
+    const root = landingRef.current;
+    const sections = [...(root?.querySelectorAll("[data-reveal]") || [])];
+    if (!sections.length) return;
+    // Content remains readable without JavaScript or an observer. The class only
+    // starts a finite entrance when a section actually reaches the viewport.
+    if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      sections.forEach(section => section.classList.add("is-in-view"));
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-in-view");
+        observer.unobserve(entry.target);
+      });
+    }, {threshold:0.08,rootMargin:"0px 0px -6% 0px"});
+    sections.forEach(section => observer.observe(section));
+    return () => observer.disconnect();
+  }, []);
+  return <main ref={landingRef} className="reference-landing">
     <header className="reference-site-header">
       <a href="#top" aria-label="James-Denning home"><LandingBrand/></a>
       <div className="reference-header-actions">
         <button className="landing-signin" aria-label="Sign in to your workspace" onClick={onSignIn}>Sign in</button>
-        <button className="reference-primary" onClick={onGetStarted}>Get started <ArrowUpRight aria-hidden="true" /></button>
+        <button className="reference-primary" onClick={onGetStarted}>Create your workspace <ArrowUpRight aria-hidden="true" /></button>
         <button ref={menuRef} className="reference-menu-button" type="button" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} aria-controls="jd-primary-navigation" onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X/> : <Menu/>}</button>
       </div>
       {menuOpen && <nav id="jd-primary-navigation" className="reference-site-menu" aria-label="Primary navigation">
-        <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
+        <a href="#product" onClick={() => setMenuOpen(false)}>The operating record</a>
+        <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How work moves</a>
+        <a href="#specialists" onClick={() => setMenuOpen(false)}>Specialist capacity</a>
         <a href="#questions" onClick={() => setMenuOpen(false)}>Questions, answered</a>
-        <a href="#product" onClick={() => setMenuOpen(false)}>Explore the platform</a>
         <button onClick={() => { setMenuOpen(false); onSignIn?.(); }}>Sign in</button>
-        <button onClick={() => { setMenuOpen(false); onGetStarted?.(); }}>Get started</button>
+        <button onClick={() => { setMenuOpen(false); onGetStarted?.(); }}>Create your workspace</button>
       </nav>}
     </header>
     <div className="reference-landing-body">
       <section className="reference-hero" id="top">
-        <div className="reference-hero-copy">
-          <p className="landing-eyebrow">YOUR BUSINESS. LESS BUSYWORK.</p>
-          <h1>Run. Monitor.<br/><em className="jd-swash">Grow.</em></h1>
+        <div className="reference-hero-copy" data-motion="hero-copy">
+          <p className="landing-eyebrow">AI WORKFORCE OPERATIONS</p>
+          <h1>Give every objective a plan, an owner, and <em className="jd-swash">proof.</em></h1>
           <HeritageRule/>
-          <p className="reference-lead">Meet James-Denning, your AI-powered operations assistant. Bring scattered tasks, business records and decisions into one conversation. Know what needs attention. Prepare the next step. Keep control of what happens next.</p>
+          <p className="reference-lead">James-Denning turns business questions into approved, trackable work. Coordinate AI specialists, keep consequential actions behind human approval, and inspect the operating record when the work is done.</p>
           <div className="reference-hero-actions">
-            <button className="reference-primary" onClick={onGetStarted}>Get started <ArrowUpRight aria-hidden="true" /></button>
-            <a className="reference-explore" href="#product"><span><Play fill="currentColor" aria-hidden="true" /></span>Explore the platform</a>
+            <button className="reference-primary" onClick={onGetStarted}>Create your workspace <ArrowUpRight aria-hidden="true" /></button>
+            <a className="reference-explore" href="#how-it-works">Inspect the workflow <ArrowRight size={17} aria-hidden="true"/></a>
           </div>
-          <p className="reference-proof"><ShieldCheck aria-hidden="true"/><span>Your workspace. Your permissions. Your approval when it matters.</span></p>
+          <p className="reference-proof"><ShieldCheck aria-hidden="true"/><span>Your permissions set the boundary. Your approval authorises consequential actions.</span></p>
         </div>
-        <picture className="reference-laptop">
-          <source media="(max-width: 760px)" srcSet="/design/dashboard-laptop-front.webp"/>
-          <img src="/design/dashboard-laptop.webp" width="1672" height="941" alt="Illustrative James-Denning dashboard on a laptop, showing revenue, expenses and business performance. These are sample figures, not live workspace records." fetchPriority="high"/>
-        </picture>
+        <OperatingFolio/>
       </section>
-      <section className="reference-features" id="product" aria-label="Explore the platform">
-        <article><span className="reference-feature-icon"><Activity aria-hidden="true"/></span><h2>Monitor</h2><p>See performance, finances and organisational activity in one view.</p></article>
-        <article><span className="reference-feature-icon"><Layers3 aria-hidden="true"/></span><h2>Workflows</h2><p>Keep everyday operations, approvals and team workflows moving with less friction.</p></article>
+      <section className="reference-features" id="product" aria-label="Explore the platform" data-reveal>
+        <article><span className="reference-feature-icon"><Activity aria-hidden="true"/></span><div><h2>Coordinate the work</h2><p>Turn an objective into a brief, specialist assignments, dependencies and a reviewable plan.</p></div></article>
+        <article><span className="reference-feature-icon"><ClipboardCheck aria-hidden="true"/></span><div><h2>Control the commitment</h2><p>Review cost, permissions and approval gates before authorised operations begin.</p></div></article>
       </section>
-      <section className="landing-use-cases" aria-labelledby="use-cases-title">
-        <div className="landing-section-heading"><p className="landing-eyebrow">BUILT AROUND YOUR WORK</p><h2 id="use-cases-title">A clearer day starts<br/><em>with a better question.</em></h2><p>You don’t need another dashboard to watch. You need a way to turn what you know into what you do next.</p></div>
+      <section className="landing-use-cases" aria-labelledby="use-cases-title" data-reveal>
+        <div className="landing-section-heading"><p className="landing-eyebrow">SEE THE HANDOFF</p><h2 id="use-cases-title">Decide what happens next<br/><em>before work begins.</em></h2><p>Explore an illustrative brief. Choose a planning path or compare specialist configurations; no workspace data is read and no task is executed.</p></div>
         <div className="landing-scenario">
           <div className="landing-scenario-tabs" aria-label="Explore use cases">{scenarios.map((item,index)=><button key={item.name} type="button" aria-pressed={scenario===index} onClick={()=>{setScenario(index);setSelectedDemoChoice(0);}}>{item.name}</button>)}</div>
-          <div className="landing-demo" aria-live="polite">
+          <div className="landing-demo jd-liquid-glass" aria-live="polite">
             <small>ILLUSTRATIVE CONVERSATION · NOT LIVE DATA</small>
+            <div className="landing-demo-sequence" key={scenarios[scenario].name}>
             <p className="landing-demo-question"><MessageSquare size={18} aria-hidden="true"/>{scenarios[scenario].question}</p>
             <div className="landing-demo-answer">
               <HeritageTile size={36}/>
@@ -118,10 +165,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
                 {scenarios[scenario].specialistPreview ? (
                   <div className="landing-specialist-preview" aria-label="Interactive specialist team preview">
                     <div className="landing-preview-label">Recommended Specialist Teams</div>
-                    {[
-                      {id:"full",letter:"A",title:"Full Product Launch Team",recommended:true,sub:"4-agent team",rate:"$4 / hour",items:["Market & competitor research","Product positioning & UX plan","Frontend & backend architecture"],time:"1.5–2.5 hrs",cost:"$6–$10"},
-                      {id:"mvp",letter:"B",title:"Lean MVP Builder Team",recommended:false,sub:"3-agent team",rate:"$3 / hour",items:["Product & UX design","Core web app development"],time:"1–2 hrs",cost:"$3–$6"},
-                    ].map(team=>(
+                    {SPECIALIST_TEAMS.map(team=>(
                       <div key={team.id} role="option" tabIndex={0} aria-selected={selectedDemoTeam===team.id} className={"landing-preview-card"+(selectedDemoTeam===team.id?" is-selected":"")} onClick={()=>setSelectedDemoTeam(team.id)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelectedDemoTeam(team.id);}}}>
                         <span className="landing-preview-top">
                           <span className="landing-preview-radio"/>
@@ -130,9 +174,9 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
                             <strong>{team.title}</strong>
                             <small>{team.sub} · <b>{team.rate}</b></small>
                           </span>
-                          {team.recommended && <span className="landing-preview-rec">★ Recommended</span>}
+                          {team.recommended && <span className="landing-preview-rec">Suggested</span>}
                         </span>
-                        <span className="landing-preview-checks">{team.items.map(it=><span key={it}>✓ {it}</span>)}</span>
+                        <span className="landing-preview-checks">{team.items.map(it=><span key={it}><Check size={13} aria-hidden="true"/> {it}</span>)}</span>
                         <span className="landing-preview-foot"><span>Est. time: {team.time}</span><span>Est. cost: {team.cost}</span></span>
                       </div>
                     ))}
@@ -142,9 +186,9 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
                         <span>Or use one agent:</span>
                       </div>
                       <select aria-label="Sample single specialist agent" value={selectedDemoAgent} onChange={e=>{setSelectedDemoTeam("single");setSelectedDemoAgent(e.target.value);}}>
-                        <option value="frontend">&lt;/&gt; Frontend Developer Agent ($1 / hr)</option>
-                        <option value="research">Market Research Analyst ($1 / hr)</option>
-                        <option value="designer">Product & UX Designer ($1 / hr)</option>
+                        <option value="frontend">&lt;/&gt; Frontend Developer Agent (NGN 1,500 / active hr)</option>
+                        <option value="research">Market Research Analyst (NGN 1,500 / active hr)</option>
+                        <option value="designer">Product & UX Designer (NGN 1,500 / active hr)</option>
                       </select>
                     </div>
                   </div>
@@ -159,7 +203,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
                             <strong>{choice.label}</strong>
                             <small>{choice.desc}</small>
                           </span>
-                          {choice.recommended && <span className="landing-preview-rec">★ Suggested</span>}
+                          {choice.recommended && <span className="landing-preview-rec">Suggested</span>}
                         </span>
                       </div>
                     ))}
@@ -168,25 +212,34 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
               </div>
             </div>
             <p className="landing-demo-outcome"><Check size={16} aria-hidden="true"/>{scenarios[scenario].outcome}</p>
+            </div>
           </div>
         </div>
       </section>
-      <section id="how-it-works" className="landing-how" aria-labelledby="how-title">
-        <div className="landing-section-heading"><p className="landing-eyebrow">FROM A QUESTION TO A NEXT STEP</p><h2 id="how-title">One conversation.<br/><em>A more organised business.</em></h2></div>
-        <div className="landing-steps">{[
-          [MessageSquare,"01","Tell JD what matters","Ask a question, describe a goal or bring the records you want to work with."],
-          [ClipboardCheck,"02","Review the plan","Inspect proposed tasks, changes and decisions. Keep approval in the hands of the right people."],
-          [Activity,"03","Follow the actual work","Track recorded tasks and authorised runs. See what finished, what failed and what still needs attention."],
-        ].map(([Icon,num,title,copy])=><article key={num}><div><span>{num}</span><Icon size={22} aria-hidden="true"/></div><h3>{title}</h3><p>{copy}</p></article>)}</div>
+      <section className="landing-rate-book" id="specialists" aria-labelledby="rate-book-title" data-reveal>
+        <div className="landing-rate-book-intro"><p className="landing-eyebrow">SPECIALIST CAPACITY, WITH A VISIBLE ESTIMATE</p><h2 id="rate-book-title">Choose the team.<br/><em>Keep the final say.</em></h2><p>These example configurations show how scope, active-hour rates and estimates are presented. Actual availability, cost and authorisation are confirmed in your workspace before paid work starts.</p><a href="#how-it-works">Read the operating sequence <ArrowRight size={16} aria-hidden="true"/></a></div>
+        <div className="landing-rate-ledger jd-liquid-glass" aria-label="Illustrative specialist team rates">
+          <div className="landing-rate-ledger-head"><span>ILLUSTRATIVE SPECIALIST RATES</span><span>ACTIVE-HOUR ESTIMATES</span></div>
+          {SPECIALIST_TEAMS.map(team=><article key={team.id}><div><small>{team.sub}</small><h3>{team.title}</h3><p>{team.items.join(" · ")}</p></div><dl><div><dt>Rate</dt><dd>{team.rate}</dd></div><div><dt>Example total</dt><dd>{team.cost}</dd></div></dl></article>)}
+          <p className="landing-rate-note">Examples only — not a quote, a live run, or a promise of completion. Specialist usage is separate from the platform subscription.</p>
+        </div>
       </section>
-      <section className="landing-faq" id="questions" aria-labelledby="faq-title"><div className="landing-section-heading"><p className="landing-eyebrow">BEFORE YOU GET STARTED</p><h2 id="faq-title">Good questions.</h2></div><div>{[
-        ["What can I use JD for?","Use JD to inspect workspace records, prepare business plans and tasks, review proposed changes and follow authorised workflow execution. What it can execute depends on the tools, permissions and services available in your workspace."],
+      <section id="how-it-works" className="landing-how" aria-labelledby="how-title" data-reveal>
+        <div className="landing-section-heading"><p className="landing-eyebrow">A CONTROLLED OPERATING SEQUENCE</p><h2 id="how-title">From intent to an<br/><em>inspectable record.</em></h2><p>JD does not treat a generated checklist as completed work. Each stage distinguishes a proposal, an approval and an authorised run.</p></div>
+        <div className="landing-steps">{[
+          [MessageSquare,"Brief","Frame the objective","Describe the outcome, attach the records that matter and set the constraints the work must respect."],
+          [ClipboardCheck,"Approve","Review scope and ownership","Inspect proposed tasks, specialists, active-hour estimates and the actions that need human sign-off."],
+          [Activity,"Record","Follow the actual result","Track authorised runs and review completion, failure, cost and evidence without confusing activity with proof."],
+        ].map(([Icon,label,title,copy],index)=><article key={label} style={{"--motion-index":index}}><div><span>{label}</span><Icon size={21} aria-hidden="true"/></div><h3>{title}</h3><p>{copy}</p></article>)}</div>
+      </section>
+      <section className="landing-faq" id="questions" aria-labelledby="faq-title" data-reveal><div className="landing-section-heading"><p className="landing-eyebrow">BEFORE YOU CREATE A WORKSPACE</p><h2 id="faq-title">Clear answers.<br/><em>No hidden autonomy.</em></h2></div><div>{[
+        ["What can I use JD for?","Use JD to inspect workspace records, prepare business plans and tasks, coordinate specialist work, review proposed changes and follow authorised execution. Available actions depend on the tools, permissions and services connected to your workspace."],
         ["Will JD complete every task automatically?","No. A checklist is a set of records, not a promise of autonomous completion. JD can work through authorised jobs using available tools. Missing information, approvals and work outside those tools may require a person."],
         ["Do I need a fixed department structure?","No. Start with the way your business works. Review proposed roles and workspace changes before adopting them; you don’t need to invent departments just to use JD."],
-        ["How does billing work?","The platform has its own billing. AI employee usage is additional and separate. Review the applicable plan and usage terms before enabling paid work; this page does not quote a price or promise free usage."],
+        ["How does billing work?","The platform subscription and AI employee usage are separate. Specialist examples on this page are illustrative; review the actual scope, active-hour rate and estimate before approving paid work."],
       ].map(([question,answer])=><details key={question}><summary>{question}<span aria-hidden="true">+</span></summary><p>{answer}</p></details>)}</div></section>
-      <section className="landing-final-cta"><p className="landing-eyebrow">MAKE ROOM FOR THE WORK THAT MATTERS</p><h2>Less chasing.<br/><em className="jd-swash">More moving forward.</em></h2><p>Bring your next business question to James-Denning.</p><button className="reference-primary" onClick={onGetStarted}>Start your workspace <ArrowRight size={18} aria-hidden="true"/></button><button className="landing-signin" onClick={onSignIn}>Already have an account? Sign in</button></section>
-      <footer className="landing-footer"><LandingBrand/><span>Your organisation, <span className="jd-script-accent">one conversation.</span></span><a href="#top">Back to top ↑</a></footer>
+      <section className="landing-final-cta" data-reveal><div><p className="landing-eyebrow">PUT THE NEXT OBJECTIVE ON THE RECORD</p><h2>Start with the work.<br/><em className="jd-swash">Keep control of the outcome.</em></h2></div><div><p>Create a workspace for your organisation, then bring JD the objective that needs a plan, an owner and a clear next step.</p><button className="reference-primary" onClick={onGetStarted}>Create your workspace <ArrowRight size={18} aria-hidden="true"/></button><button className="landing-signin" onClick={onSignIn}>Already have an account? Sign in</button></div></section>
+      <footer className="landing-footer"><LandingBrand/><span>Objectives into <em>accountable work.</em></span><a href="#top">Back to top ↑</a></footer>
     </div>
   </main>;
 }
