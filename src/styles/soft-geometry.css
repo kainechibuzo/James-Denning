@@ -1,0 +1,159 @@
+/* ==========================================================================
+   Soft geometry — the final shape layer: no square corners remain.
+   The quiet-glass layer gave the whole site one material; this layer gives
+   it one silhouette. Controls become pills, square icon tiles / avatars /
+   status dots become circles, and panels, cards, menus, sheets and dialogs
+   become ovals. Elements that sit flush against a viewport edge (the
+   workspace top bar, the landing header, mobile bottom sheets) round only
+   their free corners so they stay anchored edge-to-edge.
+
+   Anchoring: every rule is prefixed with :is(#root,body). The id arm outranks
+   the heritage sheets' class-stacked !important radii regardless of import
+   order, and the body arm reaches dialogs mounted through React portals
+   (workspace switcher, account sheet, demo modals) which live outside #root.
+   999px on a square element clamps to a perfect circle; on a short wide one
+   it clamps to a stadium — both are the intended "ovals and circles" read.
+   Tall surfaces use a fixed 36px oval so deep stadium clamping can never
+   bite into corner content on overflow-hidden panels.
+
+   Imported last from app.css. Geometry-neutral: only border-radius changes —
+   sizes, paddings, heights and tap targets are untouched, so every layout
+   assertion still measures exactly what it measured before.
+   ========================================================================== */
+
+:root{
+  --sg-pill:999px;
+  --sg-oval:36px;
+}
+
+/* 0 · Full-bleed scrims stay square — rounding a viewport-sized backdrop
+      would notch the four corners of the screen. */
+:is(#root,body) :is([class*="-backdrop"],[class*="-overlay"],[class*="-scrim"]){
+  border-radius:0!important;
+}
+
+/* 1 · Guaranteed circles: status dots, avatars, icon tiles, round buttons.
+      50% rather than the pill so an accidentally non-square member of the
+      family reads as an ellipse — still an oval, never a stadium.
+      (The pill list below intentionally comes later so genuinely wide
+      members like .jd-avatar-pill keep their stadium shape.) */
+:is(#root,body) :is(
+  [class*="-dot"],
+  [class*="-avatar"],
+  [class*="-icon"],
+  .jd-icon-circle,
+  .jd-round-btn,
+  .jd-dock-btn,
+  .jd-topbar-menu,
+  .reference-profile,
+  .jd-preview-dots>*
+){
+  border-radius:50%!important;
+}
+
+/* 2 · Pills: everything short you touch or that labels something —
+      buttons, fields, chips, badges, tags, rows, tab strips, toasts. */
+:is(#root,body) :is(
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [role="tab"],
+  [role="switch"],
+  [role="tooltip"],
+  [role="alert"],
+  [class*="-chip"],
+  [class*="-pill"],
+  [class*="-badge"],
+  [class*="-tag"],
+  [class*="-btn"],
+  [class*="-row"],
+  [class*="-field"],
+  [class*="-search"],
+  [class*="-tabs"],
+  [class*="-switch"],
+  [class*="-toolbar"],
+  .jd-input,
+  .jd-dock
+){
+  border-radius:var(--sg-pill)!important;
+}
+
+/* 3 · Ovals: the tall glass and paper surfaces — panels, cards, menus,
+      modals, sheets, drawers, pickers, rails, bubbles. */
+:is(#root,body) :is(
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [class*="-card"],
+  [class*="-panel"],
+  [class*="-menu"],
+  [class*="-modal"],
+  [class*="-dialog"],
+  [class*="-sheet"],
+  [class*="-drawer"],
+  [class*="-popover"],
+  [class*="-picker"],
+  [class*="-nav"],
+  [class*="folio"],
+  .jd-compose,
+  .jd-compose-wrap,
+  .jd-message,
+  .jd-connectors,
+  .jd-connector-setup,
+  .jd-visual-workspace,
+  .jd-tour-card,
+  .jd-welcome-mark,
+  .reference-features article
+){
+  border-radius:var(--sg-oval)!important;
+}
+
+/* 4 · Flush-edge exceptions — round only the free corners. */
+/* The workspace top bar and the landing header span the full viewport with
+   a ruled bottom edge: arching just the bottom corners keeps them anchored
+   to the top edge while removing the square silhouette. */
+:is(#root,body) :is(.reference-workspace-header,.reference-site-header){
+  border-radius:0 0 var(--sg-oval) var(--sg-oval)!important;
+}
+
+/* On small screens modals become bottom sheets flush with the bottom edge
+   (system.css, max-width:760px) — mirror that breakpoint, free corners up. */
+@media(max-width:760px){
+  :is(#root,body) .jd-modal-card{
+    border-radius:var(--sg-oval) var(--sg-oval) 0 0!important;
+  }
+}
+
+/* The page header is a transparent ruled strip, not a surface: keep its
+   hairline straight (site-design.css already pins radius 0; restate so the
+   broad families above can never arch it). */
+:is(#root,body) .jd-page-header{
+  border-radius:0!important;
+}
+
+/* 5 · Portal parity. React portals mount dialogs and sheets on <body>,
+      outside #root; there the id arm cannot help and the heritage sheets'
+      class-stacked !important radii would out-rank the element-level arm.
+      Mirror each of those heritage selectors one class tier higher so the
+      silhouette holds inside portals too. */
+body .jd-ui-modal-head>button{border-radius:50%!important}
+body .jd-ui-modal :is(input,select,textarea),
+body .jd-confirm-card input{border-radius:var(--sg-pill)!important}
+body .jd-conversation .jd-compose{border-radius:var(--sg-oval)!important}
+body .jd-conversation .jd-add-tool,
+body .jd-conversation .jd-send{border-radius:50%!important}
+body .jd-conversation .jd-utility-status{border-radius:var(--sg-pill)!important}
+body .jd-conversation :is(.jd-viz-metric,.jd-viz-panel){border-radius:var(--sg-oval)!important}
+body .jd-command.reference-command .jd-message.user{border-radius:var(--sg-oval)!important}
+body .jd-auth-shell .jd-auth-card input{border-radius:var(--sg-pill)!important}
+body .reference-workspace-header button[data-tour='workspace-menu'],
+body .reference-workspace-header .reference-header-controls>button,
+body .reference-workspace-header .reference-header-controls>div>button,
+body .jd-topbar-menu{border-radius:50%!important}
