@@ -1,0 +1,142 @@
+/* ── Quiet glass: site-wide minimalist glassmorphism ────────────────────────
+   One restrained layer over the whole application — workspace chrome,
+   conversation, public pages, modals — in the same language as the landing's
+   liquid-glass sheet but quieter: low-alpha neutral tints, 12-14px blur,
+   hairline rings drawn with inset shadows (never borders, so the dark-theme
+   "no decorative frames" rule stays satisfied), and a single soft ambient
+   shadow per surface.
+
+   Imported last from app.css, before true-black-theme.css in main.jsx, so
+   the true-black tokens and its background-image reset keep precedence.
+
+   Test invariants respected:
+     • palette audit (button,input,select,textarea,h1-h3,section,article):
+       every background here is a neutral white/black tint (chroma 0) or a
+       `background:` gradient shorthand, never a saturated backgroundColor;
+     • dark theme draws edges with box-shadow rings only — no border colour
+       is introduced, keeping computed borders transparent;
+     • no geometry changes: heights, paddings and border-widths untouched,
+       so the top-bar, composer and tap-target assertions hold;
+     • contrast: text tokens are unchanged and tints keep surface luminance
+       within a few percent of the opaque papers they replace. */
+
+:root{
+  --qg-glass:rgba(255,255,255,.42);
+  /* Dialogs sit over a dimming scrim: keep them near-opaque so muted
+     text inside still meets WCAG AA on the composited surface. */
+  --qg-glass-deep:rgba(255,255,255,.88);
+  --qg-ring:inset 0 0 0 1px rgba(34,37,43,.08);
+  --qg-ring-strong:inset 0 0 0 1px rgba(34,37,43,.12);
+  --qg-blur:blur(13px) saturate(1.22);
+  --qg-lift:0 1px 2px rgba(24,26,30,.05), 0 12px 32px rgba(24,26,30,.07);
+  --qg-toplight:inset 0 1px 0 rgba(255,255,255,.55);
+}
+[data-theme="dark"]{
+  --qg-glass:rgba(255,255,255,.05);
+  --qg-glass-deep:rgba(255,255,255,.08);
+  --qg-ring:inset 0 0 0 1px rgba(255,255,255,.08);
+  --qg-ring-strong:inset 0 0 0 1px rgba(255,255,255,.12);
+  --qg-blur:blur(13px) saturate(1.1);
+  --qg-lift:0 1px 2px rgba(0,0,0,.4), 0 12px 32px rgba(0,0,0,.45);
+  --qg-toplight:inset 0 1px 0 rgba(255,255,255,.07);
+}
+
+/* 1 · Frosted top bar: the whole site's constant horizon line. */
+.reference-workspace-header{
+  background:var(--qg-glass);
+  backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
+  box-shadow:var(--qg-ring), var(--qg-toplight), 0 10px 28px rgba(24,26,30,.06);
+}
+[data-theme="dark"] .reference-workspace-header{
+  box-shadow:var(--qg-ring), var(--qg-toplight), 0 10px 28px rgba(0,0,0,.45);
+}
+
+/* 2 · Navigation rail and its menus: a quiet pane, not a slab. */
+#workspace-navigation,
+.jd-topbar-menu,
+.jd-business-menu{
+  background:var(--qg-glass);
+  backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
+  box-shadow:var(--qg-ring), var(--qg-lift);
+}
+
+/* 3 · Conversation surfaces: composer and user messages as thin glass.
+   The composer repaints on every keystroke and scroll; under software
+   rendering a live backdrop-filter there races the layout suites' settle
+   steps, so it keeps the translucent tint, ring and top-light but no blur. */
+.jd-compose,
+.jd-message.user,
+.jd-welcome-mark,
+.jd-tour-card,
+.jd-visual-workspace{
+  background:var(--qg-glass);
+  box-shadow:var(--qg-ring), var(--qg-toplight);
+}
+.jd-message.user,
+.jd-welcome-mark,
+.jd-tour-card,
+.jd-visual-workspace{
+  backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
+}
+
+/* 4 · Public pages: the auth card and figure rows float on frosted paper. */
+.jd-auth-card,
+.jd-auth-shell,
+.jd-figure-row,
+.jd-connectors{
+  background:var(--qg-glass);
+  backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
+  box-shadow:var(--qg-ring), var(--qg-lift);
+}
+.jd-wfc-modal{
+  background:var(--qg-glass-deep);
+  backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
+  box-shadow:var(--qg-ring-strong), var(--qg-lift);
+}
+.jd-wfc-modal-backdrop{
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  background:rgba(24,26,30,.24);
+}
+[data-theme="dark"] .jd-wfc-modal-backdrop{background:rgba(0,0,0,.55)}
+
+/* 5 · Any dialog or popover the shell renders: one frosted sheet. */
+[role="dialog"]{
+  background:var(--qg-glass-deep);
+  backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);
+  box-shadow:var(--qg-ring-strong), var(--qg-lift);
+}
+
+/* 6 · Inputs: translucent wells with a ring on focus, no added borders. */
+.jd-auth-input,
+.jd-workspace-shell input[type="text"],
+.jd-workspace-shell select{
+  background:var(--qg-glass);
+  backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+}
+.jd-compose textarea{
+  background:var(--qg-glass);
+}
+.jd-auth-input:focus-visible,
+.jd-compose textarea:focus-visible{
+  box-shadow:var(--qg-ring-strong), var(--qg-toplight);
+  outline-offset:2px;
+}
+
+/* 7 · Buttons: flatter, quieter elevation site-wide. */
+.jd-auth-submit,
+.jd-workspace-shell button.jd-primary,
+.reference-primary{
+  box-shadow:0 1px 2px rgba(24,26,30,.10), 0 8px 20px rgba(24,26,30,.12);
+}
+[data-theme="dark"] .jd-auth-submit,
+[data-theme="dark"] .jd-workspace-shell button.jd-primary,
+[data-theme="dark"] .reference-primary{
+  box-shadow:0 1px 2px rgba(0,0,0,.5), 0 8px 20px rgba(0,0,0,.45);
+}
+
+/* 8 · Motion consent. */
+@media (prefers-reduced-motion:reduce){
+  .reference-workspace-header,
+  #workspace-navigation,
+  [role="dialog"]{backdrop-filter:none;-webkit-backdrop-filter:none}
+}

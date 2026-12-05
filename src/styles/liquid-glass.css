@@ -21,13 +21,13 @@
    computed backgroundColor stays audit-clean. */
 
 .reference-landing{
-  --glass:rgba(255,255,255,.46);
-  --glass-deep:rgba(255,255,255,.66);
-  --glass-edge:rgba(255,255,255,.72);
-  --glass-blur:blur(18px) saturate(1.35);
-  --glass-lift:0 18px 44px rgba(46,62,52,.14);
-  --glass-inner:inset 0 1px 0 rgba(255,255,255,.8), inset 0 -1px 0 rgba(255,255,255,.34);
-  --glass-sheen:linear-gradient(140deg,rgba(255,255,255,.5),transparent 42%);
+  --glass:rgba(255,255,255,.40);
+  --glass-deep:rgba(255,255,255,.56);
+  --glass-edge:rgba(255,255,255,.58);
+  --glass-blur:blur(14px) saturate(1.25);
+  --glass-lift:0 10px 30px rgba(46,62,52,.10);
+  --glass-inner:inset 0 1px 0 rgba(255,255,255,.55);
+  --glass-sheen:linear-gradient(140deg,rgba(255,255,255,.32),transparent 40%);
   isolation:isolate;
 }
 
@@ -35,17 +35,17 @@
 .reference-landing::before{
   content:"";position:fixed;inset:-15%;z-index:0;pointer-events:none;
   background:
-    radial-gradient(34% 30% at 16% 18%, rgba(122,163,138,.38), transparent 70%),
-    radial-gradient(28% 26% at 84% 10%, rgba(203,221,205,.5), transparent 72%),
-    radial-gradient(30% 34% at 78% 74%, rgba(141,178,155,.34), transparent 70%),
-    radial-gradient(24% 22% at 30% 88%, rgba(233,213,178,.55), transparent 72%),
-    radial-gradient(42% 46% at 52% 46%, rgba(255,255,255,.34), transparent 74%);
-  filter:blur(46px) saturate(1.18);
-  animation:jd-liquid-drift 30s ease-in-out infinite alternate;
+    radial-gradient(34% 30% at 16% 18%, rgba(122,163,138,.22), transparent 70%),
+    radial-gradient(28% 26% at 84% 10%, rgba(203,221,205,.3), transparent 72%),
+    radial-gradient(30% 34% at 78% 74%, rgba(141,178,155,.2), transparent 70%),
+    radial-gradient(24% 22% at 30% 88%, rgba(233,213,178,.32), transparent 72%),
+    radial-gradient(42% 46% at 52% 46%, rgba(255,255,255,.22), transparent 74%);
+  filter:blur(60px) saturate(1.1);
+  animation:jd-liquid-drift 44s ease-in-out infinite alternate;
 }
 @keyframes jd-liquid-drift{
   from{transform:translate3d(-2%,-1%,0) scale(1)}
-  to{transform:translate3d(2%,2%,0) scale(1.06)}
+  to{transform:translate3d(1.4%,1.4%,0) scale(1.03)}
 }
 /* The header keeps its own higher z-index (reference-design.css) so the open
    navigation menu stays above the body; every other direct child only needs
@@ -62,7 +62,7 @@
 .reference-landing .reference-site-menu{
   background:rgba(252,250,245,.72);
   backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
-  border:1px solid var(--glass-edge);border-radius:20px;
+  border:1px solid var(--glass-edge);border-radius:18px;
   box-shadow:var(--glass-lift),var(--glass-inner);
 }
 
@@ -105,12 +105,6 @@
   box-shadow:inset 0 1px 0 rgba(255,255,255,.42), inset 0 -10px 18px rgba(9,14,32,.35), 0 16px 34px rgba(24,34,66,.3);
   position:relative;overflow:hidden;
 }
-.reference-landing .reference-primary::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.34) 46%,transparent 60%);
-  transform:translateX(-120%);transition:transform .6s ease;
-}
-.reference-landing .reference-primary:hover::before{transform:translateX(120%)}
 .reference-landing .landing-signin,
 .reference-landing .reference-explore{
   background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
@@ -132,10 +126,10 @@
 .reference-landing .landing-rate-ledger article :is(h3,small,p,dt,dd){position:relative}
 
 /* 7 · Feature cards become floating glass tiles. */
-.reference-landing .reference-features{border-block:0;padding-block:28px;gap:22px}
+.reference-landing .reference-features{border-block:0;padding-block:40px;gap:24px}
 .reference-landing .reference-features article{
   background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
-  border:1px solid var(--glass-edge);border-radius:24px;
+  border:1px solid var(--glass-edge);border-radius:20px;
   box-shadow:var(--glass-lift),var(--glass-inner);
   position:relative;overflow:hidden;
 }
@@ -162,7 +156,7 @@
 }
 .reference-landing .landing-demo{
   background:var(--glass);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);
-  border:1px solid var(--glass-edge);border-radius:28px;
+  border:1px solid var(--glass-edge);border-radius:24px;
   box-shadow:var(--glass-lift),var(--glass-inner);
   position:relative;overflow:hidden;
 }
@@ -190,7 +184,7 @@
 /* 9 · Steps, FAQ and the closing basin. */
 .reference-landing .landing-steps article{
   background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
-  border:1px solid var(--glass-edge);border-radius:22px;
+  border:1px solid var(--glass-edge);border-radius:20px;
   box-shadow:var(--glass-lift),var(--glass-inner);
   position:relative;overflow:hidden;
 }
@@ -206,7 +200,7 @@
 .reference-landing .landing-final-cta{
   background:linear-gradient(150deg,rgba(255,255,255,.62),rgba(255,255,255,.3) 46%,rgba(203,221,205,.34));
   backdrop-filter:blur(26px) saturate(1.5);-webkit-backdrop-filter:blur(26px) saturate(1.5);
-  border:1px solid var(--glass-edge);border-radius:34px;
+  border:1px solid var(--glass-edge);border-radius:28px;
   box-shadow:var(--glass-lift),var(--glass-inner);
   position:relative;overflow:hidden;
 }
@@ -253,5 +247,4 @@
 }
 @media (prefers-reduced-motion:reduce){
   .reference-landing::before{animation:none}
-  .reference-landing .reference-primary::before{transition:none}
 }

@@ -150,7 +150,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
         <article><span className="reference-feature-icon"><ClipboardCheck aria-hidden="true"/></span><div><h2>Control the commitment</h2><p>Review cost, permissions and approval gates before authorised operations begin.</p></div></article>
       </section>
       <section className="landing-use-cases" aria-labelledby="use-cases-title" data-reveal>
-        <div className="landing-section-heading"><p className="landing-eyebrow">SEE THE HANDOFF</p><h2 id="use-cases-title">Decide what happens next<br/><em>before work begins.</em></h2><p>Explore an illustrative brief. Choose a planning path or compare specialist configurations; no workspace data is read and no task is executed.</p></div>
+        <div className="landing-section-heading"><p className="landing-eyebrow">SEE THE HANDOFF</p><h2 id="use-cases-title">Decide what happens next<br/>before work begins.</h2><p>Explore an illustrative brief. Choose a planning path or compare specialist configurations; no workspace data is read and no task is executed.</p></div>
         <div className="landing-scenario">
           <div className="landing-scenario-tabs" aria-label="Explore use cases">{scenarios.map((item,index)=><button key={item.name} type="button" aria-pressed={scenario===index} onClick={()=>{setScenario(index);setSelectedDemoChoice(0);}}>{item.name}</button>)}</div>
           <div className="landing-demo jd-liquid-glass" aria-live="polite">
@@ -217,7 +217,7 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
         </div>
       </section>
       <section className="landing-rate-book" id="specialists" aria-labelledby="rate-book-title" data-reveal>
-        <div className="landing-rate-book-intro"><p className="landing-eyebrow">SPECIALIST CAPACITY, WITH A VISIBLE ESTIMATE</p><h2 id="rate-book-title">Choose the team.<br/><em>Keep the final say.</em></h2><p>These example configurations show how scope, active-hour rates and estimates are presented. Actual availability, cost and authorisation are confirmed in your workspace before paid work starts.</p><a href="#how-it-works">Read the operating sequence <ArrowRight size={16} aria-hidden="true"/></a></div>
+        <div className="landing-rate-book-intro"><p className="landing-eyebrow">SPECIALIST CAPACITY, WITH A VISIBLE ESTIMATE</p><h2 id="rate-book-title">Choose the team.<br/>Keep the final say.</h2><p>These example configurations show how scope, active-hour rates and estimates are presented. Actual availability, cost and authorisation are confirmed in your workspace before paid work starts.</p><a href="#how-it-works">Read the operating sequence <ArrowRight size={16} aria-hidden="true"/></a></div>
         <div className="landing-rate-ledger jd-liquid-glass" aria-label="Illustrative specialist team rates">
           <div className="landing-rate-ledger-head"><span>ILLUSTRATIVE SPECIALIST RATES</span><span>ACTIVE-HOUR ESTIMATES</span></div>
           {SPECIALIST_TEAMS.map(team=><article key={team.id}><div><small>{team.sub}</small><h3>{team.title}</h3><p>{team.items.join(" · ")}</p></div><dl><div><dt>Rate</dt><dd>{team.rate}</dd></div><div><dt>Example total</dt><dd>{team.cost}</dd></div></dl></article>)}
@@ -225,21 +225,21 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
         </div>
       </section>
       <section id="how-it-works" className="landing-how" aria-labelledby="how-title" data-reveal>
-        <div className="landing-section-heading"><p className="landing-eyebrow">A CONTROLLED OPERATING SEQUENCE</p><h2 id="how-title">From intent to an<br/><em>inspectable record.</em></h2><p>JD does not treat a generated checklist as completed work. Each stage distinguishes a proposal, an approval and an authorised run.</p></div>
+        <div className="landing-section-heading"><p className="landing-eyebrow">A CONTROLLED OPERATING SEQUENCE</p><h2 id="how-title">From intent to an<br/>inspectable record.</h2><p>JD does not treat a generated checklist as completed work. Each stage distinguishes a proposal, an approval and an authorised run.</p></div>
         <div className="landing-steps">{[
           [MessageSquare,"Brief","Frame the objective","Describe the outcome, attach the records that matter and set the constraints the work must respect."],
           [ClipboardCheck,"Approve","Review scope and ownership","Inspect proposed tasks, specialists, active-hour estimates and the actions that need human sign-off."],
           [Activity,"Record","Follow the actual result","Track authorised runs and review completion, failure, cost and evidence without confusing activity with proof."],
         ].map(([Icon,label,title,copy],index)=><article key={label} style={{"--motion-index":index}}><div><span>{label}</span><Icon size={21} aria-hidden="true"/></div><h3>{title}</h3><p>{copy}</p></article>)}</div>
       </section>
-      <section className="landing-faq" id="questions" aria-labelledby="faq-title" data-reveal><div className="landing-section-heading"><p className="landing-eyebrow">BEFORE YOU CREATE A WORKSPACE</p><h2 id="faq-title">Clear answers.<br/><em>No hidden autonomy.</em></h2></div><div>{[
+      <section className="landing-faq" id="questions" aria-labelledby="faq-title" data-reveal><div className="landing-section-heading"><p className="landing-eyebrow">BEFORE YOU CREATE A WORKSPACE</p><h2 id="faq-title">Clear answers.<br/>No hidden autonomy.</h2></div><div>{[
         ["What can I use JD for?","Use JD to inspect workspace records, prepare business plans and tasks, coordinate specialist work, review proposed changes and follow authorised execution. Available actions depend on the tools, permissions and services connected to your workspace."],
         ["Will JD complete every task automatically?","No. A checklist is a set of records, not a promise of autonomous completion. JD can work through authorised jobs using available tools. Missing information, approvals and work outside those tools may require a person."],
         ["Do I need a fixed department structure?","No. Start with the way your business works. Review proposed roles and workspace changes before adopting them; you don’t need to invent departments just to use JD."],
         ["How does billing work?","The platform subscription and AI employee usage are separate. Specialist examples on this page are illustrative; review the actual scope, active-hour rate and estimate before approving paid work."],
       ].map(([question,answer])=><details key={question}><summary>{question}<span aria-hidden="true">+</span></summary><p>{answer}</p></details>)}</div></section>
       <section className="landing-final-cta" data-reveal><div><p className="landing-eyebrow">PUT THE NEXT OBJECTIVE ON THE RECORD</p><h2>Start with the work.<br/><em className="jd-swash">Keep control of the outcome.</em></h2></div><div><p>Create a workspace for your organisation, then bring JD the objective that needs a plan, an owner and a clear next step.</p><button className="reference-primary" onClick={onGetStarted}>Create your workspace <ArrowRight size={18} aria-hidden="true"/></button><button className="landing-signin" onClick={onSignIn}>Already have an account? Sign in</button></div></section>
-      <footer className="landing-footer"><LandingBrand/><span>Objectives into <em>accountable work.</em></span><a href="#top">Back to top ↑</a></footer>
+      <footer className="landing-footer"><LandingBrand/><span>Objectives into accountable work.</span><a href="#top">Back to top ↑</a></footer>
     </div>
   </main>;
 }
