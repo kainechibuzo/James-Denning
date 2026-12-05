@@ -180,7 +180,7 @@ try{for(const width of [320,393,1280]){
   await page.getByLabel('Full name',{exact:true}).fill('Synthetic Owner');await page.getByLabel('Organisation name',{exact:true}).fill('Synthetic Organisation');await page.getByLabel('Work email',{exact:true}).fill('OWNER@EXAMPLE.TEST');
   await page.evaluate(()=>{window.__authSignupSuccess=true;});await page.getByRole('button',{name:'Send verification email',exact:true}).click();await page.getByRole('heading',{name:'Check your email',exact:true}).waitFor();
   await page.evaluate(()=>{window.__authSignupSuccess=false;});const signup=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='db'&&c.name==='createSchoolSignup').at(-1));
-  assert.equal(signup.args[0].admin_email,'owner@example.test');assert.equal(signup.args[0].redirect_to,'https://james-denning-james-projects-57651351.vercel.app');
+  assert.equal(signup.args[0].admin_email,'owner@example.test');assert.equal(signup.args[0].redirect_to,'http://site.test');
   await page.locator('.jd-auth-switch').getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Welcome back',exact:true}).waitFor();
 
   await page.evaluate(()=>window.__mountSite('update'));

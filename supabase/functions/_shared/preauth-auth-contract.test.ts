@@ -40,6 +40,24 @@ Deno.test("public careers endpoint replaces legacy hiring RPCs with bounded toke
   assertEquals(careers.includes("hiring_get_thread"), false);
 });
 
+
+Deno.test("invitation and recovery links require a real verified Supabase session", () => {
+  assertStringIncludes(app, 'const hasInviteMarker=window.location.search.includes("invite=1")');
+  assertStringIncludes(app, 'if(hasInviteMarker||hasRecoveryMarker)');
+  assertStringIncludes(app, 'if(!data.session?.user)');
+  assertStringIncludes(app, 'event==="SIGNED_IN"&&(hasInviteMarker||hasRecoveryMarker)');
+  assertEquals(app.includes('if(event==="PASSWORD_RECOVERY"||event==="SIGNED_IN"){'), false);
+  const updateStart = authPage.indexOf('if(view==="update"){');
+  const updateEnd = authPage.indexOf('if(view==="signup")', updateStart);
+  const updateFlow = authPage.slice(updateStart, updateEnd);
+  assertStringIncludes(updateFlow, 'if(!before.data.session?.user)');
+  assertStringIncludes(updateFlow, 'supabase.auth.getUser()');
+  assertStringIncludes(updateFlow, 'supabase.auth.updateUser({password})');
+  if (updateFlow.indexOf('supabase.auth.updateUser({password})') < updateFlow.indexOf('supabase.auth.getUser()')) {
+    throw new Error("Password update must happen only after the session is verified");
+  }
+});
+
 Deno.test("legacy public RPC grants are removed after Edge Function replacement", () => {
   for (const rpc of ["login_list_schools", "login_lookup_access_settings", "login_lookup_school_admin", "hiring_get_thread", "hiring_post_message", "hiring_public_role", "hiring_public_submit_application"]) {
     assertStringIncludes(revokeMigration, `revoke all on function public.${rpc}`);

@@ -41,18 +41,33 @@ export default function App(){
   if(db.isConfigured===false){setScreen(isApply||isOAuthConsent?"configuration":"landing");return}
   if(isApply){setScreen("app");return}
   let alive=true;
-  let recoveryMode=typeof window!=="undefined"&&(window.location.hash.includes("type=recovery")||window.location.hash.includes("type=invite")||window.location.search.includes("invite=1"));
+  const authParams=new URLSearchParams(window.location.hash.replace(/^#/,""));
+  const hasInviteMarker=window.location.search.includes("invite=1");
+  const hasRecoveryMarker=authParams.get("type")==="recovery"||authParams.get("type")==="invite";
+  let recoveryMode=false;
   const googleReturn=typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("auth")==="google";
-  const clearGoogleReturn=()=>{if(googleReturn)window.history.replaceState({},document.title,window.location.pathname);};
-  const {data:authListener}=supabase.auth.onAuthStateChange((event)=>{
-   if(event==="PASSWORD_RECOVERY"||(event==="SIGNED_IN"&&(window.location.hash.includes("type=invite")||window.location.search.includes("invite=1")))){
-    recoveryMode=true;setAuthMode("update");setScreen("auth");
+  const clearAuthCallback=()=>{window.history.replaceState({},document.title,window.location.pathname);};
+  const {data:authListener}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(event==="PASSWORD_RECOVERY"||(event==="SIGNED_IN"&&(hasInviteMarker||hasRecoveryMarker))){
+    recoveryMode=true;
+    if(session?.user){setAuthMode("update");setScreen("auth");}
    }
   });
   const boot=async()=>{
    try{
     const {data,error}=await supabase.auth.getSession();
     if(error)throw error;
+    // A query-string marker alone is not proof that Supabase accepted an
+    // invitation. Only enter password setup after Auth has a real session.
+    if(hasInviteMarker||hasRecoveryMarker){
+     if(!data.session?.user){
+      clearAuthCallback();
+      if(alive){setBootError("This invitation or password-reset link is invalid, expired, or already used. Request a fresh link and open it in this browser.");setAuthMode("signin");setScreen("auth");}
+      return;
+     }
+     recoveryMode=true;
+     setAuthMode("update");setScreen("auth");return;
+    }
     if(recoveryMode){setAuthMode("update");setScreen("auth");return}
     if(data.session?.user){
      const verified=await supabase.auth.getUser();
@@ -62,21 +77,21 @@ export default function App(){
      if(p.data?.school_id){
       const s=await db.getSchool(p.data.school_id);
       if(s.error)throw s.error;
-      if(s.data){await activate({user:verified.data.user,profile:p.data,school:s.data});clearGoogleReturn();return}
+      if(s.data){await activate({user:verified.data.user,profile:p.data,school:s.data});clearAuthCallback();return}
      }
      if(googleReturn){
       await supabase.auth.signOut();
-      clearGoogleReturn();
+      clearAuthCallback();
       if(alive){setBootError("Google sign-in succeeded, but this account is not linked to a James-Denning workspace. Contact your workspace administrator.");setScreen("auth");}return;
      }
     }
     if(googleReturn){
-     clearGoogleReturn();
+     clearAuthCallback();
      if(alive){setBootError("Google sign-in could not be completed. Check the provider configuration and try again.");setScreen("auth");}return;
     }
     setScreen(isOAuthConsent?"auth":"landing");
    }catch(e){if(alive){
-    clearGoogleReturn();
+    clearAuthCallback();
     const safeMessages=["Your session could not be verified. Sign in again.","Your account is missing a valid workspace association. Please contact your administrator.","Your account role is missing or unsupported. Please contact your administrator."];
     setBootError(safeMessages.includes(e?.message)?e.message:googleReturn?"Google sign-in could not be completed. Check the provider configuration and try again.":"Unable to verify your account. Please sign in again.");setScreen(isOAuthConsent||googleReturn?"auth":"landing");
    }}

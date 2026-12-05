@@ -53,7 +53,8 @@ assert.match(builtCss, /prefers-reduced-motion:\s*reduce/, "Production CSS must 
 assert.doesNotMatch(builtCss, /JD Marcellus|JD Caslon|JD Script/, "Retired editorial and script fonts must not ship in the production CSS");
 assert.doesNotMatch(sourceHtml, /user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\D|$)/i, "Mobile browser zoom must remain available");
 assert.match(tour, /if\(isMobile \|\| left < 12\)/, "Tour tooltip must stay inside mobile viewport");
-assert.match(auth, /james-denning-james-projects-57651351\.vercel\.app/, "Auth redirects must use the verified production deployment URL");
+assert.match(auth, /window\.location\.origin/, "Auth redirects must use the current verified application origin");
+assert.doesNotMatch(auth, /james-denning-james-projects-57651351\.vercel\.app/, "Auth must not pin invitation or recovery redirects to a stale deployment URL");
 assert.doesNotMatch(auth, /rgs-portal-master\.vercel\.app/, "Auth must not redirect to the retired school-portal deployment URL");
 
 // Verify every marketing-page button has an action and every in-page link resolves.
