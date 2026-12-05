@@ -1,0 +1,45 @@
+name: TMP layout debug (remove after use)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run each layout command and surface assertion lines as annotations
+        run: |
+          any_fail=0
+          while IFS= read -r cmd; do
+            out=$(timeout 900 bash -c "$cmd" 2>&1)
+            code=$?
+            echo "::notice::CMD [$cmd] exit=$code"
+            if [ $code -ne 0 ]; then
+              any_fail=1
+              echo "$out" | sed -e 's/\x1b\[[0-9;]*m//g' \
+                | grep -E "AssertionError|assertion|not ok|legacy colour|dark decorative frames|page overflow|clipped workspace|contrast must meet|error \[|Error:" \
+                | head -12 \
+                | while IFS= read -r line; do echo "::error title=${cmd}::${line}"; done
+            fi
+          done <<'CMDS'
+          npm run test:reference-layout
+          npm run test:site-layout
+          npm run test:conversation-layout
+          npm run test:responses:layout
+          npm run test:theme-layout
+          CMDS
+          echo "any_fail=$any_fail"
+          exit 0
