@@ -21,7 +21,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: web-ci-${{ github.ref }}
@@ -358,19 +357,4 @@ jobs:
           test -x "$CHROMIUM_EXECUTABLE_PATH"
           echo "CHROMIUM_EXECUTABLE_PATH=$CHROMIUM_EXECUTABLE_PATH" >> "$GITHUB_ENV"
       - name: Run complete Chromium suite
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e
-          out=$(bash -c '${{ matrix.suite.command }}' 2>&1); code=$?
-          echo "$out" | tail -80
-          if [ $code -ne 0 ]; then
-            clean=$(echo "$out" | sed -e 's/\x1b\[[0-9;]*m//g' | tail -40)
-            pr=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" | grep -o '"number": *[0-9]*' | head -1 | grep -o '[0-9]*')
-            if [ -n "$pr" ]; then
-              python3 -c 'import json,sys; print(json.dumps({"body":("CI probe run %s [%s] exit=%s\n\n```\n%s```" % (sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4]))[:60000]}))' "$GITHUB_RUN_ID" "${{ matrix.suite.name }}" "$code" "$clean" > /tmp/comment.json
-              curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" -d @/tmp/comment.json "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" > /dev/null
-            fi
-            echo "$clean" | grep -v '^$' | head -15 | while IFS= read -r line; do echo "::error::${line}"; done
-          fi
-          exit $code
+        run: ${{ matrix.suite.command }}
