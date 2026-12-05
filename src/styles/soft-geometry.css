@@ -157,3 +157,42 @@ body .reference-workspace-header button[data-tour='workspace-menu'],
 body .reference-workspace-header .reference-header-controls>button,
 body .reference-workspace-header .reference-header-controls>div>button,
 body .jd-topbar-menu{border-radius:50%!important}
+
+/* 6 · Conversation and page details — the last squares on the site.
+      Inline code and tool chips, job-state and activity pills, history
+      rows, table wrappers (their overflow already clips the striped rows
+      to the oval), markdown code blocks, rails, tour steps, agent-studio
+      callouts and department cards join the same silhouette. Page-level
+      canvases, dividers and decorative marks stay as they are. */
+:is(#root,body) :is(
+  .jd-inline-code,
+  .jd-markdown code,
+  .jd-tool,
+  .jd-job-state,
+  .jd-pause,
+  .jd-activity,
+  .jd-history-item,
+  .jd-history-trigger,
+  .jd-topbar-tile,
+  .jd-new,
+  .jd-utility
+){
+  border-radius:var(--sg-pill)!important;
+}
+:is(#root,body) :is(
+  .jd-table-wrap,
+  .jd-table-block,
+  .jd-markdown pre,
+  pre,
+  .jd-rail,
+  .jd-tour-step,
+  .jd-agent-boundary,
+  .jd-agent-notice,
+  .jd-agent-error,
+  .jd-error,
+  .jd-oauth-error,
+  .jd-auth-story,
+  .jd-viz-departments>*
+){
+  border-radius:var(--sg-oval)!important;
+}
