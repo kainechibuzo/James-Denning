@@ -375,17 +375,17 @@ jobs:
           done
           clean=$(echo "$out" | sed -e 's/\x1b\[[0-9;]*m//g' | tail -40)
           if [ $code -ne 0 ]; then
-            body="CI failure, run ${GITHUB_RUN_ID} [${{ matrix.suite.name }}], both attempts.\n\n```\n$clean\n```"
+            body=$(printf 'CI failure, run %s [%s], both attempts.\n\n%s\n%s\n%s' "$GITHUB_RUN_ID" "${{ matrix.suite.name }}" '```' "$clean" '```')
             printf '%s' "$clean" | grep -v '^$' | head -15 | while IFS= read -r line; do echo "::error::${line}"; done
           elif [ $attempt -gt 1 ]; then
-            body="CI flake, run ${GITHUB_RUN_ID} [${{ matrix.suite.name }}]: attempt 1 failed, retry passed.\n\n```\n$clean\n```"
+            body=$(printf 'CI flake, run %s [%s]: attempt 1 failed, retry passed.\n\n%s\n%s\n%s' "$GITHUB_RUN_ID" "${{ matrix.suite.name }}" '```' "$clean" '```')
             echo "::warning::Chromium suite flaked; passed on retry"
           else
             exit 0
           fi
           pr=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" | grep -o '"number": *[0-9]*' | head -1 | grep -o '[0-9]*')
           if [ -n "$pr" ]; then
-            python3 -c 'import json,sys; print(json.dumps({"body":(sys.argv[1].replace(chr(92)+"n",chr(10)))[:60000]}))' "$body" > /tmp/comment.json
+            python3 -c 'import json,sys; print(json.dumps({"body":sys.argv[1][:60000]}))' "$body" > /tmp/comment.json
             curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" -d @/tmp/comment.json "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" > /dev/null
           fi
           exit $code
