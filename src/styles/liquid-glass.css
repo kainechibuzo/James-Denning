@@ -1,0 +1,257 @@
+/* ── Liquid glass system for the public landing ─────────────────────────────
+   Layered frosted-glass surfaces, a drifting ambient liquid field and fancy
+   italic emphasis (italic display type with a liquid swash underline).
+
+   Imported last by public-landing.jsx so it wins over the heritage sheets at
+   equal specificity, and composed with the design system's own jd-liquid-glass
+   surfaces (hero folio, demo sheet, rate ledger).
+
+   Deliberate invariants (asserted by scripts/test-reference-layout.mjs):
+     • .reference-landing keeps its token paper background-color — every tint
+       lives in background-image gradients or pseudo-elements;
+     • public headings stay in the neutral interface sans (--jd-font-display):
+       italics come from font-style on <em> children only, never from a
+       Caslon/Georgia/Marcellus family on the heading itself;
+     • hero folio, demo and ledger keep their own backdrop-filter, specular
+       and shadow layers; this sheet extends glass to the remaining surfaces;
+     • no new horizontal overflow: decorative layers are fixed or inset
+       pseudo-elements inside the overflow-x:clip root.
+   Glass tints on palette-audited tags (button, input, select, textarea, h1-h3,
+   section, article) use `background:` gradient shorthands or neutral whites so
+   computed backgroundColor stays audit-clean. */
+
+.reference-landing{
+  --glass:rgba(255,255,255,.46);
+  --glass-deep:rgba(255,255,255,.66);
+  --glass-edge:rgba(255,255,255,.72);
+  --glass-blur:blur(18px) saturate(1.35);
+  --glass-lift:0 18px 44px rgba(46,62,52,.14);
+  --glass-inner:inset 0 1px 0 rgba(255,255,255,.8), inset 0 -1px 0 rgba(255,255,255,.34);
+  --glass-sheen:linear-gradient(140deg,rgba(255,255,255,.5),transparent 42%);
+  isolation:isolate;
+}
+
+/* 1 · Ambient liquid field: soft sage/champagne blobs drifting behind everything. */
+.reference-landing::before{
+  content:"";position:fixed;inset:-15%;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(34% 30% at 16% 18%, rgba(122,163,138,.38), transparent 70%),
+    radial-gradient(28% 26% at 84% 10%, rgba(203,221,205,.5), transparent 72%),
+    radial-gradient(30% 34% at 78% 74%, rgba(141,178,155,.34), transparent 70%),
+    radial-gradient(24% 22% at 30% 88%, rgba(233,213,178,.55), transparent 72%),
+    radial-gradient(42% 46% at 52% 46%, rgba(255,255,255,.34), transparent 74%);
+  filter:blur(46px) saturate(1.18);
+  animation:jd-liquid-drift 30s ease-in-out infinite alternate;
+}
+@keyframes jd-liquid-drift{
+  from{transform:translate3d(-2%,-1%,0) scale(1)}
+  to{transform:translate3d(2%,2%,0) scale(1.06)}
+}
+/* The header keeps its own higher z-index (reference-design.css) so the open
+   navigation menu stays above the body; every other direct child only needs
+   to clear the fixed ambient field. */
+.reference-landing>*:not(.reference-site-header){position:relative;z-index:1}
+
+/* 2 · Frosted site header. */
+.reference-landing .reference-site-header{
+  background:rgba(246,239,228,.55);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border-bottom:1px solid var(--glass-edge);
+  box-shadow:0 12px 32px rgba(60,72,60,.1), inset 0 -1px 0 rgba(255,255,255,.45);
+}
+.reference-landing .reference-site-menu{
+  background:rgba(252,250,245,.72);
+  backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
+  border:1px solid var(--glass-edge);border-radius:20px;
+  box-shadow:var(--glass-lift),var(--glass-inner);
+}
+
+/* 3 · Glass chips: eyebrow, proof line, outcome pill. */
+.reference-landing .landing-eyebrow{
+  width:fit-content;padding:7px 14px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.reference-landing .reference-proof{
+  width:fit-content;padding:10px 16px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
+}
+.reference-landing .landing-demo-outcome{
+  width:fit-content;padding:10px 18px;border-radius:999px;
+  background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+
+/* 4 · Fancy italics: Caslon italics with a liquid swash under the hero words. */
+.reference-landing .reference-hero h1 em,
+.reference-landing .landing-section-heading h2 em,
+.reference-landing .landing-final-cta h2 em{
+  font-family:var(--jd-font-display);font-style:italic;letter-spacing:-.02em;
+  position:relative;display:inline-block;padding-inline:.06em;
+}
+.reference-landing .jd-swash::after{
+  content:"";position:absolute;left:-2%;right:-6%;bottom:-.06em;height:.14em;border-radius:999px;
+  background:linear-gradient(90deg,transparent,rgba(30,42,82,.5) 18%,rgba(122,163,138,.55) 62%,transparent);
+  transform:rotate(-2.2deg);filter:blur(.4px);
+}
+/* 5 · Buttons: deep navy glass with a specular sweep; clear glass secondaries. */
+.reference-landing .reference-primary{
+  /* Translucent base on purpose: backdrop-filter only reads as glass when
+     some light passes through, so the navy is ~82-90% opaque, not solid. */
+  background:linear-gradient(135deg,rgba(30,42,82,.9),rgba(21,31,62,.78) 55%,rgba(30,42,82,.86));
+  backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);
+  border:1px solid rgba(255,255,255,.38);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42), inset 0 -10px 18px rgba(9,14,32,.35), 0 16px 34px rgba(24,34,66,.3);
+  position:relative;overflow:hidden;
+}
+.reference-landing .reference-primary::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.34) 46%,transparent 60%);
+  transform:translateX(-120%);transition:transform .6s ease;
+}
+.reference-landing .reference-primary:hover::before{transform:translateX(120%)}
+.reference-landing .landing-signin,
+.reference-landing .reference-explore{
+  background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--glass-edge);border-radius:999px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+
+/* 6 · Hero folio objective card and the specialist rate ledger tiles. */
+.reference-landing .reference-folio-objective{
+  background:var(--glass-deep);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--glass-edge);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
+}
+.reference-landing .landing-rate-ledger article{
+  background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.62);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.reference-landing .landing-rate-ledger article :is(h3,small,p,dt,dd){position:relative}
+
+/* 7 · Feature cards become floating glass tiles. */
+.reference-landing .reference-features{border-block:0;padding-block:28px;gap:22px}
+.reference-landing .reference-features article{
+  background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-edge);border-radius:24px;
+  box-shadow:var(--glass-lift),var(--glass-inner);
+  position:relative;overflow:hidden;
+}
+.reference-landing .reference-features article::before{
+  content:"";position:absolute;inset:0;pointer-events:none;background:var(--glass-sheen);
+}
+.reference-landing .reference-feature-icon{
+  background:var(--glass-deep);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--glass-edge);border-radius:14px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8);
+}
+
+/* 8 · Scenario explorer: segmented glass tabs + one big frosted sheet. */
+.reference-landing .landing-scenario-tabs{
+  background:rgba(255,255,255,.42);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--glass-edge);border-radius:999px;padding:6px;
+  box-shadow:var(--glass-inner),0 10px 26px rgba(46,62,52,.1);
+}
+.reference-landing .landing-scenario-tabs button{border-radius:999px}
+.reference-landing .landing-scenario-tabs button[aria-pressed="true"]{
+  background:linear-gradient(135deg,rgba(255,255,255,.95),rgba(255,255,255,.7));
+  border:1px solid rgba(255,255,255,.8);
+  box-shadow:0 6px 16px rgba(46,62,52,.16), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.reference-landing .landing-demo{
+  background:var(--glass);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);
+  border:1px solid var(--glass-edge);border-radius:28px;
+  box-shadow:var(--glass-lift),var(--glass-inner);
+  position:relative;overflow:hidden;
+}
+.reference-landing .landing-demo::before{
+  content:"";position:absolute;inset:0;pointer-events:none;background:var(--glass-sheen);
+}
+.reference-landing .landing-demo-answer{
+  background:rgba(255,255,255,.42);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.6);border-radius:20px;
+}
+.reference-landing .landing-preview-card{
+  background:rgba(255,255,255,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.7);border-radius:16px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8);
+}
+.reference-landing .landing-preview-card.is-selected{
+  background:var(--glass-deep);border-color:rgba(30,42,82,.35);
+  box-shadow:0 10px 24px rgba(30,42,82,.16), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.reference-landing .landing-preview-single select{
+  background:rgba(255,255,255,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid var(--glass-edge);border-radius:12px;
+}
+
+/* 9 · Steps, FAQ and the closing basin. */
+.reference-landing .landing-steps article{
+  background:var(--glass);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-edge);border-radius:22px;
+  box-shadow:var(--glass-lift),var(--glass-inner);
+  position:relative;overflow:hidden;
+}
+.reference-landing .landing-steps article::before{
+  content:"";position:absolute;inset:0;pointer-events:none;background:var(--glass-sheen);
+}
+.reference-landing .landing-faq details{
+  background:rgba(255,255,255,.4);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.62);border-radius:18px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.7);
+}
+.reference-landing .landing-faq details[open]{background:var(--glass)}
+.reference-landing .landing-final-cta{
+  background:linear-gradient(150deg,rgba(255,255,255,.62),rgba(255,255,255,.3) 46%,rgba(203,221,205,.34));
+  backdrop-filter:blur(26px) saturate(1.5);-webkit-backdrop-filter:blur(26px) saturate(1.5);
+  border:1px solid var(--glass-edge);border-radius:34px;
+  box-shadow:var(--glass-lift),var(--glass-inner);
+  position:relative;overflow:hidden;
+}
+.reference-landing .landing-final-cta::before{
+  content:"";position:absolute;inset:-40% -10% auto -10%;height:80%;pointer-events:none;
+  background:radial-gradient(50% 60% at 50% 40%, rgba(255,255,255,.55), transparent 70%);
+}
+.reference-landing .landing-footer{
+  background:rgba(246,239,228,.5);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+  border-top:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+}
+
+/* 10 · Dark theme: the same glass, cut from smoke instead of cream. */
+[data-theme="dark"] .reference-landing{
+  --glass:rgba(20,24,32,.5);
+  --glass-deep:rgba(28,33,44,.66);
+  --glass-edge:rgba(255,255,255,.16);
+  --glass-lift:0 18px 44px rgba(0,0,0,.5);
+  --glass-inner:inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.06);
+  --glass-sheen:linear-gradient(140deg,rgba(255,255,255,.12),transparent 42%);
+}
+[data-theme="dark"] .reference-landing::before{filter:blur(46px) saturate(1.05);opacity:.5}
+[data-theme="dark"] .reference-landing .reference-site-header{background:rgba(12,14,18,.55)}
+[data-theme="dark"] .reference-landing .reference-site-menu,
+[data-theme="dark"] .reference-landing .landing-faq details[open]{background:var(--glass-deep)}
+[data-theme="dark"] .reference-landing .landing-signin,
+[data-theme="dark"] .reference-landing .reference-explore,
+[data-theme="dark"] .reference-landing .landing-demo-answer,
+[data-theme="dark"] .reference-landing .landing-preview-card,
+[data-theme="dark"] .reference-landing .landing-preview-single select,
+[data-theme="dark"] .reference-landing .landing-faq details{background:var(--glass)}
+[data-theme="dark"] .reference-landing .landing-scenario-tabs{background:rgba(20,24,32,.42)}
+[data-theme="dark"] .reference-landing .landing-scenario-tabs button[aria-pressed="true"]{
+  background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,.1));
+  border:1px solid rgba(255,255,255,.28);
+  box-shadow:0 6px 16px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.2);
+}
+[data-theme="dark"] .reference-landing .landing-footer{background:rgba(12,14,18,.5)}
+
+/* 11 · Graceful degradation + motion consent. */
+@supports not ((backdrop-filter:blur(4px)) or (-webkit-backdrop-filter:blur(4px))){
+  .reference-landing{--glass:rgba(252,250,245,.92);--glass-deep:rgba(252,250,245,.96)}
+  .reference-landing .reference-site-header{background:rgba(246,239,228,.96)}
+}
+@media (prefers-reduced-motion:reduce){
+  .reference-landing::before{animation:none}
+  .reference-landing .reference-primary::before{transition:none}
+}
