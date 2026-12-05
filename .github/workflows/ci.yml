@@ -357,13 +357,4 @@ jobs:
           test -x "$CHROMIUM_EXECUTABLE_PATH"
           echo "CHROMIUM_EXECUTABLE_PATH=$CHROMIUM_EXECUTABLE_PATH" >> "$GITHUB_ENV"
       - name: Run complete Chromium suite
-        run: |
-          out=$(bash -c '${{ matrix.suite.command }}' 2>&1); code=$?
-          echo "$out" | tail -60
-          if [ $code -ne 0 ]; then
-            echo "$out" | sed -e 's/\x1b\[[0-9;]*m//g' \
-              | grep -E "AssertionError|not ok|legacy colour|dark decorative frames|page overflow|clipped workspace|contrast must meet|error \[|Error:" \
-              | head -15 \
-              | while IFS= read -r line; do echo "::error::${line}"; done
-          fi
-          exit $code
+        run: ${{ matrix.suite.command }}
