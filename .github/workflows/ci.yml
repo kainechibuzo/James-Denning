@@ -362,7 +362,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          cmds=$(printf '%s' '${{ matrix.suite.command }}' | sed 's/ *&& */\n/g')
+          cmds=$(printf '%s' '${{ matrix.suite.command }}' | sed 's/ *&& */\\n/g')
           failed=0; report=""
           while IFS= read -r cmd; do
             [ -z "$cmd" ] && continue
@@ -371,23 +371,23 @@ jobs:
             echo "$out" | tail -60
             if [ $code -ne 0 ]; then
               failed=1
-              report="${report}CMD: ${cmd} (exit ${code})
-$(echo "$out" | sed -e 's/\x1b\[[0-9;]*m//g' | tail -25)
-
-"
+              clean=$(echo "$out" | sed -e 's/\\x1b\\[[0-9;]*m//g' | tail -25)
+              report=$(printf '%sCMD: %s (exit %s)\n%s\n\n' "$report" "$cmd" "$code" "$clean")
             fi
           done <<< "$cmds"
           if [ $failed -ne 0 ]; then
-            pr=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
-              "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" | grep -o '"number": *[0-9]*' | head -1 | grep -o '[0-9]*')
+            pr=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" | grep -o '"number": *[0-9]*' | head -1 | grep -o '[0-9]*')
             if [ -n "$pr" ]; then
-              printf '{"body":"CI probe run %s [%s]\n\n```\n%s```"}' "${GITHUB_RUN_ID}" "${{ matrix.suite.name }}" "$report" \
-                | python3 -c 'import json,sys; d=json.load(sys.stdin); d["body"]=d["body"][:60000]; print(json.dumps(d))' \
-                | curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
-                  -d @- "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" > /dev/null
+              python3 - "$GITHUB_RUN_ID" "${{ matrix.suite.name }}" "$report" <<'PYEOF' > /tmp/comment.json
+          import json,sys
+          run,name,report=sys.argv[1],sys.argv[2],sys.argv[3]
+          body=("CI probe run %s [%s]\n\n```\n%s```" % (run,name,report))[:60000]
+          print(json.dumps({"body":body}))
+          PYEOF
+              curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" -d @/tmp/comment.json "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" > /dev/null
             else
               echo "no PR found for $GITHUB_SHA"
             fi
-            echo "$report" | sed -e 's/\x1b\[[0-9;]*m//g' | grep -v '^$' | head -20 | while IFS= read -r line; do echo "::error::${line}"; done
+            printf '%s' "$report" | grep -v '^$' | head -20 | while IFS= read -r line; do echo "::error::${line}"; done
           fi
           exit $failed
