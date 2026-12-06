@@ -48,7 +48,11 @@ try{for(const width of [320,393,1280])for(const theme of ['light','dark']){
  const startCalls=await page.evaluate(()=>window.__siteCalls.filter(c=>c.name==='jd-connect-oauth'&&c.args.action==='start'));assert.deepEqual(startCalls.at(-1).args,{action:'start',providerId:'notion',sharing:'personal',confirm:true});
  await page.getByRole('button',{name:'Back to JD',exact:true}).click();assert.match(await input.inputValue(),/^@/);
  const toggle=page.locator('[data-tour="workspace-menu"]');if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();await page.locator('#workspace-navigation').getByRole('button',{name:'Connectors',exact:true}).click();await page.locator('.jd-connectors-grid').waitFor();
- const githubLogo=page.getByRole('img',{name:'GitHub logo',exact:true});await githubLogo.scrollIntoViewIfNeeded();await githubLogo.evaluate(img=>img.decode());assert.ok(await githubLogo.evaluate(img=>img.naturalWidth>0));
+ // The logo is loading="lazy": decode() rejects ("The source image cannot be decoded") when it runs before the
+ // scrolled-in image has started loading. Wait for the load to settle first; a broken logo still fails here.
+ const githubLogo=page.getByRole('img',{name:'GitHub logo',exact:true});await githubLogo.scrollIntoViewIfNeeded();
+ await githubLogo.evaluate(img=>new Promise((resolve,reject)=>{const done=()=>img.naturalWidth>0?resolve():reject(new Error('GitHub logo did not load: '+img.currentSrc));if(img.complete)return done();img.addEventListener('load',done,{once:true});img.addEventListener('error',done,{once:true});setTimeout(done,10000);}));
+ await githubLogo.evaluate(img=>img.decode());assert.ok(await githubLogo.evaluate(img=>img.naturalWidth>0));
  await page.getByLabel('Connector setup',{exact:true}).selectOption('signin');assert.equal(await page.locator('.jd-connectors-grid article').count(),22);
  await page.getByLabel('Connector setup',{exact:true}).selectOption('public');assert.equal(await page.locator('.jd-connectors-grid article').count(),2);
  await page.getByRole('button',{name:'View setup for Exa',exact:true}).click();await page.getByRole('button',{name:'Connect limited public access'}).click();await page.getByText('Synthetic public service allowlist failure',{exact:true}).waitFor();
