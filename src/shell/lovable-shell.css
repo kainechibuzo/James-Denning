@@ -1194,6 +1194,25 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
   }
 }
 
+/* Four tabs (Home, Businesses, Specialists, Chats) on narrow phones: each
+   label sits under its icon, so every tab keeps its name and the dock fits. */
+@media (max-width: 420px) {
+  .jd-dock {
+    gap: 2px;
+    padding: 4px 6px;
+  }
+  .jd-dock-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 48px;
+    min-width: 62px;
+    padding: 0 8px;
+    font-size: 10.5px;
+    line-height: 1.1;
+  }
+}
+
 @media (max-height: 540px) {
   .jd-starter-chips {
     display: none;

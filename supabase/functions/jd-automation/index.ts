@@ -6,6 +6,7 @@ import { upsertJdBusinessMemory } from "../_shared/jd-memory-upsert.mjs";
 import { handleAgentRegistry } from "../_shared/jd-agent-registry-service.ts";
 import { handleSkills } from "../_shared/jd-skills-service.ts";
 import { handleDiscovery } from "../_shared/jd-discovery-agent.ts";
+import { handleSpecialistHires } from "../_shared/jd-specialist-hires.mjs";
 import { handleUsage } from "../_shared/jd-usage-service.ts";
 import { handleFoundation } from "../_shared/jd-foundation-service.ts";
 import { buildSaasAgentTeam } from "../_shared/jd-agent-architect.mjs";
@@ -57,6 +58,18 @@ Deno.serve(async (req) => {
  if(typeof payload.action==="string"&&payload.action.startsWith("workforce."))return handleWorkforceControl({payload,admin,profile,actorId:authData.user.id,json});
  if(typeof payload.action==="string"&&payload.action.startsWith("registry."))return handleAgentRegistry({payload,admin,profile,actorId:authData.user.id,json,enabled:Deno.env.get("JD_AGENT_REGISTRY_ENABLED")==="true"});
  if(typeof payload.action==="string"&&payload.action.startsWith("skills."))return handleSkills({payload,admin,auth,actorId:authData.user.id,profile,json,enabled:Deno.env.get("JD_SKILLS_ENABLED")==="true",autonomous:Deno.env.get("JD_SKILLS_AUTONOMOUS")==="true"});
+ // Standing specialist hires: the first round (or a resumed one) wakes the
+ // durable worker at once; the per-minute tick remains the recovery path.
+ if(typeof payload.action==="string"&&payload.action.startsWith("agent.hire.")){
+  const wakeWorker=()=>{
+   const workerSecret=getJdSecret("JD_WORKER_SECRET"),workerUrl=Deno.env.get("SUPABASE_URL");
+   if(!workerSecret||!workerUrl)return;
+   EdgeRuntime.waitUntil(fetch(`${workerUrl.replace(/\/$/,"")}/functions/v1/jd-execution-worker`,{method:"POST",headers:{"Content-Type":"application/json","x-jd-worker-secret":workerSecret},body:"{}"})
+    .then(async(response)=>{if(!response.ok)console.error("JD hire worker dispatch returned",response.status);await response.text();})
+    .catch((error)=>console.error("JD hire worker dispatch failed",String(error).slice(0,160))));
+  };
+  return handleSpecialistHires({payload,admin,actorId:authData.user.id,profile,json,enabled:Deno.env.get("JD_SKILLS_ENABLED")==="true",wakeWorker});
+ }
  if(typeof payload.action==="string"&&["discovery.","autonomy.","billing.","agent.proposal."].some(p=>payload.action.startsWith(p)))return handleDiscovery({payload,admin,actorId:authData.user.id,profile,json,enabled:Deno.env.get("JD_SKILLS_ENABLED")==="true"});
  if(typeof payload.action==="string"&&payload.action.startsWith("usage.")&&payload.action!=="usage.summary")return handleUsage({payload,admin,profile,actorId:authData.user.id,json,enabled:Deno.env.get("JD_USAGE_SHADOW_ENABLED")==="true"});
  if(typeof payload.action==="string"&&payload.action.startsWith("foundation."))return handleFoundation({payload,admin,profile,actorId:authData.user.id,json,researchEnabled:Deno.env.get("JD_RESEARCH_RELEASE_ENABLED")==="true",encryptionKey:getJdSecret("JD_OAUTH_ENCRYPTION_KEY")||""});

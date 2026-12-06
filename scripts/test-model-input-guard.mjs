@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {sanitiseModelConversationInput} from '../supabase/functions/_shared/jd-agent-stream.ts';
+import {sanitiseModelConversationInput,responsesToolChoiceToChat} from '../supabase/functions/_shared/jd-agent-stream.ts';
 
 test('non-array input becomes an empty conversation',()=>{
  assert.deepEqual(sanitiseModelConversationInput(undefined),[]);
@@ -69,3 +69,34 @@ test('the runtime transport sanitises every model request at the boundary',()=>{
  const callModelBody=runtime.slice(runtime.indexOf('async function callModel'));
  assert.ok(callModelBody.includes('sanitiseModelConversationInput')&&callModelBody.indexOf('sanitiseModelConversationInput')<callModelBody.indexOf('await fetch'),'sanitisation happens before the provider fetch');
 });
+
+// December 2026: every approved specialist run failed on its first request
+// with HTTP 400 "tool_choice.function must be an object (got undefined)". The
+// runtime forces delegate_to_specialist_agent in the Responses shape
+// {type:"function",name}; the Chat Completions transport (Gemini through
+// OpenRouter) passed that through unchanged.
+test('a forced Responses tool choice becomes the Chat Completions shape',()=>{
+ assert.deepEqual(responsesToolChoiceToChat({type:'function',name:'delegate_to_specialist_agent'}),{type:'function',function:{name:'delegate_to_specialist_agent'}});
+ assert.deepEqual(responsesToolChoiceToChat({type:'function',function:{name:'lookup'}}),{type:'function',function:{name:'lookup'}},'an already-converted choice is kept');
+});
+
+test('string tool choices pass through and anything malformed falls back to auto',()=>{
+ for(const value of ['auto','none','required'])assert.equal(responsesToolChoiceToChat(value),value);
+ assert.equal(responsesToolChoiceToChat(undefined),'auto');
+ assert.equal(responsesToolChoiceToChat(null),'auto');
+ assert.equal(responsesToolChoiceToChat('force-everything'),'auto');
+ assert.equal(responsesToolChoiceToChat({type:'function'}),'auto','a nameless forced call never escalates to "required"');
+ assert.equal(responsesToolChoiceToChat({type:'function',name:'  '}),'auto');
+ assert.equal(responsesToolChoiceToChat({type:'required'}),'required');
+ assert.equal(responsesToolChoiceToChat(['auto']),'auto');
+});
+
+test('the Chat Completions transport converts the tool choice before the provider fetch',()=>{
+ const runtime=readFileSync('supabase/functions/_shared/jd-agent-runtime.ts','utf8');
+ assert.match(runtime,/import \{[^}]*responsesToolChoiceToChat[^}]*\} from "\.\/jd-agent-stream\.ts"/);
+ const callModelBody=runtime.slice(runtime.indexOf('async function callModel'));
+ const chatBody=callModelBody.slice(0,callModelBody.indexOf('{ ...input, stream: true }'));
+ assert.match(chatBody,/tool_choice: responsesToolChoiceToChat\(input\.tool_choice\)/);
+ assert.doesNotMatch(chatBody,/tool_choice: input\.tool_choice \|\| "auto"/,'the Responses-shaped choice must never reach Chat Completions unchanged');
+});
+

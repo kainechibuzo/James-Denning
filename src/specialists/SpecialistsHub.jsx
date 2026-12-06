@@ -1,0 +1,377 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MessageSquare, Pause, Play, Square, X } from "lucide-react";
+import { supabase } from "../supabaseClient.js";
+import { useConfirm } from "../contexts/confirm.jsx";
+import {
+  CADENCE_OPTIONS, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, dailyCapOptions, deviceTimezone,
+  formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRequest, hireStatus,
+  isWorking, rosterEntry, roundOptions, scheduleSummary, usageSummary, validateBrief,
+} from "./hire-plan.mjs";
+import "./specialists.css";
+
+// While a round runs (or the first one is starting) the list refreshes itself.
+const POLL_MS = 15000;
+
+const newRequestId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+  ? crypto.randomUUID()
+  : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16)));
+
+/** The server's plain-language error from a functions.invoke result. */
+async function invokeFailure(error, data) {
+  let body = data && typeof data === "object" ? data : null;
+  if (error) {
+    try {
+      const detail = await error.context?.json?.();
+      if (detail && typeof detail === "object") body = detail;
+    } catch { /* keep the generic message */ }
+  }
+  const message = typeof body?.error === "string" ? body.error : error?.message || "Specialist hiring is unavailable right now.";
+  // An older server answers "Unsupported action": hiring ships with the next server update.
+  const unavailable = body?.releaseEnabled === false || /unsupported action/i.test(message);
+  return { message, unavailable };
+}
+
+async function callHires(body) {
+  const { data, error } = await supabase.functions.invoke("jd-automation", { body });
+  if (error || !data || data.error) throw await invokeFailure(error, data);
+  return data;
+}
+
+function Avatar({ entry }) {
+  return <span className="jd-specialist-avatar" aria-hidden="true">{entry?.shortCode || "JD"}</span>;
+}
+
+function HireCard({ hire, onOpenChat, onChange, busy }) {
+  const entry = rosterEntry(hire.specialist_role);
+  const status = hireStatus(hire);
+  const usage = usageSummary(hire);
+  const actions = hireActions(hire);
+  const label = entry?.label || hire.specialist_role;
+  return (
+    <li className="jd-hire-card" data-tone={status.tone}>
+      <div className="jd-hire-top">
+        <Avatar entry={entry} />
+        <div className="jd-hire-heading">
+          <h3>{label}</h3>
+          <p className="jd-hire-status"><span className="jd-hire-dot" aria-hidden="true" />{status.label}</p>
+        </div>
+      </div>
+      <p className="jd-hire-brief">{hire.brief}</p>
+      <p className="jd-hire-meta">{scheduleSummary(hire)}{hire.business_name ? ` · ${hire.business_name}` : ""}</p>
+      {status.detail && <p className="jd-hire-detail">{status.detail}</p>}
+      {usage && <p className="jd-hire-detail">{usage}</p>}
+      {(hire.conversation_id || actions.length > 0) && (
+        <div className="jd-hire-actions">
+          {hire.conversation_id && (
+            <button type="button" className="jd-hire-btn is-primary" onClick={() => onOpenChat?.({ id: hire.conversation_id, business_id: hire.business_id })}
+              aria-label={`Open ${label}'s chat`}>
+              <MessageSquare size={15} aria-hidden="true" /> <span>Open chat</span>
+            </button>
+          )}
+          {actions.includes("pause") && (
+            <button type="button" className="jd-hire-btn" disabled={busy} onClick={() => onChange(hire, "pause")} aria-label={`Pause ${label}`}>
+              <Pause size={15} aria-hidden="true" /> <span>Pause</span>
+            </button>
+          )}
+          {actions.includes("resume") && (
+            <button type="button" className="jd-hire-btn" disabled={busy} onClick={() => onChange(hire, "resume")} aria-label={`Resume ${label}`}>
+              <Play size={15} aria-hidden="true" /> <span>Resume</span>
+            </button>
+          )}
+          {actions.includes("stop") && (
+            <button type="button" className="jd-hire-btn" disabled={busy} onClick={() => onChange(hire, "stop")} aria-label={`Stop ${label}`}>
+              <Square size={14} aria-hidden="true" /> <span>Stop</span>
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function ChoiceGroup({ legend, name, options, value, onChange, describe }) {
+  return (
+    <fieldset className="jd-hire-choice">
+      <legend>{legend}</legend>
+      <div className="jd-hire-options">
+        {options.map((option) => (
+          <label key={option.value} className={`jd-hire-pill${option.value === value ? " is-selected" : ""}`}>
+            <input type="radio" name={name} value={option.value} checked={option.value === value} onChange={() => onChange(option.value)} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+      {describe && <p className="jd-hire-hint">{describe}</p>}
+    </fieldset>
+  );
+}
+
+function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClose, onHired }) {
+  const timezone = useMemo(() => deviceTimezone(), []);
+  const [specialist, setSpecialist] = useState(specialistId);
+  const [brief, setBrief] = useState("");
+  const [businessId, setBusinessId] = useState(defaultBusinessId && businesses.some((b) => b.id === defaultBusinessId) ? defaultBusinessId : "");
+  const [cadence, setCadence] = useState(DEFAULTS.cadence);
+  const rounds = roundOptions(hiring?.spend_ceiling_seconds);
+  const [roundSeconds, setRoundSeconds] = useState(rounds.includes(DEFAULTS.roundSeconds) ? DEFAULTS.roundSeconds : rounds[rounds.length - 1]);
+  const caps = dailyCapOptions(roundSeconds);
+  const [dailyCapSeconds, setDailyCapSeconds] = useState(DEFAULTS.dailyCapSeconds);
+  const [durationDays, setDurationDays] = useState(DEFAULTS.durationDays);
+  const [touched, setTouched] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const requestId = useRef(newRequestId());
+  const briefRef = useRef(null);
+  const entry = rosterEntry(specialist);
+  const repeating = cadence !== "once";
+  const cap = caps.includes(dailyCapSeconds) ? dailyCapSeconds : caps[0];
+  const rate = Number(hiring?.rate_minor_per_hour || 0);
+  const maximum = hireMaximum({ cadence, roundSeconds, dailyCapSeconds: cap, durationDays, rateMinorPerHour: rate, timezone });
+  const briefError = validateBrief(brief);
+  const canHire = hiring?.can_hire === true;
+
+  // Every change to what is being approved is a new approval request; a retry
+  // of the same form keeps its identifier so it can never create two hires.
+  useEffect(() => { requestId.current = newRequestId(); }, [specialist, brief, businessId, cadence, roundSeconds, cap, durationDays]);
+  useEffect(() => { briefRef.current?.focus(); }, []);
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === "Escape" && !submitting) onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, submitting]);
+
+  const approve = async (event) => {
+    event.preventDefault();
+    setTouched(true);
+    if (briefError || !canHire || submitting) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const result = await callHires(hireRequest({
+        requestId: requestId.current, specialist, brief, businessId: businessId || null, cadence, roundSeconds,
+        dailyCapSeconds: cap, durationDays, rateMinorPerHour: rate, timezone,
+      }));
+      onHired(result.hire, result.round);
+    } catch (failure) {
+      setError(failure?.message || "JD couldn't start this specialist. Nothing was changed.");
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="jd-sheet-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !submitting) onClose(); }}>
+      <form className="jd-sheet jd-hire-sheet" role="dialog" aria-modal="true" aria-labelledby="jd-hire-title" onSubmit={approve} noValidate>
+        <div className="jd-sheet-head">
+          <div className="jd-hire-head">
+            <Avatar entry={entry} />
+            <div>
+              <p className="jd-hub-eyebrow">Hire a specialist</p>
+              <h2 className="jd-sheet-title" id="jd-hire-title">{entry?.label || "Specialist"}</h2>
+            </div>
+          </div>
+          <button type="button" className="jd-icon-circle" aria-label="Close" onClick={onClose} disabled={submitting}><X size={18} /></button>
+        </div>
+
+        <label className="jd-hire-entry">
+          <span className="jd-hire-label">Specialist</span>
+          <select className="jd-sheet-field" value={specialist} onChange={(event) => setSpecialist(event.target.value)}>
+            {HIRE_ROSTER.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+          <span className="jd-hire-hint">{entry?.summary}</span>
+        </label>
+
+        <label className="jd-hire-entry">
+          <span className="jd-hire-label">What should it work on?</span>
+          <textarea ref={briefRef} className="jd-sheet-field" rows={4} maxLength={HIRE_BRIEF_MAX} value={brief}
+            placeholder={entry?.example} onChange={(event) => setBrief(event.target.value)} onBlur={() => setTouched(true)}
+            aria-invalid={touched && Boolean(briefError)} aria-describedby="jd-hire-brief-help" />
+          <span className="jd-hire-hint" id="jd-hire-brief-help">
+            {touched && briefError ? briefError : "Say what a good report looks like. Each round builds on the last one."}
+            {" "}<span className="jd-hire-count">{brief.trim().length.toLocaleString("en-GB")} / {HIRE_BRIEF_MAX.toLocaleString("en-GB")}</span>
+          </span>
+        </label>
+        {!brief.trim() && entry?.example && (
+          <button type="button" className="jd-hire-link" onClick={() => setBrief(entry.example)}>Use the example brief</button>
+        )}
+
+        {businesses.length > 0 && (
+          <label className="jd-hire-entry">
+            <span className="jd-hire-label">For a business (optional)</span>
+            <select className="jd-sheet-field" value={businessId} onChange={(event) => setBusinessId(event.target.value)}>
+              <option value="">No business</option>
+              {businesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
+            </select>
+          </label>
+        )}
+
+        <ChoiceGroup legend="How often" name="jd-hire-cadence" value={cadence} onChange={setCadence}
+          options={CADENCE_OPTIONS.map((option) => ({ value: option.id, label: option.label }))} />
+        <ChoiceGroup legend="Time per round" name="jd-hire-round" value={roundSeconds}
+          onChange={(value) => { setRoundSeconds(value); if (dailyCapSeconds < value) setDailyCapSeconds(dailyCapOptions(value)[0]); }}
+          options={rounds.map((seconds) => ({ value: seconds, label: formatDuration(seconds) }))}
+          describe="A cap, not a promise of work: a round usually takes a minute or two and you only use what it takes." />
+        {repeating && (
+          <>
+            <ChoiceGroup legend="Daily cap" name="jd-hire-cap" value={cap} onChange={setDailyCapSeconds}
+              options={caps.map((seconds) => ({ value: seconds, label: formatDuration(seconds) }))}
+              describe="It pauses itself when the next round wouldn't fit today, and picks up again after midnight." />
+            <ChoiceGroup legend="Keep going for" name="jd-hire-duration" value={durationDays} onChange={setDurationDays}
+              options={DURATION_OPTIONS.map((days) => ({ value: days, label: formatDays(days) }))} />
+          </>
+        )}
+
+        <div className="jd-hire-cost" aria-live="polite">
+          <p className="jd-hire-cost-lead">
+            Most it can use: <strong>{repeating ? `${formatNaira(maximum.dailyAmountMinor)} a day` : formatNaira(maximum.totalAmountMinor)}</strong>
+            {repeating && <> · <strong>{formatNaira(maximum.totalAmountMinor)}</strong> in total, until {formatDate(maximum.endsAt)}</>}
+          </p>
+          <p>{formatNaira(rate)} an hour, only for time used and never past these caps. Specialist time isn't charged yet.</p>
+          <p>{repeating ? "Each round continues from the last report in its chat. Pause or stop it any time." : "One round, with its report in its own chat."}</p>
+        </div>
+
+        {!canHire && <p className="jd-hire-note">Only a workspace owner or admin can approve specialist time.</p>}
+        {error && <p className="jd-hire-error" role="alert">{error}</p>}
+
+        <div className="jd-hire-footer">
+          <button type="button" className="jd-hire-btn" onClick={onClose} disabled={submitting}>Cancel</button>
+          <button type="submit" className="jd-hub-primary-btn" disabled={!canHire || submitting || (touched && Boolean(briefError))}>
+            {submitting ? "Starting…" : repeating ? "Approve schedule" : "Approve and start"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpenChat, notify }) {
+  const confirmAction = useConfirm();
+  const [state, setState] = useState({ loading: true, error: "", unavailable: false, hiring: null });
+  const [sheet, setSheet] = useState(null);
+  const [busyHire, setBusyHire] = useState(null);
+  const changeRequests = useRef(new Map());
+  const hires = state.hiring?.hires || [];
+
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setState((current) => ({ ...current, loading: true, error: "" }));
+    try {
+      const data = await callHires({ action: "agent.hire.list" });
+      setState({ loading: false, error: "", unavailable: false, hiring: data.hiring || { hires: [] } });
+    } catch (failure) {
+      setState((current) => ({ ...current, loading: false, error: failure?.message || "Your specialists couldn't be loaded.", unavailable: Boolean(failure?.unavailable) }));
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+  const live = hires.some((hire) => isWorking(hire) || (hire.status === "active" && !hire.last_round));
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = setInterval(() => { void load({ quiet: true }); }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [live, load]);
+
+  const hired = (hire, round) => {
+    setSheet(null);
+    if (hire) setState((current) => ({ ...current, hiring: { ...(current.hiring || {}), hires: [hire, ...(current.hiring?.hires || []).filter((h) => h.hire_id !== hire.hire_id)] } }));
+    const label = rosterEntry(hire?.specialist_role)?.label || "Your specialist";
+    notify?.(round?.outcome === "dispatched"
+      ? `${label} has started. Its report will appear in its chat.`
+      : `${label} is approved. Its first round will start shortly.`);
+    void load({ quiet: true });
+    // Show the new hire where it now lives, at the top of "Working for you".
+    setTimeout(() => {
+      const heading = document.getElementById("jd-hires-title");
+      if (typeof heading?.scrollIntoView === "function") heading.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
+
+  const change = async (hire, action) => {
+    const label = rosterEntry(hire.specialist_role)?.label || "this specialist";
+    if (action === "stop" && confirmAction) {
+      const ok = await confirmAction({ title: `Stop ${label}?`, message: "No more rounds will run. Its chat and reports stay where they are.", confirmLabel: "Stop", danger: true });
+      if (!ok) return;
+    }
+    const key = `${hire.hire_id}:${action}:${hire.updated_at || ""}`;
+    if (!changeRequests.current.has(key)) changeRequests.current.set(key, newRequestId());
+    setBusyHire(hire.hire_id);
+    try {
+      const result = await callHires({ action: `agent.hire.${action}`, confirm: true, requestId: changeRequests.current.get(key), hireId: hire.hire_id });
+      setState((current) => ({ ...current, hiring: { ...(current.hiring || {}), hires: (current.hiring?.hires || []).map((h) => (h.hire_id === hire.hire_id ? { ...h, ...result.hire } : h)) } }));
+      notify?.(action === "pause" ? `${label} is paused.` : action === "resume" ? `${label} is working again.` : `${label} has stopped.`);
+      void load({ quiet: true });
+    } catch (failure) {
+      notify?.(failure?.message || "That change couldn't be saved.", "error");
+    } finally {
+      setBusyHire(null);
+    }
+  };
+
+  const canHire = state.hiring?.can_hire === true;
+  return (
+    <section className="jd-hub jd-specialists" aria-labelledby="jd-specialists-title">
+      <div className="jd-hub-inner">
+        <header className="jd-hub-header jd-specialists-header">
+          <div>
+            <p className="jd-hub-eyebrow">Specialists</p>
+            <h1 className="jd-hub-title" id="jd-specialists-title">Hire a specialist</h1>
+            <p className="jd-specialists-lede">Give a specialist a brief and it works in the background, once or on a schedule you approve. Every report lands in its own chat.</p>
+          </div>
+        </header>
+
+        {state.unavailable && (
+          <p className="jd-specialists-notice" role="status">Hiring specialists directly needs the latest server update, which hasn't been switched on yet. You can still ask for a specialist in any chat.</p>
+        )}
+        {!state.unavailable && state.error && (
+          <div className="jd-specialists-notice is-error" role="alert">
+            <span>{state.error}</span>
+            <button type="button" className="jd-hire-btn" onClick={() => void load()}>Try again</button>
+          </div>
+        )}
+
+        {hires.length > 0 && (
+          <section className="jd-specialists-section" aria-labelledby="jd-hires-title">
+            <h2 className="jd-specialists-heading" id="jd-hires-title">Working for you</h2>
+            <ul className="jd-hire-list">
+              {hires.map((hire) => (
+                <HireCard key={hire.hire_id} hire={hire} onOpenChat={onOpenChat} onChange={change} busy={busyHire === hire.hire_id} />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="jd-specialists-section" aria-labelledby="jd-roster-title">
+          <h2 className="jd-specialists-heading" id="jd-roster-title">{hires.length ? "Hire another specialist" : "Choose a specialist"}</h2>
+          <ul className="jd-specialist-roster">
+            {HIRE_ROSTER.map((entry) => (
+              <li key={entry.id} className="jd-specialist-card">
+                <Avatar entry={entry} />
+                <div className="jd-specialist-copy">
+                  <h3>{entry.label}</h3>
+                  <p>{entry.summary}</p>
+                </div>
+                <button type="button" className="jd-hub-primary-btn jd-specialist-hire" aria-label={`Hire ${entry.label}`}
+                  disabled={state.loading || state.unavailable} onClick={() => setSheet({ specialist: entry.id })}>
+                  Hire
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!state.loading && !state.unavailable && state.hiring && !canHire && (
+            <p className="jd-specialists-foot">Only a workspace owner or admin can approve specialist time. You can see what's running here.</p>
+          )}
+        </section>
+
+        <p className="jd-specialists-foot">
+          Each round is a focused piece of analysis from your brief and the specialist's last report. Specialists don't browse the web,
+          contact anyone or change anything outside JD{state.hiring ? `; time is priced at ${formatNaira(state.hiring.rate_minor_per_hour)} an hour, within the caps you approve` : ""}.
+        </p>
+      </div>
+
+      {sheet && state.hiring && (
+        <HireSheet specialistId={sheet.specialist} hiring={state.hiring} businesses={businesses}
+          defaultBusinessId={activeBusinessId} onClose={() => setSheet(null)} onHired={hired} />
+      )}
+    </section>
+  );
+}
+
+export default SpecialistsHub;

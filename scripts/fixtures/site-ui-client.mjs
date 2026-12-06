@@ -75,6 +75,35 @@ export const supabase={
     return{data:{business:structuredClone(created)}};
    }
   }
+  // Specialist hires fixture: a stateful agent.hire.* backend seeded with
+  // hires in the states the list must read plainly (working, waiting for the
+  // daily cap, paused). window.__hireFailure makes approval fail the way the
+  // server does when a round is longer than the workspace limit.
+  if(name==='jd-automation'&&window.__hireFixture&&String(body.action||'').startsWith('agent.hire.')){
+   const at=minutes=>new Date(Date.now()+minutes*60000).toISOString();
+   const midnight=()=>{const d=new Date();d.setUTCHours(24,0,0,0);return d.toISOString();};
+   window.__fixtureHires??=[
+    {hire_id:'hire-1',status:'active',status_reason:null,waiting_reason:null,specialist_role:'research_analyst',brief:'Track competitor pricing for attendance software in Lagos and flag changes worth acting on.',business_id:null,business_name:'Lagoon Digital Studio',conversation_id:'synthetic-conversation',cadence:'daily',round_seconds:1800,daily_cap_seconds:14400,timezone:'UTC',ends_at:at(7*1440),rate_minor_per_hour:150000,currency:'NGN',max_daily_amount_minor:600000,max_total_amount_minor:4800000,next_run_at:at(1440),rounds_dispatched:3,used_today_seconds:1800,last_round:{round_number:3,run_status:'running',proposal_status:'running',actual_seconds:0,allocated_seconds:1800,created_at:at(-2)},created_at:at(-4000),updated_at:at(-2),charging_enabled:false},
+    {hire_id:'hire-2',status:'active',status_reason:null,waiting_reason:'daily_cap_reached',specialist_role:'finance_analyst',brief:'Update our cash-flow forecast from the figures in this brief and flag risks to our runway.',business_id:null,business_name:null,conversation_id:'synthetic-conversation',cadence:'hourly',round_seconds:1800,daily_cap_seconds:3600,timezone:'UTC',ends_at:at(3*1440),rate_minor_per_hour:150000,currency:'NGN',max_daily_amount_minor:150000,max_total_amount_minor:600000,next_run_at:midnight(),rounds_dispatched:6,used_today_seconds:3600,last_round:{round_number:6,run_status:'completed',proposal_status:'completed',actual_seconds:64,allocated_seconds:1800,created_at:at(-30)},created_at:at(-900),updated_at:at(-30),charging_enabled:false},
+    {hire_id:'hire-3',status:'paused',status_reason:'paused_by_user',waiting_reason:null,specialist_role:'software_engineer',brief:'Plan the architecture and a staged build for our attendance SaaS MVP.',business_id:null,business_name:null,conversation_id:'synthetic-conversation',cadence:'weekly',round_seconds:3600,daily_cap_seconds:3600,timezone:'UTC',ends_at:at(30*1440),rate_minor_per_hour:150000,currency:'NGN',max_daily_amount_minor:150000,max_total_amount_minor:750000,next_run_at:at(5*1440),rounds_dispatched:2,used_today_seconds:0,last_round:{round_number:2,run_status:'completed',proposal_status:'completed',actual_seconds:71,allocated_seconds:3600,created_at:at(-3000)},created_at:at(-9000),updated_at:at(-3000),charging_enabled:false},
+   ];
+   const hires=window.__fixtureHires;
+   if(body.action==='agent.hire.list')return{data:{hiring:{hires:structuredClone(hires),can_hire:window.__hireFixture!=='viewer',rate_minor_per_hour:150000,currency:'NGN',spend_ceiling_seconds:3600,subscription_status:'active',charging_enabled:false}}};
+   if(body.action==='agent.hire.create'){
+    if(window.__hireFailure)return{data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({error:"Time per round is above this workspace's agent-time limit. Choose a shorter round or raise the limit in Settings."})}}};
+    const once=body.cadence==='once';
+    const hire={hire_id:'hire-'+(hires.length+1),status:once?'finished':'active',status_reason:once?'single_round':null,waiting_reason:null,specialist_role:body.specialist,brief:body.brief,business_id:body.businessId||null,business_name:null,conversation_id:'synthetic-conversation',cadence:body.cadence,round_seconds:body.roundSeconds,daily_cap_seconds:body.dailyCapSeconds||body.roundSeconds,timezone:body.timezone,ends_at:body.endsAt||at(1440),rate_minor_per_hour:150000,currency:'NGN',max_daily_amount_minor:Math.round((body.dailyCapSeconds||body.roundSeconds)*150000/3600),max_total_amount_minor:0,next_run_at:once?null:at(360),rounds_dispatched:1,used_today_seconds:body.roundSeconds,last_round:{round_number:1,run_status:'queued',proposal_status:'linked',actual_seconds:0,allocated_seconds:body.roundSeconds,created_at:at(0)},created_at:at(0),updated_at:at(0),charging_enabled:false};
+    hires.unshift(hire);
+    return{data:{hire:structuredClone(hire),round:{hire_id:hire.hire_id,outcome:'dispatched',round_number:1,conversation_id:'synthetic-conversation'}}};
+   }
+   const target=hires.find(item=>item.hire_id===body.hireId);
+   if(!target||body.confirm!==true)return fail(name+':'+body.action);
+   if(body.action==='agent.hire.pause')Object.assign(target,{status:'paused',status_reason:'paused_by_user',waiting_reason:null,updated_at:at(0)});
+   else if(body.action==='agent.hire.resume')Object.assign(target,{status:'active',status_reason:null,waiting_reason:null,updated_at:at(0)});
+   else if(body.action==='agent.hire.stop')Object.assign(target,{status:'stopped',status_reason:'stopped_by_user',waiting_reason:null,next_run_at:null,updated_at:at(0)});
+   else return fail(name+':'+body.action);
+   return{data:{hire:structuredClone(target),round:null}};
+  }
   if(name==='jd-automation'&&body.action==='businesses.list')return {data:window.__businessPickerFixture?{businesses:[{id:'biz-1',name:'NaijaHaul Logistics',status:'active',industry:'Trucking and logistics',settings:{defaultMode:'plan',responseStyle:'detailed',approvalMode:'standard',memoryEnabled:true,tone:'',brandVoice:'',model:''}}]}:{businesses:[]}};
   if(name==='jd-connect'&&body.action==='servers.token_setup')return window.__tokenSetupFailure?{error:{message:'synthetic failure'}}:{data:{ready:true,providerId:body.providerId}};
   if(name==='jd-connect'&&body.action==='servers.token_connect'){

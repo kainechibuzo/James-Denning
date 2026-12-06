@@ -123,6 +123,9 @@ jobs:
       - name: Test specialist recommendations, approval lifecycle and chat attribution
         run: npm run test:agent-recommendations
 
+      - name: Test standing specialist hires (PGlite rehearsal, edge handler and hire planner)
+        run: npm run test:specialist-hires
+
       - name: Test shadow usage ledger, worker fencing and runtime boundaries
         run: npm run test:usage
 

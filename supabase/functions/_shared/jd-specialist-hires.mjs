@@ -1,0 +1,140 @@
+// Specialist hires: a customer hires a specialist directly with a brief and
+// approves its schedule once, with hard caps (time per round, a daily cap and
+// an end date). The database owns every rule (see the jd_specialist_hire_*
+// functions); this handler validates the request shape, starts the first
+// round at once and translates database outcomes into plain language.
+// Called only after bearer-token authentication: identity and tenant come
+// from the endpoint, never from the payload.
+
+export const HIRE_CADENCES = Object.freeze(["once", "hourly", "every_6_hours", "daily", "weekly"]);
+export const HIRE_SPECIALISTS = Object.freeze([
+  "business_advisor", "research_analyst", "finance_analyst", "operations_planner",
+  "product_designer", "software_engineer", "security_reviewer", "quality_assurance",
+]);
+export const HIRE_BRIEF_MIN = 20;
+export const HIRE_BRIEF_MAX = 2000;
+export const HIRE_ROUND_MIN_SECONDS = 300;
+export const HIRE_ROUND_MAX_SECONDS = 14400;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const isUuid = (value) => typeof value === "string" && UUID.test(value);
+const isTimezone = (value) => typeof value === "string" && /^[A-Za-z][A-Za-z0-9_+/-]{0,79}$/.test(value);
+
+/** Plain-language outcome for a database error (code + message from PostgREST). */
+export function hireErrorResponse(error) {
+  const code = String(error?.code || "");
+  const message = String(error?.message || "");
+  if (code === "42501" && /subscription/i.test(message)) {
+    return { status: 402, error: "Specialist work needs an active subscription. Renew it in Billing, then try again." };
+  }
+  if (code === "42501") return { status: 403, error: "Only a workspace owner or admin can approve or change specialist hires." };
+  if (code === "22023" && /end date/i.test(message)) return { status: 400, error: "This hire has reached its end date. Hire the specialist again to continue." };
+  if (code === "22023") {
+    return { status: 400, error: "Check the brief (20 to 2,000 characters), the schedule and the end date (at least an hour and at most 90 days away)." };
+  }
+  if (code === "40001" && /rate changed/i.test(message)) {
+    return { status: 409, error: "The specialist rate changed since you reviewed it. Check the new price and approve again." };
+  }
+  if (code === "40001" && /^(Only an? |This hire has already ended)/.test(message)) return { status: 409, error: `${message.replace(/\.$/, "")}.` };
+  if (code === "40001") return { status: 409, error: "This hire changed since you last looked. Reload and review it again." };
+  if (code === "54000") {
+    return { status: 402, error: "Time per round is above this workspace's agent-time limit. Choose a shorter round or raise the limit in Settings." };
+  }
+  if (code === "P0002") return { status: 404, error: "That hire or business isn't available in this workspace." };
+  if (code === "42883" || /could not find the function|jd_specialist_hire/i.test(message)) {
+    return { status: 503, error: "Specialist hiring needs a database update that hasn't been applied yet. Nothing was changed.", releaseEnabled: false };
+  }
+  if (code === "receipt") return { status: 502, error: "JD couldn't confirm the result. Reload before trying again." };
+  return { status: 503, error: "Specialist hiring is unavailable right now. Nothing was changed." };
+}
+
+/** Validate an agent.hire.create payload into RPC arguments, or return an error string. */
+export function hireCreateArguments(payload, actorId) {
+  if (payload?.confirm !== true || !isUuid(payload.requestId)) return { error: "Explicit approval and a request identifier are required." };
+  if (!HIRE_SPECIALISTS.includes(payload.specialist)) return { error: "Choose one of the listed specialists." };
+  const brief = typeof payload.brief === "string" ? payload.brief.trim() : "";
+  if (brief.length < HIRE_BRIEF_MIN || brief.length > HIRE_BRIEF_MAX) return { error: `Write a brief of ${HIRE_BRIEF_MIN} to ${HIRE_BRIEF_MAX.toLocaleString("en-GB")} characters.` };
+  if (!HIRE_CADENCES.includes(payload.cadence)) return { error: "Choose how often the specialist works." };
+  const round = payload.roundSeconds;
+  if (!Number.isInteger(round) || round < HIRE_ROUND_MIN_SECONDS || round > HIRE_ROUND_MAX_SECONDS) return { error: "Choose how long each round may take." };
+  const repeating = payload.cadence !== "once";
+  const daily = payload.dailyCapSeconds;
+  if (repeating && (!Number.isInteger(daily) || daily < round || daily > 86400)) return { error: "Choose a daily cap of at least one round." };
+  const endsAt = typeof payload.endsAt === "string" ? payload.endsAt : null;
+  if (repeating && (!endsAt || Number.isNaN(Date.parse(endsAt)))) return { error: "Choose when the specialist stops." };
+  if (!isTimezone(payload.timezone)) return { error: "Your device's time zone is required for the daily cap." };
+  if (!Number.isInteger(payload.rateMinorPerHour) || payload.rateMinorPerHour < 100) return { error: "Review the specialist's price before approving." };
+  if (payload.businessId != null && !isUuid(payload.businessId)) return { error: "Choose a business from the list." };
+  return {
+    args: {
+      p_actor: actorId, p_request: payload.requestId, p_role: payload.specialist, p_brief: brief,
+      p_business: payload.businessId || null, p_cadence: payload.cadence, p_round_seconds: round,
+      p_daily_cap_seconds: repeating ? daily : null, p_ends_at: repeating ? new Date(endsAt).toISOString() : null,
+      p_timezone: payload.timezone, p_rate_minor_per_hour: payload.rateMinorPerHour,
+    },
+  };
+}
+
+export async function handleSpecialistHires({ payload, admin, actorId, profile, json, enabled = false, wakeWorker = null }) {
+  if (!["owner", "admin", "manager"].includes(profile?.role) || profile?.id !== actorId || !profile?.school_id) {
+    return json({ error: "Workspace membership required" }, 403);
+  }
+  if (!enabled) return json({ error: "Specialist hiring isn't switched on for this workspace yet.", releaseEnabled: false }, 409);
+  const action = payload?.action;
+  const rpc = async (name, args) => {
+    const { data, error } = await admin.rpc(name, args);
+    if (error) throw { db: error };
+    if (!data || typeof data !== "object") throw { db: { code: "receipt" } };
+    return data;
+  };
+  // The first round (and a resumed hire that is due) starts now rather than at
+  // the next minute's tick. A round that has to wait is not an error: the hire
+  // is approved and the tick keeps trying within its caps.
+  const dispatchNow = async (hireId) => {
+    try {
+      const { data, error } = await admin.rpc("jd_specialist_hire_dispatch", { p_hire: hireId });
+      if (error || !data) return null;
+      if (data.outcome === "dispatched") {
+        try { wakeWorker?.(); } catch { /* the per-minute tick wakes the worker regardless */ }
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  };
+  const latest = async (hireId, fallback) => {
+    try {
+      const { data } = await admin.rpc("jd_specialist_hire_receipt", { p_hire: hireId });
+      return data && typeof data === "object" ? data : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  try {
+    if (action === "agent.hire.list") {
+      return json({ hiring: await rpc("jd_specialist_hire_list", { p_actor: actorId }) });
+    }
+    if (action === "agent.hire.create") {
+      if (!["owner", "admin"].includes(profile.role)) return json({ error: "Only a workspace owner or admin can approve specialist time." }, 403);
+      const checked = hireCreateArguments(payload, actorId);
+      if (checked.error) return json({ error: checked.error }, 400);
+      const hire = await rpc("jd_specialist_hire_create", checked.args);
+      const round = hire.status === "active" && hire.rounds_dispatched === 0 ? await dispatchNow(hire.hire_id) : null;
+      return json({ hire: await latest(hire.hire_id, hire), round });
+    }
+    if (["agent.hire.pause", "agent.hire.resume", "agent.hire.stop"].includes(action)) {
+      if (payload.confirm !== true || !isUuid(payload.requestId) || !isUuid(payload.hireId)) {
+        return json({ error: "Explicit confirmation, a request identifier and the hire are required." }, 400);
+      }
+      const change = action.slice("agent.hire.".length);
+      const hire = await rpc("jd_specialist_hire_set_status", { p_actor: actorId, p_request: payload.requestId, p_hire: payload.hireId, p_action: change });
+      const due = change === "resume" && hire.status === "active" && hire.next_run_at && Date.parse(hire.next_run_at) <= Date.now();
+      const round = due ? await dispatchNow(hire.hire_id) : null;
+      return json({ hire: round ? await latest(hire.hire_id, hire) : hire, round });
+    }
+    return json({ error: "Unsupported hire action" }, 400);
+  } catch (failure) {
+    const { status, ...body } = hireErrorResponse(failure?.db);
+    return json(body, status);
+  }
+}

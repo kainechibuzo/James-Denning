@@ -189,6 +189,27 @@ export function responsesToolsToChatTools(tools: unknown): any[] {
   }));
 }
 
+/**
+ * Convert a Responses-API `tool_choice` to the Chat Completions shape.
+ * The runtime forces a tool with the Responses form `{type:"function", name}`;
+ * Chat Completions (Gemini through OpenRouter or Google's OpenAI-compatible
+ * endpoint) needs `{type:"function", function:{name}}` and rejects the
+ * Responses form with HTTP 400 "tool_choice.function must be an object (got
+ * undefined)". Passing it through unchanged failed every approved specialist
+ * run on its first request (December 2026). Anything unrecognised falls back
+ * to "auto": a malformed choice must never escalate into a forced tool call.
+ */
+export function responsesToolChoiceToChat(choice: unknown): unknown {
+  if (typeof choice === "string") return ["auto", "none", "required"].includes(choice) ? choice : "auto";
+  if (!choice || typeof choice !== "object" || Array.isArray(choice)) return "auto";
+  const value = choice as Record<string, any>;
+  if (value.type === "function") {
+    const name = typeof value.function?.name === "string" ? value.function.name : typeof value.name === "string" ? value.name : "";
+    return name.trim() ? { type: "function", function: { name: name.trim() } } : "auto";
+  }
+  return ["auto", "none", "required"].includes(value.type) ? value.type : "auto";
+}
+
 /** Read Google Gemini's OpenAI-compatible Chat Completions SSE and normalise it to the Responses shape JD already consumes. */
 export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>, onTextDelta?: TextDeltaHandler): Promise<any> {
   const reader = body.getReader();

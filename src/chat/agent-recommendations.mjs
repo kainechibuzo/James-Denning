@@ -187,10 +187,12 @@ export function describeControlPrompt(content) {
   if (match.kind === "approved_specialist") {
     const role = (text.match(/\nSpecialist:\s*([a-z_]+)/) || [])[1] || "";
     const minutes = (text.match(/\nApproved allocation:\s*(\d+)\s*minutes/) || [])[1] || "";
+    // Rounds of a standing hire (Specialists page) carry their round number.
+    const round = (text.match(/\nStanding assignment: round (\d+)/) || [])[1] || "";
     const task = (text.split(/\nApproved task:\n/)[1] || "").trim();
     const spec = SPECIALISTS.find((entry) => entry.id === role);
     const label = spec ? spec.displayLabel : role ? role.replaceAll("_", " ") : "Specialist";
-    return { kind: match.kind, label: `Approved: ${label}${minutes ? ` · up to ${minutes} min` : ""}`, detail: task };
+    return { kind: match.kind, label: `Approved: ${label}${round ? ` · round ${round}` : ""}${minutes ? ` · up to ${minutes} min` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
   }
   const team = (text.match(/for the (.+?) \(\d+ proposed specialists/) || [])[1] || "specialist team";
   return { kind: match.kind, label: `Team plan requested: ${team}`, detail: "" };
