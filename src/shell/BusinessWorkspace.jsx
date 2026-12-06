@@ -368,6 +368,7 @@ export function BusinessWorkspace({
                 businessId={current.id}
                 initialConversationId={activeConversation || undefined}
                 initialExecutionMode={settings.defaultMode}
+                initialResponseStyle={settings.responseStyle}
                 onCreateProject={onCreateProject ? () => onCreateProject(current.id) : null}
               />
             ) : (

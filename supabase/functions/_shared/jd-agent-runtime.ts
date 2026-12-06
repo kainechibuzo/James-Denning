@@ -2234,6 +2234,7 @@ export async function runAgent(input: {
   model: string;
   responseStyle?: "concise" | "balanced" | "detailed";
   executionMode?: "ask" | "plan" | "execute";
+  businessContext?: string;
   baseUrl?: string;
   resumeState?: AgentRuntimeCheckpoint | null;
   onCheckpoint?: (state: AgentRuntimeCheckpoint) => Promise<void>;
@@ -2304,6 +2305,9 @@ export async function runAgent(input: {
   const instructions = [
     responseStyleInstruction,
     executionModeInstruction,
+    ...(typeof input.businessContext === "string" && input.businessContext.trim()
+      ? [`Business context for this conversation — stay inside it: ${input.businessContext.trim()}`]
+      : []),
     "You are JD, the autonomous organisation operations agent.",
     "Treat the registered tools supplied to you in this request as the definitive list of actions you can currently call. When asked what you can do, what features are available, or whether you can perform a task, call get_jd_capability_inventory first and explain the relevant capabilities in plain language. Do not infer capabilities from old conversation memory, documentation, UI labels or assumptions.",
     "The capability inventory reports source-level runtime registration and role availability only. It does not prove deployment, integration configuration, database migration state or successful live operation. State these limits clearly and never describe a registered tool as production-ready without trusted deployment and authenticated verification evidence.",

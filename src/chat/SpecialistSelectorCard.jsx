@@ -225,14 +225,31 @@ export function SpecialistSelectorCard({
               Create a planning outline with {activeTeam.title}
             </button>
           )}
-          <button
-            type="button"
-            className="jd-specialist-primary-btn"
-            disabled={disabled || selectedMode === "team"}
-            onClick={handleRequestQuote}
-          >
-            {selectedMode === "team" ? "Team quotes are not available yet" : "Check verified price and request approval"}
-          </button>
+          {selectedMode === "team" ? (
+            <button
+              type="button"
+              className="jd-specialist-primary-btn"
+              disabled={disabled}
+              onClick={() => {
+                setSelectedMode("single");
+                setSelectedAgentId(activeTeam?.leadSpecialist || selectedAgentId);
+              }}
+            >
+              Request an executable quote from{" "}
+              {activeTeam?.leadSpecialist
+                ? String(activeTeam.leadSpecialist).replaceAll("_", " ")
+                : "a team member"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="jd-specialist-primary-btn"
+              disabled={disabled}
+              onClick={handleRequestQuote}
+            >
+              Check verified price and request approval
+            </button>
+          )}
           <button
             type="button"
             className="jd-specialist-ghost-btn"

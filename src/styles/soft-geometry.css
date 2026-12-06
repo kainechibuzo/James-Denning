@@ -175,7 +175,10 @@ body .jd-topbar-menu{border-radius:50%!important}
   .jd-history-trigger,
   .jd-topbar-tile,
   .jd-new,
-  .jd-utility
+  .jd-utility,
+  .jd-specialist-select-wrap,
+  .jd-agent-duration,
+  .jd-chats-business-filter select
 ){
   border-radius:var(--sg-pill)!important;
 }

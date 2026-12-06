@@ -7,6 +7,10 @@ export function ChatsHub({
   conversations = [],
   scheduled = [],
   projects = [],
+  businesses = [],
+  businessNames = {},
+  businessFilter = "all",
+  onBusinessFilterChange,
   loading = false,
   error = "",
   filter = "all",
@@ -17,7 +21,12 @@ export function ChatsHub({
 }) {
   const [query, setQuery] = useState("");
   const projectMap = new Map((projects || []).map((p) => [p.id, p]));
-  const visible = filterConversations(conversations, { query, filter });
+  const searched = filterConversations(conversations, { query, filter });
+  // Conversations carry their business tie from the server; scope them here so
+  // experimenting across ventures stays one tap away.
+  const visible = businessFilter && businessFilter !== "all"
+    ? searched.filter((chat) => (businessFilter === "none" ? !chat?.business_id : chat?.business_id === businessFilter))
+    : searched;
 
   return (
     <section className="jd-hub" aria-labelledby="jd-chats-hub-title">
@@ -52,6 +61,17 @@ export function ChatsHub({
               </button>
             ))}
           </div>
+          {Array.isArray(businesses) && businesses.length > 0 && (
+            <label className="jd-chats-business-filter">
+              <span>Business</span>
+              <select value={businessFilter || "all"} onChange={(e) => onBusinessFilterChange?.(e.target.value)}
+                aria-label="Show chats for a business">
+                <option value="all">Every business</option>
+                {businesses.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
+                <option value="none">Not tied to a business</option>
+              </select>
+            </label>
+          )}
         </div>
 
         {error && <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: 0 }}>{error}</p>}
@@ -107,6 +127,7 @@ export function ChatsHub({
                   <div className="jd-project-main">
                     <div className="jd-project-title-row">
                       <span className="jd-project-name">{chat.title || "New conversation"}</span>
+                      {chat.business_id && <span className="jd-project-tag">{businessNames[chat.business_id] || "Business"}</span>}
                       {linkedProject && <span className="jd-project-tag">{linkedProject.name}</span>}
                     </div>
                     <div className="jd-project-meta">{dateLabel}</div>

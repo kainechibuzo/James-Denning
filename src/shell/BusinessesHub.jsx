@@ -140,7 +140,7 @@ export function BusinessFormModal({ mode = "create", initial = null, busy = fals
   );
 }
 
-export function BusinessMenu({ row, pinned, onPin, onClose, onOpen, onOpenSettings, onOpenBilling, onSwitchOrganisation, onOpenBlueprint, onEditBusiness, onToggleArchive, onDeleteBusiness }) {
+export function BusinessMenu({ anchor = null, row, pinned, onPin, onClose, onOpen, onOpenSettings, onOpenBilling, onSwitchOrganisation, onOpenBlueprint, onEditBusiness, onToggleArchive, onDeleteBusiness }) {
   const menuRef = useRef(null);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
@@ -156,7 +156,10 @@ export function BusinessMenu({ row, pinned, onPin, onClose, onOpen, onOpenSettin
   const isArchived = row.status === "archived";
 
   return (
-    <div className="jd-business-menu" role="menu" aria-label={`Actions for ${row.name}`} ref={menuRef}>
+    <div
+      className={"jd-business-menu" + (anchor ? " is-anchored" : "")}
+      style={anchor ? { top: anchor.top, bottom: anchor.bottom, right: anchor.right } : undefined}
+      role="menu" aria-label={`Actions for ${row.name}`} ref={menuRef}>
       {row.kind === "business" ? (
         <>
           <button type="button" role="menuitem" onClick={() => { onClose?.(); onEditBusiness?.(row); }}>
@@ -249,6 +252,7 @@ export function BusinessesHub({
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(true);
   const [menuFor, setMenuFor] = useState(null);
+  const [menuAnchor, setMenuAnchor] = useState(null);
   const [pins, setPins] = useState(loadPins);
   const [formState, setFormState] = useState(null); // { mode: "create" } | { mode: "edit", row }
   const [formBusy, setFormBusy] = useState(false);
@@ -529,11 +533,23 @@ export function BusinessesHub({
                     <span className="jd-business-meta">{meta}</span>
                   </button>
                   <button type="button" className="jd-icon-circle" aria-label={`More options for ${row.name}`}
-                    aria-expanded={menuOpen} onClick={() => setMenuFor(menuOpen ? null : row.id)}>
+                    aria-expanded={menuOpen} onClick={(e) => {
+                      if (menuOpen) { setMenuFor(null); setMenuAnchor(null); return; }
+                      // Anchor in viewport coordinates and flip above the trigger
+                      // when the menu would overflow the bottom of the screen.
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const estimated = 340;
+                      const openUp = rect.bottom + estimated > window.innerHeight - 8;
+                      setMenuAnchor(openUp
+                        ? { bottom: window.innerHeight - rect.top + 6, right: Math.max(8, window.innerWidth - rect.right) }
+                        : { top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right) });
+                      setMenuFor(row.id);
+                    }}>
                     <MoreHorizontal size={18} />
                   </button>
                   {menuOpen && (
                     <BusinessMenu
+                      anchor={menuAnchor}
                       row={row}
                       pinned={pinned}
                       onPin={togglePin}

@@ -58,6 +58,7 @@ export const supabase={
  },
  functions:{invoke:async(name,{body})=>{
   record('edge',name,body);
+  if(name==='jd-automation'&&body.action==='businesses.list')return {data:window.__businessPickerFixture?{businesses:[{id:'biz-1',name:'NaijaHaul Logistics',status:'active',industry:'Trucking and logistics',settings:{defaultMode:'plan',responseStyle:'detailed',approvalMode:'standard',memoryEnabled:true,tone:'',brandVoice:'',model:''}}]}:{businesses:[]}};
   if(name==='jd-connect'&&body.action==='servers.token_setup')return window.__tokenSetupFailure?{error:{message:'synthetic failure'}}:{data:{ready:true,providerId:body.providerId}};
   if(name==='jd-connect'&&body.action==='servers.token_connect'){
    if(window.__holdTokenRequest)await new Promise(resolve=>{window.__releaseTokenRequest=resolve;});
