@@ -244,7 +244,8 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     await act(async () => button("Get exact quote").click());
     assert.equal(quotes.length, 1);
     assert.equal(quotes[0].id, "finance_analyst");
-    assert.equal(quotes[0].task, "Build and launch our SaaS dashboard");
+    // The quote carries a complete brief aimed at the chosen specialist.
+    assert.equal(quotes[0].task, "A cash-flow forecast, unit economics and break-even point for: Build and launch our SaaS dashboard.");
 
     // A team is only ever a planning prompt, never an approval.
     await act(async () => button("Bigger job? Plan it with the").click());
@@ -288,6 +289,15 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     });
     assert.match(document.body.textContent, /can't run yet: your plan or trial has ended/);
     assert.equal(button("Approve & run"), undefined);
+
+    // A quote that failed shows a plain-language notice (a straight-ruled
+    // inline alert) and keeps the quote button available for a retry.
+    await render({ proposal: { error: "JD couldn't prepare this quote: the brief, specialist or time didn't fit the quote rules. Nothing was charged or started. Try again, or pick another specialist or time." } });
+    const notice = document.querySelector(".jd-response-error[role='alert']");
+    assert.ok(notice, "the failure is announced as an alert");
+    assert.match(notice.textContent, /couldn't prepare this quote/);
+    assert.doesNotMatch(document.body.textContent, /discovery/i, "no discovery-service wording in a quote");
+    assert.ok(button("Get exact quote"), "the user can retry the quote");
   } finally {
     await cleanup();
   }

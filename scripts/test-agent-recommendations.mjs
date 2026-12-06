@@ -11,6 +11,11 @@ import {
   SPECIALIST_DECISION_POLICY,
   resolveSpecialistOffer,
   describeControlPrompt,
+  specialistQuoteTask,
+  friendlyQuoteError,
+  SPECIALIST_TASK_MIN,
+  SPECIALIST_TASK_MAX,
+  SPECIALISTS,
 } from "../src/chat/agent-recommendations.mjs";
 
 test("recommends a research analyst for explicit market research requests",()=>{
@@ -189,4 +194,55 @@ test("internal control prompts render as compact event labels, never raw instruc
   const team = describeControlPrompt("[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the Market Research & Strategy Team (2 proposed specialists: a, b): who owns what.");
   assert.equal(team.label, "Team plan requested: Market Research & Strategy Team");
   assert.equal(describeControlPrompt("Research attendance apps in Nigeria"), null);
+});
+
+// December 2026: "An attendance saas" (18 characters) was offered a quote
+// that the server could only reject (it quotes briefs of 20-5,000 characters)
+// and the card showed "The discovery request was rejected as invalid".
+test("a short follow-up becomes a complete brief the server can quote", () => {
+  const offer = resolveSpecialistOffer(["Let's make a million dollar business", "An attendance saas"]);
+  assert.equal(offer?.id, "software_engineer");
+  assert.equal(offer.objective, "An attendance saas");
+  assert.deepEqual(offer.context, ["Let's make a million dollar business"]);
+  const brief = specialistQuoteTask(offer.id, offer);
+  assert.equal(brief, "Architecture, data model and a staged build plan for: An attendance saas. Earlier in this chat: Let's make a million dollar business.");
+  assert.ok(brief.trim().length >= SPECIALIST_TASK_MIN);
+});
+
+test("every specialist brief stays inside the server's quote limits", () => {
+  const tiny = { task: "SaaS" };
+  const huge = { objective: "Plan ".repeat(900), context: ["Context ".repeat(200), "More ".repeat(300)] };
+  for (const { id } of SPECIALISTS) {
+    for (const recommendation of [tiny, huge, {}, null]) {
+      const brief = specialistQuoteTask(id, recommendation);
+      assert.ok(brief.trim().length >= SPECIALIST_TASK_MIN, `${id}: ${brief}`);
+      assert.ok(brief.length <= SPECIALIST_TASK_MAX, `${id}: ${brief.length} characters`);
+    }
+  }
+  // Switching specialist re-aims the same objective.
+  assert.match(specialistQuoteTask("finance_analyst", { objective: "An attendance saas" }), /^A cash-flow forecast, unit economics and break-even point for: An attendance saas\.$/);
+});
+
+test("a follow-up such as \"use the agent\" quotes the earlier request with its own context", () => {
+  const offer = resolveSpecialistOffer(["We run a logistics company in Lagos", "Research market size, competitors and customer demand for a new logistics SaaS", "ok", "use the agent"]);
+  assert.equal(offer?.id, "research_analyst");
+  assert.equal(offer.objective, "Research market size, competitors and customer demand for a new logistics SaaS");
+  assert.deepEqual(offer.context, ["We run a logistics company in Lagos"], "acknowledgements like \"ok\" are not context");
+});
+
+test("quote and approval failures are explained in plain words, never as discovery errors", () => {
+  const invalid = friendlyQuoteError("The discovery request was rejected as invalid; nothing was changed.");
+  assert.match(invalid, /couldn't prepare this quote/);
+  assert.match(invalid, /Nothing was charged or started/);
+  assert.match(friendlyQuoteError("Authority, independence or mode requirements were not met for this discovery action."), /owners, admins and managers/);
+  assert.match(friendlyQuoteError("Edge Function returned a non-2xx status code"), /didn't respond/);
+  assert.match(friendlyQuoteError("Discovery or request conflict. Reload the record; reuse the same request identifier after an uncertain submission."), /changed while it was being prepared/);
+  assert.match(friendlyQuoteError("Discovery or request conflict. Reload the record; reuse the same request identifier after an uncertain submission.", "decision"), /expired or was already decided/);
+  assert.match(friendlyQuoteError("Authority, independence or mode requirements were not met for this discovery action.", "decision"), /who requested this quote/);
+  assert.equal(friendlyQuoteError("Quote expired after 15 minutes."), "Quote expired after 15 minutes.", "specific messages pass through");
+  assert.match(friendlyQuoteError(""), /could not verify the specialist quote/);
+  for (const message of ["The discovery request was rejected as invalid; nothing was changed.", "Discovery or request conflict. Reload the record; reuse the same request identifier after an uncertain submission.", "Authority, independence or mode requirements were not met for this discovery action."]) {
+    assert.doesNotMatch(friendlyQuoteError(message), /discovery/i);
+    assert.doesNotMatch(friendlyQuoteError(message, "decision"), /discovery/i);
+  }
 });

@@ -1,6 +1,6 @@
 import {newRequestId} from "./conversation-state.mjs";
 import {formatMinorAsNaira} from "../lib/currency-display.mjs";
-import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer} from "./agent-recommendations.mjs";
+import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer,specialistQuoteTask,friendlyQuoteError,SPECIALIST_TASK_MIN} from "./agent-recommendations.mjs";
 import { SpecialistSelectorCard } from "./SpecialistSelectorCard.jsx";
 import { StructuredResponse } from "./StructuredResponse.jsx";
 import { validateResponse, contextualWorkspace, streamText, answerText, decodeResponse } from "../../supabase/functions/_shared/jd-response.mjs";
@@ -28,7 +28,7 @@ const WorkforceControlCentre = lazyChatModule(() => import("./WorkforceControlCe
 const JDDepartments = lazyChatModule(() => import("./JDDepartments.jsx"), "JDDepartments");
 
 
-export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, businessBlueprints = null, onAdoptBlueprint = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, businessBlueprints = null, onAdoptBlueprint = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null, compactWelcome = false}) {
   const [draft, setDraft] = useState(initialDraft || "");
   const [responseStyle, setResponseStyle] = useState(["concise","balanced","detailed"].includes(initialResponseStyle) ? initialResponseStyle : "balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
@@ -81,6 +81,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   }, []);
   const firstName = (user?.name || "").trim().split(/\s+/)[0];
+  const welcomeQuestion = project ? project.name : activeBusiness ? `What should we work on for ${activeBusiness.name}?` : "What should we work on today?";
   const activeJobCount = messages.filter((item) => item.role === "assistant" && !item.pollUnavailable && item.jobId && ["queued", "running", "retry_wait", "planning"].includes(item.jobStatus || item.run?.status)).length;
   const backgroundWorking = activeJobCount > 0;
   const isWorking = sending || backgroundWorking;
@@ -207,8 +208,10 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   }, [showConnectors, historyOpen]);
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
-  }, [messages, sending, taskRecords]);
+    // An embedded empty welcome reads from its question down; a thread
+    // follows its newest message.
+    if (el && stickToBottomRef.current) el.scrollTop = compactWelcome && messages.length === 0 ? 0 : el.scrollHeight;
+  }, [messages, sending, taskRecords, compactWelcome]);
 
   useEffect(() => {
     if (!businessPickerOpen) return undefined;
@@ -389,8 +392,12 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
 
 
 
-  const prepareAgentProposal = async (item,recommendation) => {
+  const prepareAgentProposal = async (item,target) => {
     const seconds=Number(agentDurations[item.id]||1800);
+    // The server only quotes a brief of 20+ characters; anything shorter is
+    // turned into a full brief instead of being sent to fail.
+    const givenTask=String(target.task||"").trim();
+    const recommendation={...target,task:givenTask.length>=SPECIALIST_TASK_MIN?givenTask:specialistQuoteTask(target.id,target)};
     const quoteKey=item.id+":"+recommendation.id+":"+seconds+":"+String(recommendation.task||"").trim();
     if(!agentProposalRequests.current.has(quoteKey)){
       const id = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : newRequestId();
@@ -401,7 +408,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
       const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"agent.proposal.create",confirm:true,requestId:agentProposalRequests.current.get(quoteKey),specialist:recommendation.id,task:recommendation.task,seconds,spendCapSeconds:seconds}});
       if(error||data?.error||!data?.proposal?.proposal_id){let message=data?.error||error?.message||"JD could not verify the specialist quote.";try{const detail=await error?.context?.json?.();if(detail?.error)message=detail.error;}catch{}throw new Error(message);}
       setAgentProposals(current=>({...current,[item.id]:{...data.proposal,task:String(recommendation.task||"").trim()}}));
-    }catch(error){setAgentProposals(current=>({...current,[item.id]:{error:error?.message||"Quote unavailable"}}));}
+    }catch(error){setAgentProposals(current=>({...current,[item.id]:{error:friendlyQuoteError(error?.message)}}));}
   };
   const launchApprovedAgent = async (item,proposal) => {
     setAgentProposals(current=>({...current,[item.id]:{...proposal,launching:true,error:null}}));
@@ -427,7 +434,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
       if(data?.receipt?.status!=="approved")throw new Error("Approval was not confirmed by the database.");
       setAgentProposals(current=>({...current,[item.id]:{...proposal,status:"approved"}}));
       await launchApprovedAgent(item,{...proposal,status:"approved"});
-    }catch(error){setAgentProposals(current=>({...current,[item.id]:{...proposal,error:error?.message||"Approval could not be confirmed"}}));}
+    }catch(error){setAgentProposals(current=>({...current,[item.id]:{...proposal,error:friendlyQuoteError(error?.message,"decision")}}));}
   };
 
   const cancelExecution = async (item) => {
@@ -558,13 +565,26 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                 </div>
               )}
             </div>
+          ) : activeBusiness ? (
+            // A chat opened inside a business (the business workspace) cannot
+            // switch business; it shows which business it is scoped to.
+            <div className="jd-business-picker">
+              <span className="jd-chip jd-business-picker-chip is-static" title={`This chat and its memory are scoped to ${activeBusiness.name}`}>
+                <Briefcase size={13} aria-hidden="true" />
+                <span>{activeBusiness.name}</span>
+              </span>
+            </div>
           ) : null}
-          <span className={"jd-utility-status" + (isWorking ? " is-working" : "")} role="status">{isWorking ? (activeJobCount > 0 ? `Working · ${activeJobCount} run${activeJobCount===1?"":"s"} active` : "Working on your request") : "Workspace Active"}</span>
+          <span className={"jd-utility-status" + (isWorking ? " is-working" : "")} role="status">{isWorking ? (activeJobCount > 0 ? `Working · ${activeJobCount} run${activeJobCount===1?"":"s"} active` : "Working on your request") : activeBusiness ? "Ready" : "Workspace Active"}</span>
         </div><div className="jd-scroll" ref={scrollRef}>
           {historyCursor&&<button className="jd-load-earlier" type="button" disabled={earlierLoading||sending} onClick={()=>loadConversation(conversationId,historyCursor)}>{earlierLoading?"Loading earlier messages…":"Load earlier messages"}</button>}
           {messages.length===0 ? <div className="jd-welcome">
-            <h1 className="jd-heading">{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
-            <p className="jd-subtitle">{project ? project.name : activeBusiness ? `What should we work on for ${activeBusiness.name}?` : "What should we work on today?"}</p>
+            {/* Embedded in a page that already has its own title (a business
+                workspace), the welcome skips the greeting and asks its question. */}
+            {compactWelcome
+              ? <h2 className="jd-heading">{welcomeQuestion}</h2>
+              : <><h1 className="jd-heading">{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
+                <p className="jd-subtitle">{welcomeQuestion}</p></>}
             <p className="jd-welcome-description">{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Ask for research, a business plan, prices or marketing copy. JD writes it right here, and nothing is spent or sent without your OK."}</p>
             <div className="jd-starter-chips" aria-label="Quick prompts">
               {(project?.kind === "software"

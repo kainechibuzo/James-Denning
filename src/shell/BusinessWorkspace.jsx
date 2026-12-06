@@ -19,13 +19,19 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { HeritageRule } from "../components/reference-brand.jsx";
 import { ChatHome } from "../chat/ChatHome.jsx";
 import { useConfirm } from "../contexts/confirm.jsx";
 import { supabase } from "../supabaseClient.js";
 
 const BACKEND_NOTE =
   "The business backend isn't enabled on this server yet. Apply the pending business portfolio migration, then retry.";
+
+// Chats and initiatives show the most recent few; the rest are one tap away,
+// so the panel never becomes a box that scrolls inside the page on phones.
+const LIST_PREVIEW = 5;
+
+// "active" -> "Active" for the header's meta line.
+const statusLabel = (status) => (status ? String(status).charAt(0).toUpperCase() + String(status).slice(1) : "");
 
 export function businessInitials(name) {
   const words = String(name || "").trim().split(/\s+/).filter(Boolean);
@@ -64,6 +70,8 @@ export function BusinessWorkspace({
   const [threadsLoading, setThreadsLoading] = useState(false);
   const [threadsError, setThreadsError] = useState("");
   const [activeConversation, setActiveConversation] = useState(null);
+  const [showAllThreads, setShowAllThreads] = useState(false);
+  const [showAllProjects, setShowAllProjects] = useState(false);
 
   const [projects, setProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
@@ -249,32 +257,30 @@ export function BusinessWorkspace({
   return (
     <section className="jd-hub business-workspace" aria-labelledby="jd-business-workspace-title">
       <div className="jd-hub-inner">
-        <header className="jd-hub-header" style={{ alignItems: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-            <button type="button" className="jd-icon-circle" aria-label="Back to businesses" onClick={onBack}>
-              <ChevronLeft size={18} />
-            </button>
-            <span className="jd-drawer-tile" aria-hidden="true" style={{ width: 44, height: 44, fontSize: 15, borderRadius: 12 }}>
-              {businessInitials(current?.name)}
-            </span>
-            <div style={{ minWidth: 0 }}>
-              <p className="jd-hub-eyebrow" style={{ marginBottom: 2 }}>BUSINESS</p>
-              <h1 className="jd-hub-title" id="jd-business-workspace-title" style={{ overflowWrap: "anywhere" }}>{current?.name || "Business"}</h1>
-              <p style={{ margin: 0, fontSize: 12, color: "var(--jd-muted)" }}>
-                {[current?.industry, current?.status].filter(Boolean).join(" · ") || "Workspace venture"}
+        {/* The shell's bar above this page is the one way back (to the
+            businesses list), so the header carries identity and actions only. */}
+        <header className="jd-hub-header business-workspace-header">
+          <div className="business-workspace-identity">
+            <span className="business-workspace-avatar" aria-hidden="true">{businessInitials(current?.name)}</span>
+            <div className="business-workspace-heading">
+              <p className="jd-hub-eyebrow">BUSINESS</p>
+              <h1 className="jd-hub-title" id="jd-business-workspace-title">{current?.name || "Business"}</h1>
+              <p className="business-workspace-meta">
+                {[current?.industry, statusLabel(current?.status)].filter(Boolean).join(" · ") || "Workspace venture"}
               </p>
             </div>
           </div>
-          <div className="jd-hub-actions">
-            <button type="button" className="jd-icon-circle" aria-label="Business memory" title="What JD remembers about this business" onClick={() => setMemoryOpen(true)}>
-              <Brain size={17} />
+          <div className="jd-hub-actions business-workspace-actions">
+            <button type="button" className="jd-chip business-workspace-action" aria-label="Business memory" title="What JD remembers about this business" onClick={() => setMemoryOpen(true)}>
+              <Brain size={15} aria-hidden="true" />
+              <span>Memory</span>
             </button>
-            <button type="button" className="jd-icon-circle" aria-label="Business settings" title="Business settings" onClick={openSettings}>
-              <Settings2 size={17} />
+            <button type="button" className="jd-chip business-workspace-action" aria-label="Business settings" title="Business settings" onClick={openSettings}>
+              <Settings2 size={15} aria-hidden="true" />
+              <span>Settings</span>
             </button>
           </div>
         </header>
-        <HeritageRule compact />
 
         {backendNotice && (
           <div role="status" style={{ fontSize: 12, lineHeight: 1.6, color: "var(--jd-muted)", border: "1px dashed var(--jd-border)", borderRadius: 12, padding: "10px 12px" }}>
@@ -304,7 +310,7 @@ export function BusinessWorkspace({
               <p style={{ fontSize: 12, color: "var(--jd-muted)", lineHeight: 1.6 }}>No chats in this business yet. Everything you ask JD here is scoped to {current?.name || "this business"} and its memory.</p>
             ) : (
               <ul className="business-thread-list">
-                {threads.map((thread) => (
+                {(showAllThreads ? threads : threads.filter((thread, index) => index < LIST_PREVIEW || thread.id === activeConversation)).map((thread) => (
                   <li key={thread.id}>
                     <button
                       type="button"
@@ -318,6 +324,11 @@ export function BusinessWorkspace({
                   </li>
                 ))}
               </ul>
+            )}
+            {threads.length > LIST_PREVIEW && (
+              <button type="button" className="business-workspace-more" aria-expanded={showAllThreads} onClick={() => setShowAllThreads((value) => !value)}>
+                {showAllThreads ? "Show fewer chats" : `Show all ${threads.length} chats`}
+              </button>
             )}
             {onOpenChats && (
               <button type="button" className="business-workspace-link" onClick={onOpenChats}>
@@ -345,7 +356,7 @@ export function BusinessWorkspace({
               <p style={{ fontSize: 12, color: "var(--jd-muted)", lineHeight: 1.6 }}>No initiatives in this business yet.</p>
             ) : (
               <ul className="business-initiative-list">
-                {projects.map((project) => (
+                {(showAllProjects ? projects : projects.slice(0, LIST_PREVIEW)).map((project) => (
                   <li key={project.id}>
                     <button type="button" className="business-initiative" onClick={() => onOpenProject?.(project, "chat")}>
                       <FolderKanban size={14} aria-hidden="true" />
@@ -355,6 +366,11 @@ export function BusinessWorkspace({
                   </li>
                 ))}
               </ul>
+            )}
+            {projects.length > LIST_PREVIEW && (
+              <button type="button" className="business-workspace-more" aria-expanded={showAllProjects} onClick={() => setShowAllProjects((value) => !value)}>
+                {showAllProjects ? "Show fewer initiatives" : `Show all ${projects.length} initiatives`}
+              </button>
             )}
           </aside>
 
@@ -366,6 +382,8 @@ export function BusinessWorkspace({
                 organizationId={user?.school_id}
                 organizationName={current?.name || "Your organisation"}
                 businessId={current.id}
+                businesses={[current]}
+                compactWelcome
                 initialConversationId={activeConversation || undefined}
                 initialExecutionMode={settings.defaultMode}
                 initialResponseStyle={settings.responseStyle}

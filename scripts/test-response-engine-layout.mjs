@@ -72,6 +72,41 @@ try{for(const width of [320,708,1280]){
  assert.ok((await page.evaluate(()=>JSON.parse(sessionStorage.getItem('engine-db')).requests)).some(r=>r.action==='submit'&&String(r.message).startsWith('[JD APPROVED SPECIALIST RUN]')&&r.agentApprovalId),'server still receives the exact approved task');
  const specGeo=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth}));
  assert.ok(specGeo.doc<=width,JSON.stringify(specGeo));
+ // December 2026 regression: a short follow-up ("An attendance saas") under a
+ // task-list reply. Task lists render as read-only to-do rings, a failed quote
+ // explains itself under a straight rule, and the retry sends a full brief.
+ await open('Attendance SaaS');
+ await page.getByRole('heading',{name:/^Go deeper with a /}).waitFor();
+ const tasks=await page.locator('.jd-markdown li.jd-task-item').evaluateAll(items=>items.map(li=>({text:li.textContent,done:li.classList.contains('is-done'),list:getComputedStyle(li).listStyleType,mark:li.querySelector('.jd-task-mark').getBoundingClientRect().width})));
+ assert.equal(tasks.length,3,'three task-list items');
+ assert.deepEqual(tasks.map(t=>t.done),[false,true,false]);
+ assert.ok(tasks.every(t=>!/\[[ xX]\]/.test(t.text)&&t.list==='none'&&t.mark>=8),JSON.stringify(tasks));
+ assert.match(tasks[0].text,/^To do: Build the Team:/,'the state is announced before the item');
+ assert.match(tasks[1].text,/^Done: Define the MVP:/);
+ const evidence=process.env.JD_RESPONSE_EVIDENCE_DIR;
+ if(evidence){await page.locator('.jd-markdown li.jd-task-item').first().scrollIntoViewIfNeeded();await page.screenshot({path:resolve(evidence,`attendance-tasks-${width}.png`)});}
+ const scroller=await page.evaluate(()=>{const s=getComputedStyle(document.querySelector('.jd-scroll'));return{mask:s.maskImage||s.webkitMaskImage,padTop:parseFloat(s.paddingTop),top:document.querySelector('.jd-scroll').getBoundingClientRect().top,utility:document.querySelector('.jd-utility').getBoundingClientRect().bottom};});
+ assert.match(scroller.mask,/linear-gradient/,'thread lines fade out under the toolbar instead of being sliced');
+ assert.ok(scroller.padTop>=12&&scroller.top>=scroller.utility-1,JSON.stringify(scroller));
+ await page.evaluate(()=>{window.__quoteFailure=true;});
+ await page.getByRole('button',{name:'Get exact quote',exact:true}).click();
+ const notice=page.locator('.jd-specialist-offer .jd-response-error[role="alert"]');
+ await notice.waitFor();
+ assert.match(await notice.textContent(),/couldn't prepare this quote.*Nothing was charged or started/);
+ assert.equal(await page.locator('.jd-specialist-offer').getByText(/discovery/i).count(),0,'no discovery-service wording on a quote');
+ const rule=await notice.evaluate(e=>{const s=getComputedStyle(e);return{radius:[s.borderTopLeftRadius,s.borderBottomLeftRadius],border:s.borderLeftWidth,shadow:s.boxShadow};});
+ assert.deepEqual(rule.radius,['0px','0px'],'the red rule beside the notice stays straight');
+ assert.equal(rule.border,'0px','the rule is an inset hairline, not a border');
+ assert.match(rule.shadow,/inset/);
+ if(evidence)await page.screenshot({path:resolve(evidence,`attendance-error-${width}.png`)});
+ await page.evaluate(()=>{window.__quoteFailure=false;});
+ await page.getByRole('button',{name:'Get exact quote',exact:true}).click();
+ await page.locator('.jd-specialist-offer strong').filter({hasText:/: your quote$/}).waitFor();
+ const brief=(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('engine-db')).requests)).filter(r=>r.action==='agent.proposal.create'&&r.specialist==='software_engineer').at(-1);
+ assert.ok(brief&&brief.task.trim().length>=20,'the quote brief meets the server minimum: '+brief?.task);
+ assert.match(brief.task,/An attendance saas/);assert.match(brief.task,/million dollar business/,'the brief carries the earlier context');
+ assert.equal(await page.locator('.jd-specialist-offer .jd-response-error').count(),0,'a successful retry clears the notice');
+ if(evidence)await page.screenshot({path:resolve(evidence,`attendance-quote-${width}.png`)});
  await open('Setup conversation');
  await page.evaluate(()=>document.fonts.ready);
  const geometry=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth,composer:document.querySelector('.jd-compose').getBoundingClientRect().toJSON(),scroll:document.querySelector('.jd-scroll').getBoundingClientRect().toJSON(),height:innerHeight}));

@@ -35,7 +35,7 @@
 .jd-response-interaction fieldset:disabled{opacity:.76}
 .jd-response-interaction :focus-visible{outline:2px solid var(--jd-rule-navy);outline-offset:3px}
 .jd-response-receipt{color:var(--jd-ink-soft);font-size:14px;margin:12px 0 0}
-.jd-response-error{color:var(--jd-ink);border-left:2px solid var(--jd-rule-red);padding-left:10px;font-size:14px;margin-top:10px}
+.jd-response-error{color:var(--jd-ink);border:0;box-shadow:inset 2px 0 0 var(--jd-rule-red);padding:2px 0 2px 12px;font-size:14px;line-height:1.5;margin-top:10px}
 .jd-response-result small{display:block;font-size:13px;margin-top:10px;color:var(--jd-ink-muted)}
 .jd-response-result dl{margin:0}.jd-response-result dl>div{display:grid;grid-template-columns:minmax(80px,1fr) minmax(0,2fr);gap:12px;border-top:1px solid var(--jd-hairline);padding:8px 0}.jd-response-result dd{margin:0}
 
