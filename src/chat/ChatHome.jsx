@@ -7,7 +7,7 @@ import { validateResponse, contextualWorkspace, streamText, answerText, decodeRe
 import {renderMessageContent, friendlyActivityLabel} from "./chat-renderers.jsx";
 import {ComposerTools} from "./ComposerTools.jsx";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic, Paperclip, X as XIcon, FileText, FileImage, FileSpreadsheet, FileArchive, File } from "lucide-react";
+import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic, Paperclip, X as XIcon, FileText, FileImage, FileSpreadsheet, FileArchive, File, Briefcase, Check } from "lucide-react";
 import { EXECUTION_MODES } from "../shell/shell-state.mjs";
 import { validateAttachmentFile, attachmentKind, formatBytes, buildAttachmentIds, attachmentsBlocking, isBackendUnavailableError, MAX_ATTACHMENTS, ATTACHMENTS_BACKEND_NOTE } from "./chat-attachments.mjs";
 import { ModeSheet } from "../shell/ModeSheet.jsx";
@@ -28,9 +28,9 @@ const WorkforceControlCentre = lazyChatModule(() => import("./WorkforceControlCe
 const JDDepartments = lazyChatModule(() => import("./JDDepartments.jsx"), "JDDepartments");
 
 
-export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, onBusinessChange = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
   const [draft, setDraft] = useState(initialDraft || "");
-  const [responseStyle, setResponseStyle] = useState("balanced");
+  const [responseStyle, setResponseStyle] = useState(["concise","balanced","detailed"].includes(initialResponseStyle) ? initialResponseStyle : "balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
   const [showModeSheet, setShowModeSheet] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -56,6 +56,10 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const [queuePaused, setQueuePaused] = useState(false);
   const conversationIdRef = useRef(null);
   const conversationCreationRef = useRef(null);
+  const [businessPickerOpen, setBusinessPickerOpen] = useState(false);
+  const businessPickerRef = useRef(null);
+  const scrollRef = useRef(null);
+  const stickToBottomRef = useRef(true);
   const sending = activeSends > 0;
   const submissions=useRef(new Set());
   const agentProposalRequests=useRef(new Map());
@@ -183,6 +187,31 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     } finally {if(historyAlive.current&&historySequence.current===version)setHistoryLoading(false);}
   },[project?.id, businessId]);
   useEffect(()=>{historyAlive.current=true;void loadHistory();return()=>{historyAlive.current=false;historySequence.current++;conversationSequence.current++;};},[loadHistory]);
+
+  // Sticky-to-bottom scroll: while the reader sits at the tail the view follows
+  // runs and streaming; once they scroll up to read, the scroll is theirs again.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const onScroll = () => { stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96; };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    stickToBottomRef.current = true;
+    el.scrollTop = el.scrollHeight;
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [showConnectors, historyOpen]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages, sending, taskRecords]);
+
+  useEffect(() => {
+    if (!businessPickerOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setBusinessPickerOpen(false); };
+    const onPointer = (e) => { if (!businessPickerRef.current?.contains(e.target)) setBusinessPickerOpen(false); };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onPointer, true); };
+  }, [businessPickerOpen]);
 
   const loadConversation = async (id, before = null) => {
     if (!id || sending) return;
@@ -462,6 +491,31 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
           <div className="jd-top-left">
             <button className="jd-icon-btn" type="button" aria-label="Toggle sidebar" onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen?<PanelLeftClose size={17}/>:<Menu size={18}/>}</button>
             <div><div className="jd-top-title">James-Denning</div><div className="jd-top-sub">{organizationName}</div></div>
+            {Array.isArray(businesses) && businesses.length > 0 && onBusinessChange ? (
+              <div className="jd-business-picker" ref={businessPickerRef}>
+                <button type="button" className="jd-chip jd-business-picker-chip" aria-haspopup="menu" aria-expanded={businessPickerOpen}
+                  title="Scope this chat and its memory to a business" onClick={()=>setBusinessPickerOpen(v=>!v)}>
+                  <Briefcase size={13} aria-hidden="true" />
+                  <span>{(businesses.find(b=>b&&b.id===businessId)||{}).name || "No business"}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+                {businessPickerOpen && (
+                  <div className="jd-business-menu jd-business-picker-menu" role="menu" aria-label="Scope chats to a business">
+                    <button type="button" role="menuitem" onClick={()=>{onBusinessChange(null);setBusinessPickerOpen(false);}}>
+                      {businessId ? <span style={{width:14}} aria-hidden="true"/> : <Check size={14} aria-hidden="true"/>}
+                      <span>Workspace — no business</span>
+                    </button>
+                    <div className="jd-business-menu-rule" role="separator" />
+                    {businesses.map(b=>(
+                      <button key={b.id} type="button" role="menuitem" onClick={()=>{onBusinessChange(b.id);setBusinessPickerOpen(false);}}>
+                        {b.id===businessId ? <Check size={14} aria-hidden="true"/> : <span style={{width:14}} aria-hidden="true"/>}
+                        <span>{b.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
           <div className="jd-status"><span className="jd-dot"/>{sending?"Working through your request":"Workspace connected"}</div>
         </header>
@@ -472,7 +526,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
             <button className="jd-history-trigger" type="button" aria-label="Older conversation" title="Older conversation" disabled={!canGoOlderConversation} onClick={()=>stepConversation(1)}><ChevronDown size={15}/></button>
           </div>
           <span className={"jd-utility-status" + (isWorking ? " is-working" : "")} role="status">{isWorking ? (activeJobCount > 0 ? `Working · ${activeJobCount} run${activeJobCount===1?"":"s"} active` : "Working on your request") : "Workspace Active"}</span>
-        </div><div className="jd-scroll">
+        </div><div className="jd-scroll" ref={scrollRef}>
           {historyCursor&&<button className="jd-load-earlier" type="button" disabled={earlierLoading||sending} onClick={()=>loadConversation(conversationId,historyCursor)}>{earlierLoading?"Loading earlier messages…":"Load earlier messages"}</button>}
           {messages.length===0 ? <div className="jd-welcome">
             <h1 className="jd-heading">{greeting}{firstName ? `, ${firstName}` : ""}.</h1>

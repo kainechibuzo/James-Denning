@@ -1,6 +1,6 @@
 import {assistantNavigation} from "./config/assistant-navigation.mjs";
 import {ownerNavigationScope,readOwnerNavigationPermissions} from "./auth/owner-navigation-permissions.mjs";
-import React, { lazy, Suspense, useId, useState, useEffect, useMemo, Component, useRef } from "react";
+import React, { lazy, Suspense, useId, useState, useEffect, useMemo, useCallback, Component, useRef } from "react";
 import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, BriefcaseBusiness, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
 import ReactDOM from "react-dom";
 import { db, supabase } from "./supabaseClient.js";
@@ -1181,6 +1181,26 @@ function AppInner(){
   const [showNewProject,setShowNewProject] = useState(false);
   const [newProjectBusinessId,setNewProjectBusinessId] = useState(null);
   const [businessNames,setBusinessNames] = useState({});
+  const [businesses,setBusinesses] = useState([]);
+  const [activeBusinessId,setActiveBusinessIdState] = useState(()=>{try{return localStorage.getItem("jd-active-business")||null;}catch{return null;}});
+  const [chatsBusinessFilter,setChatsBusinessFilter] = useState("all");
+  const setActiveBusinessId = useCallback((id)=>{
+    const next = id || null;
+    setActiveBusinessIdState(next);
+    try{ if(next) localStorage.setItem("jd-active-business",next); else localStorage.removeItem("jd-active-business"); }catch{}
+  },[]);
+  const loadBusinesses = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke("jd-automation", { body: { action: "businesses.list" } });
+      if (error || !Array.isArray(data?.businesses)) return;
+      const list = data.businesses.filter((b) => b && b.id);
+      setBusinesses(list);
+      const map = {};
+      for (const business of list) map[business.id] = business.name || "Business";
+      setBusinessNames(map);
+      setActiveBusinessIdState((prev) => (prev && list.some((b) => b.id === prev) ? prev : null));
+    } catch { /* business portfolio backend optional */ }
+  }, []);
   const [creatingProject,setCreatingProject] = useState(false);
   const [createProjectError,setCreateProjectError] = useState("");
   const [usageSummary,setUsageSummary] = useState(null);
@@ -1383,14 +1403,7 @@ function AppInner(){
       const { data, error } = await supabase.functions.invoke("jd-automation", { body: { action: "projects.list" } });
       if (error || data?.error || !Array.isArray(data?.projects)) throw new Error(data?.error || "Projects could not be loaded");
       setProjects(data.projects);
-      supabase.functions.invoke("jd-automation", { body: { action: "businesses.list" } })
-        .then(({ data, error }) => {
-          if (error || !Array.isArray(data?.businesses)) return;
-          const map = {};
-          for (const business of data.businesses) if (business?.id) map[business.id] = business.name || "Business";
-          setBusinessNames(map);
-        })
-        .catch(() => {});
+      void loadBusinesses();
     } catch {
       setProjectsError("Projects could not be loaded right now. Retry when your workspace connection is ready.");
     } finally {
@@ -1436,6 +1449,10 @@ function AppInner(){
     if (rootTab === "projects") void loadProjects();
     if (rootTab === "chats") void loadRootChats(rootChatsFilter);
   }, [rootTab, rootChatsFilter, user?.id, selectedSchool?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (user && selectedSchool) void loadBusinesses();
+  }, [user?.id, selectedSchool?.id, loadBusinesses]);
 
   useEffect(() => {
     if (!user || !selectedSchool || !["owner", "admin"].includes(user.role)) return;
@@ -1870,12 +1887,13 @@ function AppInner(){
                     <div className="jd-project-split">
                       <div className="jd-project-split-chat">
                         <ChatHome
-                          key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat"])}
+                          key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat",activeProject.business_id||activeBusinessId||"no-business"])}
                           user={user}
                           organizationId={selectedSchool?.id}
                           organizationName={selectedSchool?.name||"Your organisation"}
                           navigationRequest={assistantRequest}
                           project={activeProject}
+                          businessId={activeProject.business_id||activeBusinessId}
                           initialExecutionMode={projectMode}
                           initialDraft={projectDraft}
                           initialConversationId={projectConversationId}
@@ -1916,12 +1934,13 @@ function AppInner(){
                     </Suspense>
                   ) : (
                     <ChatHome
-                      key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat"])}
+                      key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat",activeProject.business_id||activeBusinessId||"no-business"])}
                       user={user}
                       organizationId={selectedSchool?.id}
                       organizationName={selectedSchool?.name||"Your organisation"}
                       navigationRequest={assistantRequest}
                       project={activeProject}
+                      businessId={activeProject.business_id||activeBusinessId}
                       initialExecutionMode={projectMode}
                       initialDraft={projectDraft}
                       initialConversationId={projectConversationId}
@@ -1962,12 +1981,17 @@ function AppInner(){
                   conversations={rootChats}
                   scheduled={rootScheduled}
                   projects={projects}
+                  businesses={businesses}
+                  businessNames={businessNames}
+                  businessFilter={chatsBusinessFilter}
+                  onBusinessFilterChange={setChatsBusinessFilter}
                   loading={rootChatsLoading}
                   error={rootChatsError}
                   filter={rootChatsFilter}
                   onFilterChange={(nextFilter)=>setRootChatsFilter(nextFilter)}
                   onRefresh={()=>loadRootChats(rootChatsFilter)}
                   onOpenChat={(chat)=>{
+                    if (chat?.business_id) setActiveBusinessId(chat.business_id);
                     const linked = chat.project_id ? projects.find(p=>p.id===chat.project_id) : null;
                     if(linked){
                       setActiveProject(linked);
@@ -1984,13 +2008,18 @@ function AppInner(){
               </Suspense>
             ) : (
               <ChatHome
-                key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,rootConversationId||"home"])}
+                key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,rootConversationId||"home",activeBusinessId||"no-business"])}
                 user={user}
                 organizationId={selectedSchool?.id}
                 organizationName={selectedSchool?.name||"Your organisation"}
                 navigationRequest={assistantRequest}
                 recentProjects={projects}
                 initialConversationId={rootConversationId}
+                businessId={activeBusinessId}
+                businesses={businesses}
+                onBusinessChange={setActiveBusinessId}
+                initialExecutionMode={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.defaultMode}
+                initialResponseStyle={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.responseStyle}
                 onOpenProject={openProject}
                 onCreateProject={["owner","admin","manager"].includes(role) ? (promptText)=>{setCreateProjectError("");setProjectDraft(promptText||"");setShowNewProject(true);} : null}
                 onReturnHome={()=>setAssistantRequest(null)}

@@ -82,6 +82,12 @@
   }
 }
 
+/* 2d · Composer focus is a hairline ring, never a slab outline. */
+:is(#root,body) .jd-compose:focus-within{
+  outline:none!important;
+  box-shadow:var(--qg-ring-strong), var(--qg-toplight)!important;
+}
+
 /* 3 · Conversation surfaces: composer and user messages as thin glass.
    The composer repaints on every keystroke and scroll; under software
    rendering a live backdrop-filter there races the layout suites' settle

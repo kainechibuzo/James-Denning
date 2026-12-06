@@ -183,9 +183,33 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       .map((item: any) => ({ role: item.role, content: String(item.content || "").slice(0, 12000) }));
 
     const apiKey = Deno.env.get("OPENROUTER_API_KEY");
+    // Per-business settings ride with the conversation: tone, brand voice and
+    // a preferred model keep each venture's runs distinguishable. Missing
+    // portfolio columns or businesses simply leave the context empty.
+    let businessContext = "";
+    let businessModel = "";
+    if (run.conversation_id) {
+      try {
+        const { data: convoBiz } = await admin.from("jd_conversations")
+          .select("business_id").eq("id", run.conversation_id).eq("school_id", schoolId).maybeSingle();
+        if (convoBiz?.business_id) {
+          const { data: biz } = await admin.from("jd_businesses")
+            .select("name,industry,settings").eq("id", convoBiz.business_id).eq("school_id", schoolId).maybeSingle();
+          if (biz) {
+            const settings = (biz.settings || {}) as Record<string, unknown>;
+            const parts = [`business name: ${biz.name}`];
+            if (biz.industry) parts.push(`industry: ${biz.industry}`);
+            if (typeof settings.tone === "string" && settings.tone.trim()) parts.push(`tone of voice: ${settings.tone.trim()}`);
+            if (typeof settings.brandVoice === "string" && settings.brandVoice.trim()) parts.push(`brand voice and guardrails: ${settings.brandVoice.trim()}`);
+            businessContext = parts.join("; ").slice(0, 1600);
+            if (typeof settings.model === "string" && settings.model.trim()) businessModel = settings.model.trim().slice(0, 80);
+          }
+        }
+      } catch { /* business portfolio is optional */ }
+    }
     // Route Gemini through OpenRouter so provider failover and its Gemini
     // tool-call metadata are preserved across every round and checkpoint.
-    const configuredModel = Deno.env.get("JD_MODEL_NAME") || "google/gemini-3.1-flash-lite";
+    const configuredModel = businessModel || Deno.env.get("JD_MODEL_NAME") || "google/gemini-3.1-flash-lite";
     const model = selectJdModel(run.request_text, configuredModel, {
       fast: Deno.env.get("JD_MODEL_FAST_NAME"),
       reasoning: Deno.env.get("JD_MODEL_REASONING_NAME"),
@@ -271,6 +295,7 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       message: run.request_text,
       responseStyle: ["concise","balanced","detailed"].includes(run.result_json?.response_style) ? run.result_json.response_style : "balanced",
       executionMode: ["ask","plan","execute"].includes(run.result_json?.execution_mode) ? run.result_json.execution_mode : "execute",
+      businessContext: businessContext || undefined,
       history,
       context: { admin, schoolId, userId: requestedBy, role: String(profile.role || "member"), conversationId: run.conversation_id || undefined, runId },
       apiKey,

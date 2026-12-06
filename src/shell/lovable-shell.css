@@ -1352,6 +1352,33 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 .jd-menu-chevron { margin-left: auto; color: var(--jd-ink-muted, #6b6459); }
 .jd-business-menu-rule { height: 1px; background: var(--jd-hairline, rgba(34, 37, 43, 0.12)); margin: 4px 6px; }
 
+/* Viewport-anchored overflow menu: never clipped inside the scrolling list,
+   flipped above the trigger when the space below runs out. */
+.jd-business-menu.is-anchored {
+  position: fixed;
+  z-index: 80;
+  max-height: min(72vh, 560px);
+  overflow: auto;
+}
+
+/* Business scope filter on the Chats hub */
+.jd-chats-business-filter {
+  display: flex; align-items: center; gap: 8px; margin-left: auto;
+  font-size: 12px; font-weight: 650; color: var(--jd-ink-muted, #6b6459);
+}
+.jd-chats-business-filter select {
+  font: inherit; color: var(--jd-ink, #22252b);
+  background: var(--jd-paper-raised, #fcfaf5);
+  border: 1px solid var(--jd-hairline, rgba(34, 37, 43, 0.18));
+  border-radius: 999px; padding: 7px 12px; max-width: 190px;
+}
+
+/* Business scope picker in the chat header */
+.jd-business-picker { position: relative; margin-left: 10px; min-width: 0; }
+.jd-business-picker-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 46vw; }
+.jd-business-picker-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jd-business-picker-menu { top: calc(100% + 6px); right: 0; max-height: min(60vh, 420px); overflow: auto; }
+
 /* New business — dashed outline row */
 .jd-business-new {
   display: flex; align-items: center; justify-content: center; gap: 10px;

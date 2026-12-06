@@ -177,7 +177,8 @@ body .jd-topbar-menu{border-radius:50%!important}
   .jd-new,
   .jd-utility,
   .jd-specialist-select-wrap,
-  .jd-agent-duration
+  .jd-agent-duration,
+  .jd-chats-business-filter select
 ){
   border-radius:var(--sg-pill)!important;
 }
