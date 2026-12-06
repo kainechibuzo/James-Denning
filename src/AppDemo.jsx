@@ -1,6 +1,6 @@
 import {assistantNavigation} from "./config/assistant-navigation.mjs";
 import {ownerNavigationScope,readOwnerNavigationPermissions} from "./auth/owner-navigation-permissions.mjs";
-import React, { lazy, Suspense, useId, useState, useEffect, useMemo, useCallback, Component, useRef } from "react";
+import React, { lazy, Suspense, useId, useState, useEffect, useLayoutEffect, useMemo, useCallback, Component, useRef } from "react";
 import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, BriefcaseBusiness, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
 import ReactDOM from "react-dom";
 import { db, supabase } from "./supabaseClient.js";
@@ -892,26 +892,42 @@ function TourSystem({userId, role, canAccess, setPage, isMobile, show, onClose})
       setReady(true);
       return;
     }
+    // A step change or close cancels pending measurements, so a late timer can
+    // never re-show a card the user has already moved past or dismissed.
+    let cancelled=false;
+    const timers=[];
     const measure=()=>{
+      if(cancelled) return;
       const el = document.querySelector(current.target);
       if(!el){ setRect(null); setReady(true); return; }
       el.scrollIntoView({behavior:"smooth", block:"nearest", inline:"nearest"});
       // Single short wait for scrollIntoView to settle, then measure and show both together
-      setTimeout(()=>{
+      timers.push(setTimeout(()=>{
+        if(cancelled) return;
         const r = el.getBoundingClientRect();
         setRect({top:r.top, left:r.left, width:r.width, height:r.height});
         setReady(true);
-      }, 80);
+      }, 80));
     };
     if(current.page){
       setPage(current.page);
       // Wait for React to re-render the new page, then measure
-      setTimeout(measure, 350);
+      timers.push(setTimeout(measure, 350));
     } else {
       // Same page — measure immediately after a single paint
       requestAnimationFrame(()=>requestAnimationFrame(measure));
     }
+    return()=>{ cancelled=true; timers.forEach(clearTimeout); };
   },[step, show]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Closing ends the session: the ? button restarts the tour from the first
+  // step instead of flashing the last card it showed.
+  useEffect(()=>{
+    if(show) return;
+    setStep(0);
+    setReady(false);
+    setRect(null);
+  },[show]);
 
   // Recalculate on resize/scroll
   useEffect(()=>{
@@ -930,12 +946,18 @@ function TourSystem({userId, role, canAccess, setPage, isMobile, show, onClose})
     const trigger=document.activeElement;
     return()=>{if(trigger?.isConnected)trigger.focus();};
   },[show]);
-  useEffect(()=>{
+  // Focus and keyboard handling attach in the same task that renders the card
+  // (a layout effect), so Escape works from the first moment the card exists.
+  // onClose is read through a ref: a parent re-render must not pull focus
+  // back to the card while someone is using its buttons.
+  const onCloseRef=useRef(onClose);
+  useLayoutEffect(()=>{ onCloseRef.current=onClose; });
+  useLayoutEffect(()=>{
     if(!show || !ready) return;
     const card=overlayRef.current?.querySelector('.jd-tour-card');
     card?.focus();
     const keydown=e=>{
-      if(e.key==='Escape'){e.preventDefault();onClose();return;}
+      if(e.key==='Escape'){e.preventDefault();onCloseRef.current?.();return;}
       if(e.key!=='Tab'||!card)return;
       const buttons=[...card.querySelectorAll('button:not(:disabled)')];
       const first=buttons[0],last=buttons.at(-1);
@@ -944,7 +966,7 @@ function TourSystem({userId, role, canAccess, setPage, isMobile, show, onClose})
     };
     document.addEventListener('keydown',keydown);
     return()=>document.removeEventListener('keydown',keydown);
-  },[show,ready,step,onClose]);
+  },[show,ready,step]);
 
   if(!show || !current || !ready) return null;
 
