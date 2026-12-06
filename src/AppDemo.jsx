@@ -1937,9 +1937,17 @@ function AppInner(){
 
         {page!=="jd-chat" && (
           <div className="jd-subpage-bar">
-            <button type="button" className="jd-chip" onClick={()=>setPage("jd-chat")} style={{display:"inline-flex",alignItems:"center",gap:6}}>
-              <ArrowLeft size={14}/> {activeProject ? `Back to ${activeProject.name}` : "Back to Workspace"}
-            </button>
+            {/* A business page's parent is the businesses list, so the bar is
+                its one way back; everywhere else it returns to the workspace. */}
+            {page==="businesses" && activeBusiness ? (
+              <button type="button" className="jd-chip" onClick={()=>setActiveBusiness(null)} style={{display:"inline-flex",alignItems:"center",gap:6}}>
+                <ArrowLeft size={14}/> All businesses
+              </button>
+            ) : (
+              <button type="button" className="jd-chip" onClick={()=>setPage("jd-chat")} style={{display:"inline-flex",alignItems:"center",gap:6}}>
+                <ArrowLeft size={14}/> {activeProject ? `Back to ${activeProject.name}` : "Back to Workspace"}
+              </button>
+            )}
             <span style={{fontSize:11,color:"var(--jd-muted)",textTransform:"uppercase",letterSpacing:"0.12em",fontWeight:700}}>
               {ALL_NAV.find(n=>n.id===page)?.label || page}
             </span>

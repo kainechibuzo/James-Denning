@@ -1,4 +1,5 @@
 import React, {useEffect, useState} from "react";
+import { Check } from "lucide-react";
 import hljs from "highlight.js/lib/core";
 import javascript from "highlight.js/lib/languages/javascript";
 import typescript from "highlight.js/lib/languages/typescript";
@@ -44,6 +45,12 @@ function CodeBlock({code,language}) {
   const lang=aliases[language]||language;
   const html=lang&&hljs.getLanguage(lang)?hljs.highlight(code,{language:lang,ignoreIllegals:true}).value:null;
   return <pre className="jd-code-block" tabIndex={0} aria-label={(language||"Plain text")+" code"}><code data-language={language||undefined}>{html?<span dangerouslySetInnerHTML={{__html:html}}/>:code}</code></pre>;
+}
+
+// "[ ] text" / "[x] text" at the start of a list item (GitHub task lists).
+export function taskListItem(item) {
+  const match = String(item || "").match(/^\[([ xX])\]\s+(.+)$/);
+  return match ? { done: match[1] !== " ", text: match[2] } : null;
 }
 
 function splitTableRow(line) {
@@ -114,7 +121,19 @@ export function renderMessageContent(content) {
       }
       index -= 1;
       const ListTag = ordered ? "ol" : "ul";
-      nodes.push(<ListTag key={"list-" + index}>{items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineMarkdown(item, "li-" + index + "-" + itemIndex)}</li>)}</ListTag>);
+      // GitHub task-list items ("- [ ] Draft the plan", "- [x] Done") show a
+      // quiet circle instead of the raw "[ ]" brackets. The marker is
+      // read-only: ticking happens by asking JD, never by clicking text.
+      const tasks = items.map(taskListItem);
+      nodes.push(<ListTag key={"list-" + index} className={tasks.some(Boolean) ? "jd-task-list" : undefined}>{items.map((item, itemIndex) => {
+        const key = "li-" + index + "-" + itemIndex, task = tasks[itemIndex];
+        if (!task) return <li key={itemIndex}>{renderInlineMarkdown(item, key)}</li>;
+        return <li key={itemIndex} className={"jd-task-item" + (task.done ? " is-done" : "")}>
+          <span className="jd-task-mark" aria-hidden="true">{task.done && <Check size={10} strokeWidth={3}/>}</span>
+          <span className="jd-task-state">{task.done ? "Done: " : "To do: "}</span>
+          {renderInlineMarkdown(task.text, key)}
+        </li>;
+      })}</ListTag>);
       continue;
     }
     if (quote) { flushParagraph(); nodes.push(<blockquote key={"q-" + index}>{renderInlineMarkdown(quote[1], "q-" + index)}</blockquote>); continue; }

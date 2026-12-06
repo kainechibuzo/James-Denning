@@ -281,3 +281,11 @@ body .jd-topbar-menu{border-radius:50%!important}
     border-radius:var(--sg-oval) var(--sg-oval) 0 0!important;
   }
 }
+
+/* 7e · Inline notices. Alerts join the pill family through [role="alert"],
+        but a notice inside a message or an offer card is a line of text with
+        a straight red rule on its leading edge: any radius bent that rule into
+        a bracket. It stays square so the rule stays straight. */
+:is(#root,body) .jd-response-error[class]{
+  border-radius:0!important;
+}

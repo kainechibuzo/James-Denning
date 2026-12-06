@@ -20,9 +20,14 @@ button:disabled,[aria-disabled="true"]{cursor:not-allowed;opacity:.65}
 a{color:inherit;text-underline-offset:3px}
 input,select,textarea{accent-color:var(--jd-ink);max-width:100%}
 ::selection{background:#dfe2e5;color:#17191c}
-::-webkit-scrollbar{width:9px;height:9px}
-::-webkit-scrollbar-thumb{background:#cdd1d5;border:2px solid transparent;background-clip:padding-box;border-radius:99px}
-::-webkit-scrollbar-track{background:transparent}
+/* Custom scrollbars only for mouse and trackpad. On touch screens a styled
+   scrollbar replaces the platform's auto-hiding overlay with a permanent
+   grey strip down the page, so phones keep their native scrollbars. */
+@media(hover:hover) and (pointer:fine){
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#cdd1d5;border:2px solid transparent;background-clip:padding-box;border-radius:99px}
+  ::-webkit-scrollbar-track{background:transparent}
+}
 @media(max-width:380px){
   body{overflow-wrap:break-word}
   #root{overflow-x:clip}

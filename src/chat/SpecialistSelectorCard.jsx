@@ -7,6 +7,7 @@ import {
   SPECIALIST_OFFER_SUMMARY,
   formatSingleAgentEstimate,
   recommendSpecialistTeams,
+  specialistQuoteTask,
 } from "./agent-recommendations.mjs";
 
 // Plain-language reasons a server quote cannot run yet.
@@ -54,10 +55,12 @@ export function SpecialistSelectorCard({
     ? "You're only charged for the time used, up to this cap."
     : "Estimate only. Specialist time isn't charged yet.";
 
+  // The brief names what the selected specialist adds plus the user's
+  // objective and context, so switching specialist re-aims the same request.
   const requestQuote = () => onRequestQuote?.({
     id: agent.id,
     name: agent.name,
-    task: String(recommendation?.task || "").slice(0, 1200),
+    task: specialistQuoteTask(agent.id, recommendation),
   });
 
   if (proposal?.proposal_id) {

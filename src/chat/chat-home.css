@@ -157,6 +157,15 @@
 
         .jd-markdown li{padding-left:3px;margin:4px 0}
 
+        /* GitHub task lists ("- [ ] Draft the plan"): a quiet ring sits where
+           the bullet would be, filled with a tick once done, instead of the raw
+           "[ ]" brackets. The state is read out by the visually hidden prefix. */
+        .jd-markdown li.jd-task-item{list-style:none;position:relative}
+        .jd-markdown .jd-task-mark{position:absolute;left:-1.3em;top:.38em;top:calc(.5lh - .45em);width:.9em;height:.9em;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--jd-ink-muted,currentColor);display:grid;place-items:center;color:var(--jd-paper,#fff)}
+        .jd-markdown li.jd-task-item.is-done .jd-task-mark{background:var(--jd-ink-heading,currentColor);box-shadow:none}
+        .jd-markdown li.jd-task-item.is-done{color:var(--jd-ink-muted)}
+        .jd-markdown .jd-task-state{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+
         .jd-markdown strong{font-weight:750;color:var(--jd-text)}
 
         .jd-markdown a{color:var(--jd-text-soft);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}

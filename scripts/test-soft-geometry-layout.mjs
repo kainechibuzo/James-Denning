@@ -170,6 +170,47 @@ try{for(const width of [360,393,1280]){
   assert.equal((await calls('businesses.create')).at(-1).sourceBlueprintId,BLUEPRINT_TWO,'the hub sets the planned business up from its blueprint');
   await audit('business-workspace');
 
+  // The business page (December 2026 audit): one way back, labelled actions,
+  // the initials as a circle beside the name, no orphaned ornament, ring-edged
+  // panels, and the chat inside it scoped to the business (not a second home
+  // screen in a box).
+  const businessPage=await page.evaluate(()=>{
+    const ws=document.querySelector('.business-workspace'),chat=ws.querySelector('.business-workspace-chat'),side=ws.querySelector('.business-workspace-side');
+    const style=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect();
+    const visible=e=>e.offsetParent!==null&&box(e).width>0;
+    const avatar=ws.querySelector('.business-workspace-avatar'),title=ws.querySelector('h1');
+    const scrollers=[...ws.querySelectorAll('*')].filter(e=>/(auto|scroll)/.test(style(e).overflowY)&&e.scrollHeight>e.clientHeight+1).map(e=>e.className);
+    return{
+      backs:[...document.querySelectorAll('button')].filter(b=>visible(b)&&/back|all businesses/i.test(`${b.getAttribute('aria-label')||''} ${b.textContent}`)).map(b=>b.textContent.trim()),
+      actions:[...ws.querySelectorAll('.jd-hub-header button')].filter(visible).map(b=>b.textContent.trim()),
+      ornaments:ws.querySelectorAll('.jd-rule').length,
+      avatar:avatar&&{radius:style(avatar).borderTopLeftRadius,beside:Math.abs((box(avatar).top+box(avatar).bottom)/2-(box(title).top+box(title).bottom)/2)<box(avatar).height,left:box(avatar).right<=box(title).left},
+      side:{border:style(side).borderTopWidth,radius:style(side).borderTopLeftRadius,ring:/inset/.test(style(side).boxShadow)},
+      chat:{border:style(chat).borderTopWidth,radius:style(chat).borderTopLeftRadius,ring:/inset/.test(getComputedStyle(chat,'::after').boxShadow),left:Math.round(box(chat).left),right:Math.round(box(chat).right)},
+      chip:chat.querySelector('.jd-business-picker-chip')?.textContent.trim(),
+      status:chat.querySelector('.jd-utility-status')?.textContent.trim(),
+      headings:[...chat.querySelectorAll('h1,h2')].map(h=>`${h.tagName} ${h.textContent.trim()}`),
+      greeting:/Good (morning|afternoon|evening)/.test(chat.textContent),
+      scrollers,pageScroll:[ws.scrollHeight,ws.clientHeight],
+    };
+  });
+  assert.deepEqual(businessPage.backs,['All businesses'],`${width}px business page: exactly one way back`);
+  assert.deepEqual(businessPage.actions,['Memory','Settings'],'the header actions say what they do');
+  assert.equal(businessPage.ornaments,0,'no orphaned ornament under the header');
+  assert.deepEqual(businessPage.avatar,{radius:'50%',beside:true,left:true},'the initials are a circle beside the business name');
+  assert.deepEqual(businessPage.side,{border:'0px',radius:'36px',ring:true},'the chats panel is a ring-edged oval, not a bordered box');
+  assert.equal(businessPage.chat.border,'0px');assert.ok(businessPage.chat.ring,'the chat panel edge is a hairline drawn above the chat');
+  if(width<=760)assert.deepEqual([businessPage.chat.radius,businessPage.chat.left,businessPage.chat.right],['0px',0,width],'on phones the chat runs edge to edge, like the main chat');
+  else assert.equal(businessPage.chat.radius,'36px');
+  assert.equal(businessPage.chip,'Lagoon Digital Studio','the chat names the business it is scoped to');
+  assert.equal(businessPage.status,'Ready');
+  assert.deepEqual(businessPage.headings,['H2 What should we work on for Lagoon Digital Studio?'],'the chat asks its question; the page keeps the only h1');
+  assert.equal(businessPage.greeting,false,'no second home-screen greeting inside the business page');
+  assert.ok(businessPage.scrollers.every(c=>/jd-hub|jd-scroll/.test(c)),`${width}px business page: no box scrolls inside the page (${businessPage.scrollers})`);
+  if(width>=1101)assert.ok(businessPage.pageScroll[0]<=businessPage.pageScroll[1]+1,`desktop business page fits one screen (${businessPage.pageScroll})`);
+  await page.getByRole('button',{name:'All businesses',exact:true}).click();
+  await page.locator('.jd-business-row').first().waitFor();
+
   // JD Connect: without the desktop navigation beside it the page spans the
   // screen width, so it is a page, not a rounded card with a ring along the
   // screen edges; beside the navigation only its free top-left corner arches.
