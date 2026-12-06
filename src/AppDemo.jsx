@@ -1,6 +1,6 @@
 import {assistantNavigation} from "./config/assistant-navigation.mjs";
 import {ownerNavigationScope,readOwnerNavigationPermissions} from "./auth/owner-navigation-permissions.mjs";
-import React, { lazy, Suspense, useId, useState, useEffect, useMemo, useCallback, Component, useRef } from "react";
+import React, { lazy, Suspense, useId, useState, useEffect, useLayoutEffect, useMemo, useCallback, Component, useRef } from "react";
 import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, BriefcaseBusiness, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
 import ReactDOM from "react-dom";
 import { db, supabase } from "./supabaseClient.js";
@@ -21,6 +21,7 @@ import { canOpenOperations, WORKSPACE_NAVIGATION, buildWorkspaceNavigation, defa
 import { bindMobileNavigation } from "./components/mobile-navigation.mjs";
 import { WorkspaceSwitchDialog } from "./components/workspace-switch-dialog.jsx";
 import { signOutForWorkspaceSwitch } from "./utils/switch-workspace.mjs";
+import { blueprintsAwaitingBusiness, blueprintBusinessPayload, businessForBlueprint } from "./shell/business-blueprints.mjs";
 // -- Route-level page chunks. The app shell is ready before feature modules download.
 const lazyPage = (loader, exportName) => lazy(() => loader().then(module => ({ default: module[exportName] })));
 const WorkspaceSwitcherSheet = lazyPage(() => import("./shell/WorkspaceSwitcherSheet.jsx"), "WorkspaceSwitcherSheet");
@@ -891,26 +892,42 @@ function TourSystem({userId, role, canAccess, setPage, isMobile, show, onClose})
       setReady(true);
       return;
     }
+    // A step change or close cancels pending measurements, so a late timer can
+    // never re-show a card the user has already moved past or dismissed.
+    let cancelled=false;
+    const timers=[];
     const measure=()=>{
+      if(cancelled) return;
       const el = document.querySelector(current.target);
       if(!el){ setRect(null); setReady(true); return; }
       el.scrollIntoView({behavior:"smooth", block:"nearest", inline:"nearest"});
       // Single short wait for scrollIntoView to settle, then measure and show both together
-      setTimeout(()=>{
+      timers.push(setTimeout(()=>{
+        if(cancelled) return;
         const r = el.getBoundingClientRect();
         setRect({top:r.top, left:r.left, width:r.width, height:r.height});
         setReady(true);
-      }, 80);
+      }, 80));
     };
     if(current.page){
       setPage(current.page);
       // Wait for React to re-render the new page, then measure
-      setTimeout(measure, 350);
+      timers.push(setTimeout(measure, 350));
     } else {
       // Same page — measure immediately after a single paint
       requestAnimationFrame(()=>requestAnimationFrame(measure));
     }
+    return()=>{ cancelled=true; timers.forEach(clearTimeout); };
   },[step, show]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Closing ends the session: the ? button restarts the tour from the first
+  // step instead of flashing the last card it showed.
+  useEffect(()=>{
+    if(show) return;
+    setStep(0);
+    setReady(false);
+    setRect(null);
+  },[show]);
 
   // Recalculate on resize/scroll
   useEffect(()=>{
@@ -929,12 +946,18 @@ function TourSystem({userId, role, canAccess, setPage, isMobile, show, onClose})
     const trigger=document.activeElement;
     return()=>{if(trigger?.isConnected)trigger.focus();};
   },[show]);
-  useEffect(()=>{
+  // Focus and keyboard handling attach in the same task that renders the card
+  // (a layout effect), so Escape works from the first moment the card exists.
+  // onClose is read through a ref: a parent re-render must not pull focus
+  // back to the card while someone is using its buttons.
+  const onCloseRef=useRef(onClose);
+  useLayoutEffect(()=>{ onCloseRef.current=onClose; });
+  useLayoutEffect(()=>{
     if(!show || !ready) return;
     const card=overlayRef.current?.querySelector('.jd-tour-card');
     card?.focus();
     const keydown=e=>{
-      if(e.key==='Escape'){e.preventDefault();onClose();return;}
+      if(e.key==='Escape'){e.preventDefault();onCloseRef.current?.();return;}
       if(e.key!=='Tab'||!card)return;
       const buttons=[...card.querySelectorAll('button:not(:disabled)')];
       const first=buttons[0],last=buttons.at(-1);
@@ -943,7 +966,7 @@ function TourSystem({userId, role, canAccess, setPage, isMobile, show, onClose})
     };
     document.addEventListener('keydown',keydown);
     return()=>document.removeEventListener('keydown',keydown);
-  },[show,ready,step,onClose]);
+  },[show,ready,step]);
 
   if(!show || !current || !ready) return null;
 
@@ -1182,6 +1205,7 @@ function AppInner(){
   const [newProjectBusinessId,setNewProjectBusinessId] = useState(null);
   const [businessNames,setBusinessNames] = useState({});
   const [businesses,setBusinesses] = useState([]);
+  const [businessBlueprints,setBusinessBlueprints] = useState([]);
   const [activeBusinessId,setActiveBusinessIdState] = useState(()=>{try{return localStorage.getItem("jd-active-business")||null;}catch{return null;}});
   const [chatsBusinessFilter,setChatsBusinessFilter] = useState("all");
   const setActiveBusinessId = useCallback((id)=>{
@@ -1192,15 +1216,31 @@ function AppInner(){
   const loadBusinesses = useCallback(async () => {
     try {
       const { data, error } = await supabase.functions.invoke("jd-automation", { body: { action: "businesses.list" } });
-      if (error || !Array.isArray(data?.businesses)) return;
+      if (error || !Array.isArray(data?.businesses)) return null;
       const list = data.businesses.filter((b) => b && b.id);
       setBusinesses(list);
       const map = {};
       for (const business of list) map[business.id] = business.name || "Business";
       setBusinessNames(map);
       setActiveBusinessIdState((prev) => (prev && list.some((b) => b.id === prev) ? prev : null));
+      return list;
     } catch { /* business portfolio backend optional */ }
+    return null;
   }, []);
+  // Operations blueprints are planned businesses. The server lists them for
+  // owners and admins only; the chat picker offers the ones that have no
+  // business profile yet so they can be chosen like any other business.
+  const loadBusinessBlueprints = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke("jd-automation", { body: { action: "organisation.blueprints.list" } });
+      if (error || !Array.isArray(data?.blueprints)) return;
+      setBusinessBlueprints(data.blueprints.filter((bp) => bp && bp.id));
+    } catch { /* blueprints are optional */ }
+  }, []);
+  const plannedBusinesses = useMemo(
+    () => blueprintsAwaitingBusiness(businessBlueprints, businesses),
+    [businessBlueprints, businesses]
+  );
   const [creatingProject,setCreatingProject] = useState(false);
   const [createProjectError,setCreateProjectError] = useState("");
   const [usageSummary,setUsageSummary] = useState(null);
@@ -1453,6 +1493,37 @@ function AppInner(){
   useEffect(() => {
     if (user && selectedSchool) void loadBusinesses();
   }, [user?.id, selectedSchool?.id, loadBusinesses]);
+
+  useEffect(() => {
+    setBusinessBlueprints([]);
+    if (user && selectedSchool && ["owner", "admin"].includes(user.role)) void loadBusinessBlueprints();
+  }, [user?.id, user?.role, selectedSchool?.id, loadBusinessBlueprints]);
+
+  // Turn a planned business (blueprint) into a business profile so chats,
+  // projects and memory can be scoped to it. A name clash means the profile
+  // already exists (set up elsewhere or by hand): reload and use that one.
+  const adoptBlueprint = useCallback(async (blueprint, { select = false } = {}) => {
+    const payload = blueprintBusinessPayload(blueprint);
+    if (!blueprint?.id || payload.name.length < 2) return null;
+    let business = null;
+    try {
+      const { data, error } = await supabase.functions.invoke("jd-automation", { body: payload });
+      if (!error && data?.business?.id) business = data.business;
+    } catch { /* fall through to the reload below */ }
+    if (business) {
+      setBusinesses((prev) => [business, ...prev.filter((item) => item.id !== business.id)]);
+      setBusinessNames((prev) => ({ ...prev, [business.id]: business.name || "Business" }));
+    } else {
+      business = businessForBlueprint(await loadBusinesses(), blueprint);
+    }
+    if (!business) {
+      notify(`${payload.name} couldn't be set up as a business right now. Please try again.`, "error");
+      return null;
+    }
+    if (select) setActiveBusinessId(business.id);
+    notify(select ? `${business.name} is ready. This chat now uses its context.` : `${business.name} is ready as a business.`);
+    return business;
+  }, [loadBusinesses, setActiveBusinessId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user || !selectedSchool || !["owner", "admin"].includes(user.role)) return;
@@ -2017,6 +2088,8 @@ function AppInner(){
                 initialConversationId={rootConversationId}
                 businessId={activeBusinessId}
                 businesses={businesses}
+                businessBlueprints={plannedBusinesses}
+                onAdoptBlueprint={adoptBlueprint}
                 onBusinessChange={setActiveBusinessId}
                 onManageBusinesses={()=>{setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);setRootTab("businesses");setPage("businesses");}}
                 initialExecutionMode={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.defaultMode}
@@ -2050,6 +2123,8 @@ function AppInner(){
                 canManageBusinesses={["owner","admin"].includes(role)}
                 onOpenWorkspace={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:"chat"});setPage("jd-chat");}}
                 onOpenBlueprint={()=>setPage("jd-operations")}
+                onAdoptBlueprint={(blueprint)=>adoptBlueprint(blueprint)}
+                onBusinessesChanged={()=>{void loadBusinesses();}}
                 onOpenSettings={canAccess("settings")?()=>setPage("settings"):undefined}
                 onOpenBilling={canAccess("billing")?()=>setPage("billing"):undefined}
                 onSwitchOrganisation={()=>setShowWorkspaceSwitch(true)}

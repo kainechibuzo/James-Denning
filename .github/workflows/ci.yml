@@ -58,6 +58,11 @@ jobs:
       - name: Test workspace shell launcher renders standalone
         run: npm run test:shell-ui
 
+      # Planned businesses (Operations blueprints) must open as real business
+      # profiles so the chat business picker can use them.
+      - name: Test Businesses hub and planned-business set-up
+        run: npm run test:businesses
+
       - name: Test production Edge Function source catch-up planner
         run: node --test scripts/test-jd-edge-function-sync.mjs
 
@@ -340,7 +345,8 @@ jobs:
             command: >-
               npm run test:connectors &&
               node scripts/test-mobile-polish-layout.mjs &&
-              node scripts/test-connector-tokens-layout.mjs
+              node scripts/test-connector-tokens-layout.mjs &&
+              npm run test:geometry-layout
     steps:
       - name: Checkout
         uses: actions/checkout@v4

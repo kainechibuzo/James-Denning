@@ -69,7 +69,10 @@ function djb2(text: string): string {
   return hash.toString(16);
 }
 
-const BUSINESS_COLUMNS = "id,school_id,created_by,name,industry,description,status,pinned,settings,created_at,updated_at";
+// source_blueprint_id lets the app recognise a business set up from an
+// Operations blueprint even after it is renamed, so the blueprint is not
+// offered as a planned business again.
+const BUSINESS_COLUMNS = "id,school_id,created_by,name,industry,description,status,pinned,settings,source_blueprint_id,created_at,updated_at";
 const MEMORY_COLUMNS = "id,memory_key,category,content,confidence,source_conversation_id,updated_at,created_by_agent";
 
 async function requireBusiness(admin: any, schoolId: string, businessId: string) {

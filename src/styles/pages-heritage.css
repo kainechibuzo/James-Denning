@@ -46,14 +46,15 @@
 .jd-paper-card-lede{margin:5px 0 0;font-family:var(--jd-font-body);font-size:14px;line-height:1.6;color:var(--jd-ink-muted)}
 .jd-paper-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
+/* The figure row is a contained glass panel (quiet-glass.css gives it the
+   material and its hairline ring; soft-geometry.css its 36px oval). Every cell
+   is padded so no label or value can reach the rounded corners. */
 .jd-figure-row{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
-  gap:0;margin:0 0 20px;padding:4px 0;
-  border-top:1px solid var(--jd-hairline);border-bottom:1px solid var(--jd-hairline);
+  gap:0;margin:0 0 20px;padding:6px 10px;
 }
-.jd-figure{padding:16px 20px 16px 0;border-top:0;border-left:1px solid var(--jd-hairline-soft);padding-left:20px}
-.jd-figure:first-child{border-left:0;padding-left:0}
-.jd-figure:first-child{border-top:0}
+.jd-figure{padding:16px 20px;border-top:0;border-left:1px solid var(--jd-hairline-soft)}
+.jd-figure:first-child{border-left:0}
 .jd-figure-label{font-family:var(--jd-font-ui);font-size:10px;font-weight:600;letter-spacing:.17em;text-transform:uppercase;color:var(--jd-ink-muted)}
 .jd-figure-value{font-family:var(--jd-font-display);font-size:30px;line-height:1.15;color:var(--jd-ink-heading);margin-top:7px}
 .jd-figure-note{font-family:var(--jd-font-body);font-size:13px;line-height:1.55;color:var(--jd-ink-muted);margin-top:6px}
@@ -91,10 +92,10 @@
 .jd-page-body{width:min(1180px,100%);margin:0 auto;display:flex;flex-direction:column;gap:18px}
 
 @media(max-width:760px){
-  .jd-figure-row{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:16px}
+  .jd-figure-row{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:16px;padding:4px 8px}
   .jd-figure:nth-child(n+3){border-top:1px solid var(--jd-hairline-soft)}
-  .jd-figure{padding:13px 12px 13px 14px}
-  .jd-figure:nth-child(odd){border-left:0;padding-left:0}
+  .jd-figure{padding:14px 12px 14px 14px}
+  .jd-figure:nth-child(odd){border-left:0}
   .jd-figure-value{font-size:25px}
   .jd-page-header{gap:14px;margin-bottom:16px;padding-bottom:16px}
   .jd-page-title{font-size:26px}
