@@ -1,6 +1,6 @@
 import {newRequestId} from "./conversation-state.mjs";
 import {formatMinorAsNaira} from "../lib/currency-display.mjs";
-import {recommendSpecialist,extractAgentDeliverables} from "./agent-recommendations.mjs";
+import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer} from "./agent-recommendations.mjs";
 import { SpecialistSelectorCard } from "./SpecialistSelectorCard.jsx";
 import { StructuredResponse } from "./StructuredResponse.jsx";
 import { validateResponse, contextualWorkspace, streamText, answerText, decodeResponse } from "../../supabase/functions/_shared/jd-response.mjs";
@@ -28,7 +28,7 @@ const WorkforceControlCentre = lazyChatModule(() => import("./WorkforceControlCe
 const JDDepartments = lazyChatModule(() => import("./JDDepartments.jsx"), "JDDepartments");
 
 
-export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, onBusinessChange = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
   const [draft, setDraft] = useState(initialDraft || "");
   const [responseStyle, setResponseStyle] = useState(["concise","balanced","detailed"].includes(initialResponseStyle) ? initialResponseStyle : "balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
@@ -57,8 +57,10 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const conversationIdRef = useRef(null);
   const conversationCreationRef = useRef(null);
   const [businessPickerOpen, setBusinessPickerOpen] = useState(false);
+  const activeBusiness = Array.isArray(businesses) ? businesses.find((b) => b && b.id === businessId) || null : null;
   const businessPickerRef = useRef(null);
   const scrollRef = useRef(null);
+  const composeWrapRef = useRef(null);
   const stickToBottomRef = useRef(true);
   const sending = activeSends > 0;
   const submissions=useRef(new Set());
@@ -500,12 +502,12 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
             <button className="jd-history-trigger" type="button" aria-label="Newer conversation" title="Newer conversation" disabled={!canGoNewerConversation} onClick={()=>stepConversation(-1)}><ChevronUp size={15}/></button>
             <button className="jd-history-trigger" type="button" aria-label="Older conversation" title="Older conversation" disabled={!canGoOlderConversation} onClick={()=>stepConversation(1)}><ChevronDown size={15}/></button>
           </div>
-          {Array.isArray(businesses) && businesses.length > 0 && onBusinessChange ? (
+          {onBusinessChange && ((Array.isArray(businesses) && businesses.length > 0) || onManageBusinesses) ? (
             <div className="jd-business-picker" ref={businessPickerRef}>
               <button type="button" className="jd-chip jd-business-picker-chip" aria-haspopup="menu" aria-expanded={businessPickerOpen}
                 title="Scope this chat and its memory to a business" onClick={()=>setBusinessPickerOpen(v=>!v)}>
                 <Briefcase size={13} aria-hidden="true" />
-                <span>{(businesses.find(b=>b&&b.id===businessId)||{}).name || "No business"}</span>
+                <span>{activeBusiness?.name || "No business"}</span>
                 <ChevronDown size={12} aria-hidden="true" />
               </button>
               {businessPickerOpen && (
@@ -514,13 +516,20 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                     {businessId ? <span style={{width:14}} aria-hidden="true"/> : <Check size={14} aria-hidden="true"/>}
                     <span>Workspace — no business</span>
                   </button>
-                  <div className="jd-business-menu-rule" role="separator" />
-                  {businesses.map(b=>(
+                  {Array.isArray(businesses) && businesses.length > 0 && <div className="jd-business-menu-rule" role="separator" />}
+                  {(Array.isArray(businesses) ? businesses : []).map(b=>(
                     <button key={b.id} type="button" role="menuitem" onClick={()=>{onBusinessChange(b.id);setBusinessPickerOpen(false);}}>
                       {b.id===businessId ? <Check size={14} aria-hidden="true"/> : <span style={{width:14}} aria-hidden="true"/>}
                       <span>{b.name}</span>
                     </button>
                   ))}
+                  {onManageBusinesses && <>
+                    <div className="jd-business-menu-rule" role="separator" />
+                    <button type="button" role="menuitem" onClick={()=>{setBusinessPickerOpen(false);onManageBusinesses();}}>
+                      <span style={{width:14}} aria-hidden="true"/>
+                      <span>{Array.isArray(businesses) && businesses.length > 0 ? "Add or manage businesses" : "Add a business"}</span>
+                    </button>
+                  </>}
                 </div>
               )}
             </div>
@@ -530,8 +539,8 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
           {historyCursor&&<button className="jd-load-earlier" type="button" disabled={earlierLoading||sending} onClick={()=>loadConversation(conversationId,historyCursor)}>{earlierLoading?"Loading earlier messages…":"Load earlier messages"}</button>}
           {messages.length===0 ? <div className="jd-welcome">
             <h1 className="jd-heading">{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
-            <p className="jd-subtitle">{project ? project.name : "What would you like to build or run today?"}</p>
-            <p className="jd-welcome-description">{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Start a conversation, launch a business initiative, or build a software project."}</p>
+            <p className="jd-subtitle">{project ? project.name : activeBusiness ? `What should we work on for ${activeBusiness.name}?` : "What should we work on today?"}</p>
+            <p className="jd-welcome-description">{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Ask for research, a business plan, prices or marketing copy. JD writes it right here, and nothing is spent or sent without your OK."}</p>
             <div className="jd-starter-chips" aria-label="Quick prompts">
               {(project?.kind === "software"
                 ? [
@@ -545,13 +554,21 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                     { label: "Summarise risks & blockers", mode: "ask", prompt: `Review current records and list risks or missing approvals for ${project.name}.` },
                     { label: "Assign specialist review", mode: "execute", prompt: `Recommend the right specialist analysis for ${project.name}.` },
                   ]
+                : activeBusiness
+                ? [
+                    { label: "Research my market", mode: "ask", prompt: `Research the market for ${activeBusiness.name}${activeBusiness.industry ? ` (${activeBusiness.industry})` : ""}: who the customers are, the main competitors, typical prices and the best opportunity to focus on first.` },
+                    { label: "Write a business plan", mode: "plan", prompt: `Write a one-page business plan for ${activeBusiness.name}: offer, target customers, pricing, sales channels, startup costs and the first 90 days.` },
+                    { label: "Set my prices", mode: "ask", prompt: `Suggest pricing for ${activeBusiness.name}: two or three price tiers, what each includes, and why they fit local prices.` },
+                    { label: "Draft marketing posts", mode: "ask", prompt: `Draft five social media posts that promote ${activeBusiness.name} this week, each with a caption and a call to action.` },
+                  ]
                 : [
-                    { label: "Plan a new initiative", mode: "plan", prompt: "Help me plan a new business initiative with departments, milestones, and tasks." },
-                    { label: "Review operations & tasks", mode: "ask", prompt: "Check our current operational tasks, pending approvals, and priorities." },
-                    { label: "Design a software build", mode: "plan", prompt: "Design a software application team and architecture blueprint for our organisation." },
+                    { label: "Research a business idea", mode: "ask", prompt: "Research this business idea for me (customers, competitors, typical prices and whether it's worth starting): " },
+                    { label: "Write a business plan", mode: "plan", prompt: "Write a one-page business plan for: " },
+                    { label: "Price my product", mode: "ask", prompt: "Suggest prices for my product or service, with two or three tiers and the reasoning: " },
+                    { label: "Draft marketing posts", mode: "ask", prompt: "Draft five social media posts with captions and a call to action that promote: " },
                   ]
               ).map((chip) => (
-                <button key={chip.label} type="button" className="jd-starter-chip" onClick={() => { setExecutionMode(chip.mode); setDraft(chip.prompt); }}>
+                <button key={chip.label} type="button" className="jd-starter-chip" onClick={() => { setExecutionMode(chip.mode); setDraft(chip.prompt); requestAnimationFrame(() => { const input = composeWrapRef.current?.querySelector("textarea"); if (input) { input.focus(); const end = input.value.length; try { input.setSelectionRange(end, end); } catch { /* non-text inputs */ } } }); }}>
                   {chip.label}
                 </button>
               ))}
@@ -567,15 +584,15 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
               ))}
             </div>
           </div> : <div className="jd-thread">
-            {messages.map((item,index)=><div className={`jd-message ${item.role}`} key={item.id||item.jobId||index}>
+            {messages.map((item,index)=>{const controlPrompt=item.role==="user"?describeControlPrompt(item.content):null;return <div className={`jd-message ${item.role}${controlPrompt?" is-control":""}`} key={item.id||item.jobId||index}>
               {item.role==="assistant"&&<div className="jd-message-head"><span className="jd-mini-mark">JD</span> <span className="jd-message-sender">James-Denning</span> {item.pollUnavailable?<span className="jd-job-state is-unavailable">Status unavailable</span>:waitingForAnswer(item)?<span className="jd-job-state is-awaiting">Waiting for your answer</span>:item.jobId&&<span className={"jd-job-state "+String(item.jobStatus||item.run?.status||"queued")}>{({queued:"Queued",planning:"Preparing",running:"Running",retry_wait:"Retrying",completed:"Run complete",partially_completed:"Run complete with notes",failed:"Failed",cancelled:"Cancelled"})[item.jobStatus||item.run?.status]||"Queued"}</span>}</div>}
-              {item.role==="assistant" && item.streaming ? <div className="jd-stream-text">{streamText(item.content)}</div> : item.role==="assistant"&&validateResponse(item.response) ? <StructuredResponse response={item.response} messageId={item.id} scope={taskScope} role={user?.role} answers={messages.filter(m=>m.role==="user"&&m.interaction).map(m=>m.interaction)} disabled={sending||queuePaused} renderMarkdown={renderMessageContent} onReview={()=>setShowReview(true)} onConnectService={entry=>{setSelectedConnectorId(entry?.id||null);setShowConnectors(true);}} onAnswer={(interaction,requestId)=>{const block=item.response.blocks.find(b=>b.id===interaction.blockId);return send(answerText(block,interaction.values),conversationId,interaction,requestId);}}/> : item.content ? renderMessageContent(item.role==="assistant"?decodeResponse(item.content).content:item.content) : null}
+              {item.role==="assistant" && item.streaming ? <div className="jd-stream-text">{streamText(item.content)}</div> : item.role==="assistant"&&validateResponse(item.response) ? <StructuredResponse response={item.response} messageId={item.id} scope={taskScope} role={user?.role} answers={messages.filter(m=>m.role==="user"&&m.interaction).map(m=>m.interaction)} disabled={sending||queuePaused} renderMarkdown={renderMessageContent} onReview={()=>setShowReview(true)} onConnectService={entry=>{setSelectedConnectorId(entry?.id||null);setShowConnectors(true);}} onAnswer={(interaction,requestId)=>{const block=item.response.blocks.find(b=>b.id===interaction.blockId);return send(answerText(block,interaction.values),conversationId,interaction,requestId);}}/> : controlPrompt ? <div className="jd-control-chip" role="note" title={controlPrompt.detail||undefined}><Check size={13} aria-hidden="true"/><span>{controlPrompt.label}</span></div> : item.content ? renderMessageContent(item.role==="assistant"?decodeResponse(item.content).content:item.content) : null}
               {item.role==="assistant" && extractAgentDeliverables(item.toolEvents).map((agent,agentIndex)=><section className="jd-agent-deliverable" key={agent.id+"-"+agentIndex} aria-label={"Result from "+agent.role}>
                 <div className="jd-agent-deliverable-head"><span className="jd-agent-avatar">AI</span><span><strong>{agent.role.replace(/\b\w/g,letter=>letter.toUpperCase())}</strong><small>Specialist agent · {agent.status.replaceAll("_"," ")}</small></span>{onOpenPreview&&<button type="button" className="jd-chip" style={{marginLeft:"auto"}} onClick={()=>onOpenPreview()}>Preview</button>}</div>
                 <div className="jd-agent-deliverable-body">{renderMessageContent(agent.report)}</div>
                 <div className="jd-agent-deliverable-foot">Agent output · {agent.scope==="reasoning_only_no_tools"?"Reasoning only; no external research or actions performed":"Execution scope recorded by JD"}{item.specialistUsage&&<> · {Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)}</>}</div>
               </section>)}
-              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const prompt=messages.slice(0,index).filter(m=>m.role==="user").slice(-1)[0]?.content||"";const recommendation=(prompt.startsWith("[JD APPROVED SPECIALIST RUN]")||prompt.startsWith("[JD TEAM PLANNING PREVIEW]"))?null:recommendSpecialist(prompt);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Create a planning outline only for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}). Outline sequenced tasks, responsibilities, dependencies and approval checkpoints. Do not claim that a team is approved, deployed or executing.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
+              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const recommendation=resolveSpecialistOffer(messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content));return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
               {item.role === "assistant" && !item.streaming && item.toolEvents?.length > 0 && !contextualWorkspace(item.visualWorkspace)?.blocks?.some(b=>b.type==="timeline") && (
                 <div className="jd-execution-drawers">
                   <details className="jd-execution-drawer">
@@ -613,15 +630,15 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
               {item.pollUnavailable&&<div className="jd-response-result" role="status">Live status could not be refreshed. The job may still be running; no new execution was requested.<button type="button" onClick={()=>loadConversation(conversationId)}>Refresh conversation</button><button type="button" onClick={()=>setShowRuns(true)}>View execution runs</button></div>}
               {item.streaming&&!item.pollUnavailable&&<div className="jd-run">JD is writing its response…</div>}
               <div className="jd-message-actions">
-                {item.role==="user"&&<><button type="button" title="Copy prompt" aria-label="Copy prompt" onClick={()=>copyPrompt(item.content)}><Copy size={13}/>Copy</button><button type="button" title="Retry prompt as a new request" aria-label="Retry prompt" onClick={()=>retryPrompt(item)} disabled={sending||queuePaused}><RotateCcw size={13}/>Retry</button></>}
+                {item.role==="user"&&!controlPrompt&&<><button type="button" title="Copy prompt" aria-label="Copy prompt" onClick={()=>copyPrompt(item.content)}><Copy size={13}/>Copy</button><button type="button" title="Retry prompt as a new request" aria-label="Retry prompt" onClick={()=>retryPrompt(item)} disabled={sending||queuePaused}><RotateCcw size={13}/>Retry</button></>}
                 {item.role==="assistant"&&["owner","admin"].includes(user?.role)&&item.jobId&&["queued","retry_wait"].includes(item.jobStatus||item.run?.status)&&<button type="button" title="Stop this queued or waiting execution" aria-label="Stop queued execution" onClick={()=>cancelExecution(item)} disabled={item.cancelling}><Square size={12}/>{item.cancelling?"Stopping…":"Stop"}</button>}
                 {item.role==="assistant"&&item.id===messages.filter(m=>m.role==="assistant").slice(-1)[0]?.id&&conversationId&&<button type="button" title="Branch this conversation" aria-label="Branch conversation" onClick={branchConversation}><GitBranch size={13}/>Branch</button>}
               </div>
-            </div>)}
+            </div>;})}
 
           </div>}
         </div>
-        <div className="jd-compose-wrap">
+        <div className="jd-compose-wrap" ref={composeWrapRef}>
           {error&&<div className="jd-error">{error}</div>}
           <div className="jd-compose">
             {attachments.length > 0 && (

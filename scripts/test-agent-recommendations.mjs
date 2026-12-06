@@ -9,6 +9,8 @@ import {
   assessSpecialistNeed,
   buildTurnSpecialistGuidance,
   SPECIALIST_DECISION_POLICY,
+  resolveSpecialistOffer,
+  describeControlPrompt,
 } from "../src/chat/agent-recommendations.mjs";
 
 test("recommends a research analyst for explicit market research requests",()=>{
@@ -112,7 +114,13 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.match(chat,/agent\.proposal\.approve/);
   assert.match(chat,/\[JD APPROVED SPECIALIST RUN\]/);
   assert.match(chat,/proposal\.task\|\|""/);
-  assert.match(chat,/prompt\.startsWith\("\[JD APPROVED SPECIALIST RUN\]"\)\|\|prompt\.startsWith\("\[JD TEAM PLANNING PREVIEW\]"\)/);
+  // Control prompts never trigger a fresh specialist offer; the follow-up
+  // resolver carries the earlier objective forward instead.
+  assert.match(chat,/resolveSpecialistOffer\(messages\.slice\(0,index\)/);
+  assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","[JD APPROVED SPECIALIST RUN] Execute the exact approved task below."]),null);
+  assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above."]),null);
+  assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","Start using the specialist"])?.id,"research_analyst");
+  assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","thanks"]),null);
   assert.match(chat,/value=\{900\}/);
   assert.match(chat,/specialistUsage/);
   assert.match(chat,/formatMinorAsNaira\(item\.specialistUsage\.actual_amount_minor,item\.specialistUsage\.currency\)/);
@@ -157,4 +165,28 @@ test("capability guidance forbids dispatch, quotes and brief requests", () => {
   assert.match(guidance, /Do not call delegate_to_specialist_agent/);
   assert.match(guidance, /do not ask the user for a brief/);
   assert.doesNotMatch(guidance, /invoke delegate_to_specialist_agent/);
+});
+
+test("specialist triage delivers the work first and never gates the answer on a quote", async () => {
+  const { DELIVER_FIRST_POLICY } = await import("../supabase/functions/_shared/jd-specialist-policy.mjs");
+  const single = buildTurnSpecialistGuidance("Research the market size and competitors for attendance apps in Nigeria");
+  assert.match(single, /SINGLE-SPECIALIST DEPTH/);
+  assert.match(single, /Deliver the complete deliverable yourself in this reply/);
+  assert.doesNotMatch(single, /initial framing|approve the quote and run/);
+  const team = buildTurnSpecialistGuidance("Build and launch our SaaS website with market research, UX onboarding flow and QA test plan");
+  assert.match(team, /MULTI-SPECIALIST OBJECTIVE/);
+  assert.match(team, /integrated deliverable covering each of these disciplines/);
+  assert.match(DELIVER_FIRST_POLICY, /Never say you cannot start until a specialist, quote, approval, hire or connector exists/);
+  assert.match(DELIVER_FIRST_POLICY, /Approval boundaries apply only to real-world consequences/);
+  assert.match(SPECIALIST_DECISION_POLICY, /Never make the answer wait for a quote or approval/);
+});
+
+test("internal control prompts render as compact event labels, never raw instructions", () => {
+  const approved = describeControlPrompt("[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it.\n\nSpecialist: research_analyst\nApproved allocation: 30 minutes\n\nApproved task:\nResearch attendance apps in Nigeria");
+  assert.equal(approved.kind, "approved_specialist");
+  assert.equal(approved.label, "Approved: Market Research Analyst · up to 30 min");
+  assert.equal(approved.detail, "Research attendance apps in Nigeria");
+  const team = describeControlPrompt("[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the Market Research & Strategy Team (2 proposed specialists: a, b): who owns what.");
+  assert.equal(team.label, "Team plan requested: Market Research & Strategy Team");
+  assert.equal(describeControlPrompt("Research attendance apps in Nigeria"), null);
 });

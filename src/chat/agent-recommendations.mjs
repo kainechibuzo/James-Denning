@@ -160,3 +160,60 @@ export function extractAgentDeliverables(events = []) {
   }
   return found;
 }
+
+/** One-line "what the deeper pass adds" copy for the compact specialist offer. */
+export const SPECIALIST_OFFER_SUMMARY = Object.freeze({
+  research_analyst: "market size, competitors, customer segments and pricing benchmarks",
+  business_advisor: "positioning, business-model trade-offs and a go-to-market brief",
+  finance_analyst: "a cash-flow forecast, unit economics and break-even point",
+  operations_planner: "rollout steps, standard procedures and who does what",
+  product_designer: "user journeys, key screens and accessibility checks",
+  software_engineer: "architecture, data model and a staged build plan",
+  security_reviewer: "a threat model, access rules and data-safety checks",
+  quality_assurance: "a test plan, edge cases and a launch checklist",
+});
+
+// Internal control prompts the chat sends on the user's behalf. They are kept
+// verbatim for the server, but the thread shows them as compact event chips.
+const CONTROL_PROMPTS = [
+  { kind: "approved_specialist", prefix: "[JD APPROVED SPECIALIST RUN]" },
+  { kind: "team_plan", prefix: "[JD TEAM PLANNING PREVIEW]" },
+];
+
+export function describeControlPrompt(content) {
+  const text = String(content || "");
+  const match = CONTROL_PROMPTS.find((entry) => text.startsWith(entry.prefix));
+  if (!match) return null;
+  if (match.kind === "approved_specialist") {
+    const role = (text.match(/\nSpecialist:\s*([a-z_]+)/) || [])[1] || "";
+    const minutes = (text.match(/\nApproved allocation:\s*(\d+)\s*minutes/) || [])[1] || "";
+    const task = (text.split(/\nApproved task:\n/)[1] || "").trim();
+    const spec = SPECIALISTS.find((entry) => entry.id === role);
+    const label = spec ? spec.displayLabel : role ? role.replaceAll("_", " ") : "Specialist";
+    return { kind: match.kind, label: `Approved: ${label}${minutes ? ` · up to ${minutes} min` : ""}`, detail: task };
+  }
+  const team = (text.match(/for the (.+?) \(\d+ proposed specialists/) || [])[1] || "specialist team";
+  return { kind: match.kind, label: `Team plan requested: ${team}`, detail: "" };
+}
+
+export const isControlPrompt = (content) => describeControlPrompt(content) !== null;
+
+// "Use the specialist", "start the agent", "get the analyst on it"... These name
+// a specialist without restating the work, so the offer carries the objective
+// forward from the user's most recent substantive request.
+const SPECIALIST_FOLLOW_UP = /\b(specialists?|agents?|analysts?|advisors?|designers?|engineers?|planners?|reviewers?|experts?|deep[- ]?dive|go\s+deeper)\b/i;
+
+export function resolveSpecialistOffer(userTexts = []) {
+  const texts = (Array.isArray(userTexts) ? userTexts : []).map((value) => String(value || "").trim()).filter(Boolean);
+  const last = texts[texts.length - 1] || "";
+  if (!last || isControlPrompt(last)) return null;
+  const direct = recommendSpecialist(last);
+  if (direct) return direct;
+  if (!SPECIALIST_FOLLOW_UP.test(last)) return null;
+  for (const earlier of texts.slice(-4, -1).reverse()) {
+    if (isControlPrompt(earlier)) continue;
+    const found = recommendSpecialist(earlier);
+    if (found) return found;
+  }
+  return null;
+}

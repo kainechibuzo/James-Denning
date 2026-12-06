@@ -14,7 +14,7 @@ JD is an organisation-wide agent, not a scripted chatbot. It receives an objecti
 6. Persist tool events, assistant response, run result and audit events.
 7. Stop safely on timeout, provider error, permission denial, unknown tool, or turn limit.
 
-The Responses API function-calling loop is implemented in `supabase/functions/_shared/jd-agent-runtime.ts`. This deployment uses OpenRouter. Configure `OPENROUTER_API_KEY` and `JD_MODEL_NAME` as Supabase Edge Function secrets. The default endpoint is `https://openrouter.ai/api/v1`; `JD_MODEL_BASE_URL` can override it for testing. Select a model slug from the OpenRouter catalogue that supports Responses API function calling. Optional `OPENROUTER_SITE_URL` supplies the app attribution header. The key remains server-side.
+The Responses API function-calling loop is implemented in `supabase/functions/_shared/jd-agent-runtime.ts`. This deployment uses OpenRouter. Configure `OPENROUTER_API_KEY` and `JD_MODEL_NAME` as Supabase Edge Function secrets. The default endpoint is `https://openrouter.ai/api/v1`; `JD_MODEL_BASE_URL` can override it for testing. Select a model slug from the OpenRouter catalogue that supports function calling. Gemini models (`google/gemini-*` on OpenRouter, or Google's own endpoint) are called through the chat completions endpoint so their reasoning signatures replay correctly between tool rounds; every other model uses the Responses API. Optional `OPENROUTER_SITE_URL` supplies the app attribution header. The key remains server-side.
 
 ## Available tools in this first runtime slice
 
@@ -69,11 +69,11 @@ JD now uses the OpenRouter Responses API in streaming mode. The shared SSE reade
 The runtime requests up to 6,144 output tokens per model round and continues responses cut off specifically by max_output_tokens, for at most two continuations. It checkpoints conversation input, continuation text/count and active model. Incomplete function-call output is never executed; JD asks the model to finish the call or returns a partial-completion result when the continuation budget is exhausted. Per-request telemetry includes first_token_ms and latency_ms.
 
 Optional task-routing secrets can be set in Supabase Edge Function secrets:
-- JD_MODEL_NAME: default model (defaults to openrouter/free).
+- JD_MODEL_NAME: default model (defaults to google/gemini-3.1-flash-lite, which production uses). A business can override it with its `model` setting.
 - JD_MODEL_FAST_NAME: optional model for short/simple requests.
 - JD_MODEL_REASONING_NAME: optional model for strategy, forecasts, policies and other deep work.
 
-Routing only selects a rung when its secret is explicitly configured; otherwise the configured default is retained. Model IDs must support the OpenRouter Responses API and function calling.
+Routing only selects a rung when its secret is explicitly configured; otherwise the configured default is retained. Model IDs must support function calling (and the Responses API, unless they are Gemini models).
 
 For explicitly requested document creation, admins, managers and bursars can use create_business_document_draft. It creates private TXT, Markdown, CSV, JSON, DOCX, XLSX or PPTX drafts in the existing jd-business-documents bucket and registers them in jd_business_documents with extraction_status=completed. Source content is capped at 95 KB and generated output at 10 MB. XLSX content uses a bounded sheets/rows JSON structure; PPTX content uses a bounded slides/bullets JSON structure; DOCX content uses Markdown. Drafts return a one-hour signed download URL when signing succeeds. A draft is not sent, published or applied to organisation records. Source projects can be saved as separate files with validated relative paths, one generated file per tool round, so later files can use the earlier saved-file context. This is a staged file-artifact workflow, not a full IDE workspace or a file-upload feature.
 

@@ -55,15 +55,21 @@ try{for(const width of [320,708,1280]){
  await page.getByRole('button',{name:'Review recorded approval',exact:true}).click();await page.locator('.jd-review').waitFor();await page.getByRole('button',{name:'Back to JD',exact:true}).click();
  assert.equal((await page.evaluate(()=>JSON.parse(sessionStorage.getItem('engine-db')).requests)).some(r=>r.action==='approvals.decide'),false,'viewing an approval cannot execute or approve it');
  await open('Specialist planning');
- await page.getByRole('heading',{name:'Recommended Specialist Teams',exact:true}).waitFor();
- await page.getByText('Full Product Launch Team',{exact:true}).waitFor();
- await page.getByText('Or use a single agent',{exact:true}).waitFor();
+ await page.getByRole('heading',{name:/^Go deeper with a /}).waitFor();
+ assert.equal(await page.getByText('Recommended Specialist Teams',{exact:true}).count(),0,'no heavy team roster under the answer');
  await page.locator('.jd-execution-drawer summary').filter({hasText:'Activity details'}).waitFor();
  await page.locator('.jd-execution-drawer summary').filter({hasText:'Execution records'}).waitFor();
+ await page.getByRole('button',{name:/^Change specialist or time/}).click();
  await page.getByLabel('Choose single specialist agent').selectOption('research_analyst');
  await page.getByLabel('Time allocation').selectOption('900');
- await page.getByRole('button',{name:'Check verified price and request approval',exact:true}).click();
- await page.getByText('Server-verified specialist quote',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Get exact quote',exact:true}).click();
+ await page.getByText('Market Research Analyst: your quote',{exact:true}).waitFor();
+ // One tap approves and queues the run; the internal hand-off instruction is
+ // sent verbatim to the server but shown in the thread as a compact event.
+ await page.getByRole('button',{name:'Approve & run',exact:true}).click();
+ await page.locator('.jd-control-chip').filter({hasText:'Approved: Market Research Analyst · up to 15 min'}).waitFor();
+ assert.equal(await page.getByText('[JD APPROVED SPECIALIST RUN]',{exact:false}).count(),0,'no raw control prompt in the thread');
+ assert.ok((await page.evaluate(()=>JSON.parse(sessionStorage.getItem('engine-db')).requests)).some(r=>r.action==='submit'&&String(r.message).startsWith('[JD APPROVED SPECIALIST RUN]')&&r.agentApprovalId),'server still receives the exact approved task');
  const specGeo=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth}));
  assert.ok(specGeo.doc<=width,JSON.stringify(specGeo));
  await open('Setup conversation');

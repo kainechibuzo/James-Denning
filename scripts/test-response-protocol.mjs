@@ -87,3 +87,23 @@ test('rich choice metadata, callout messages and connector prompt cards validate
   wrap({id:'c',type:'connector_prompt',connectorId:'<bad>'}),
  ])assert.equal(validateResponse(invalid),null);
 });
+test('parseable envelopes with small schema slips are repaired or salvaged instead of dead-ending',()=>{
+ const slipped={version:1,blocks:[{type:'message',content:'Quick check:'},{type:'choice',question:'Which segment first?',options:['Schools','Churches']}]};
+ const repaired=decodeResponse(JSON.stringify(slipped));
+ assert.ok(repaired.response,'repaired into a validated envelope');
+ assert.ok(validateResponse(repaired.response));
+ assert.equal(repaired.response.blocks[1].multiple,false);
+ assert.deepEqual(repaired.response.blocks[1].options.map(o=>o.value),['schools','churches']);
+ assert.doesNotMatch(repaired.content,/"blocks"/);
+ // Model-authored authority never survives repair: disallowed approval blocks
+ // invalidate the envelope and are excluded from the salvaged text.
+ const authority={version:1,blocks:[{id:'m',type:'message',content:'Here is the plan.'},{id:'a',type:'approval',actionId:'x',description:'Approve spend'}]};
+ const salvaged=decodeResponse(JSON.stringify(authority),{allowOperational:false});
+ assert.equal(salvaged.response,null);
+ assert.equal(salvaged.content,'Here is the plan.');
+ assert.doesNotMatch(salvaged.content,/Approve spend/);
+ // Truncated output still never renders controls or raw JSON.
+ const truncated=decodeResponse('{"version":1,"blocks":[{"id":"m","type":"message","content":"Hel');
+ assert.equal(truncated.response,null);
+ assert.match(truncated.content,/could not display/);
+});

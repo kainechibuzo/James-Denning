@@ -496,8 +496,8 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       const providerRejected = !(error instanceof NonRetryableAgentResponseError);
       const errorCode = providerRejected ? "provider_request_rejected" : "invalid_model_response";
       const safeMessage = providerRejected
-        ? "The model provider rejected JD’s request. The run was stopped without retrying; review the provider configuration and start a new request after the issue is fixed."
-        : "The model provider returned a malformed response. JD stopped this run without retrying it; review the provider response and start a new request if needed.";
+        ? "JD’s AI service turned this request down, so nothing was done. Please send it again; if it keeps happening, an admin should check the AI model settings."
+        : "JD got an unreadable reply from its AI service and stopped instead of guessing. Nothing was changed. Please send your request again.";
       const { data: failedRun, error: failedRunError } = await admin.from("jd_automation_runs").update({
         status: "failed",
         result_json: { error_code: errorCode, message: detail.slice(0, MAX_ERROR_LENGTH), retryable: false },
@@ -527,14 +527,14 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       p_delay_seconds: retryDelaySeconds(Number(claim.attempt_count || 1)),
       p_error_code: isProviderRateLimit(detail) ? "provider_rate_limited" : "worker_execution_failed",
       p_safe_error_message: isProviderRateLimit(detail)
-        ? "Model provider temporarily rate-limited JD; a bounded durable retry was scheduled."
+        ? "JD’s AI service is busy right now, so JD will try again automatically in a moment."
         : detail.slice(0, MAX_ERROR_LENGTH),
     });
     if (retryError) throw new Error("Execution failed and retry could not be scheduled");
     const { data: pendingMessage } = await admin.from("jd_messages").select("id")
       .eq("school_id", schoolId).contains("content_json", { job_id: jobId }).limit(1).maybeSingle();
     if (retryResult?.status === "failed") {
-      const failureMessage = "JD could not complete this background task after the permitted attempts. The run is marked failed; review its execution history before retrying.";
+      const failureMessage = "JD couldn’t finish this after several tries, so it stopped. Nothing else was changed. Tap Retry on your message to try again.";
       if (pendingMessage?.id) {
         await admin.from("jd_messages").update({ content: failureMessage, content_json: { job_id: jobId, status: "failed", streaming: false } })
           .eq("id", pendingMessage.id).eq("school_id", schoolId);
