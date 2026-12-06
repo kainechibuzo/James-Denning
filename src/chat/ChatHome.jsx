@@ -491,31 +491,6 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
           <div className="jd-top-left">
             <button className="jd-icon-btn" type="button" aria-label="Toggle sidebar" onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen?<PanelLeftClose size={17}/>:<Menu size={18}/>}</button>
             <div><div className="jd-top-title">James-Denning</div><div className="jd-top-sub">{organizationName}</div></div>
-            {Array.isArray(businesses) && businesses.length > 0 && onBusinessChange ? (
-              <div className="jd-business-picker" ref={businessPickerRef}>
-                <button type="button" className="jd-chip jd-business-picker-chip" aria-haspopup="menu" aria-expanded={businessPickerOpen}
-                  title="Scope this chat and its memory to a business" onClick={()=>setBusinessPickerOpen(v=>!v)}>
-                  <Briefcase size={13} aria-hidden="true" />
-                  <span>{(businesses.find(b=>b&&b.id===businessId)||{}).name || "No business"}</span>
-                  <ChevronDown size={12} aria-hidden="true" />
-                </button>
-                {businessPickerOpen && (
-                  <div className="jd-business-menu jd-business-picker-menu" role="menu" aria-label="Scope chats to a business">
-                    <button type="button" role="menuitem" onClick={()=>{onBusinessChange(null);setBusinessPickerOpen(false);}}>
-                      {businessId ? <span style={{width:14}} aria-hidden="true"/> : <Check size={14} aria-hidden="true"/>}
-                      <span>Workspace — no business</span>
-                    </button>
-                    <div className="jd-business-menu-rule" role="separator" />
-                    {businesses.map(b=>(
-                      <button key={b.id} type="button" role="menuitem" onClick={()=>{onBusinessChange(b.id);setBusinessPickerOpen(false);}}>
-                        {b.id===businessId ? <Check size={14} aria-hidden="true"/> : <span style={{width:14}} aria-hidden="true"/>}
-                        <span>{b.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : null}
           </div>
           <div className="jd-status"><span className="jd-dot"/>{sending?"Working through your request":"Workspace connected"}</div>
         </header>
@@ -525,6 +500,31 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
             <button className="jd-history-trigger" type="button" aria-label="Newer conversation" title="Newer conversation" disabled={!canGoNewerConversation} onClick={()=>stepConversation(-1)}><ChevronUp size={15}/></button>
             <button className="jd-history-trigger" type="button" aria-label="Older conversation" title="Older conversation" disabled={!canGoOlderConversation} onClick={()=>stepConversation(1)}><ChevronDown size={15}/></button>
           </div>
+          {Array.isArray(businesses) && businesses.length > 0 && onBusinessChange ? (
+            <div className="jd-business-picker" ref={businessPickerRef}>
+              <button type="button" className="jd-chip jd-business-picker-chip" aria-haspopup="menu" aria-expanded={businessPickerOpen}
+                title="Scope this chat and its memory to a business" onClick={()=>setBusinessPickerOpen(v=>!v)}>
+                <Briefcase size={13} aria-hidden="true" />
+                <span>{(businesses.find(b=>b&&b.id===businessId)||{}).name || "No business"}</span>
+                <ChevronDown size={12} aria-hidden="true" />
+              </button>
+              {businessPickerOpen && (
+                <div className="jd-business-menu jd-business-picker-menu" role="menu" aria-label="Scope chats to a business">
+                  <button type="button" role="menuitem" onClick={()=>{onBusinessChange(null);setBusinessPickerOpen(false);}}>
+                    {businessId ? <span style={{width:14}} aria-hidden="true"/> : <Check size={14} aria-hidden="true"/>}
+                    <span>Workspace — no business</span>
+                  </button>
+                  <div className="jd-business-menu-rule" role="separator" />
+                  {businesses.map(b=>(
+                    <button key={b.id} type="button" role="menuitem" onClick={()=>{onBusinessChange(b.id);setBusinessPickerOpen(false);}}>
+                      {b.id===businessId ? <Check size={14} aria-hidden="true"/> : <span style={{width:14}} aria-hidden="true"/>}
+                      <span>{b.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
           <span className={"jd-utility-status" + (isWorking ? " is-working" : "")} role="status">{isWorking ? (activeJobCount > 0 ? `Working · ${activeJobCount} run${activeJobCount===1?"":"s"} active` : "Working on your request") : "Workspace Active"}</span>
         </div><div className="jd-scroll" ref={scrollRef}>
           {historyCursor&&<button className="jd-load-earlier" type="button" disabled={earlierLoading||sending} onClick={()=>loadConversation(conversationId,historyCursor)}>{earlierLoading?"Loading earlier messages…":"Load earlier messages"}</button>}

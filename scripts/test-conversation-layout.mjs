@@ -22,11 +22,24 @@ try{for(const width of [320,393,708,1280]){
   if(u.pathname.startsWith('/design/')||u.pathname.startsWith('/fonts/')||u.pathname.startsWith('/connectors/')){const path=resolve('public','.'+u.pathname);return route.fulfill({body:readFileSync(path),contentType:({'.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'})[extname(path)]});}
   return route.fulfill({body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>',contentType:'text/html'});
  });
- await page.goto('http://ui.test/');await page.evaluate(()=>{window.__conversationFixture=true;});await page.addStyleTag({content:css});await page.addScriptTag({content:js,type:'module'});
+ await page.goto('http://ui.test/');await page.evaluate(()=>{window.__conversationFixture=true;window.__businessPickerFixture=true;});await page.addStyleTag({content:css});await page.addScriptTag({content:js,type:'module'});
  await page.locator('.reference-workspace-header').waitFor();
  const settle=()=>page.evaluate(async()=>{await document.fonts.ready;await Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));});
  const navigate=async(label)=>{const toggle=page.locator('[data-tour="workspace-menu"]');if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();await page.getByRole('searchbox',{name:'Search workspace navigation'}).fill(label);await page.locator('#workspace-navigation').getByRole('button',{name:label,exact:true}).click();await settle();};
  const save=async(name)=>{await settle();assert.deepEqual(errors,[]);assert.deepEqual(await page.evaluate(()=>window.__siteUnexpected),[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' overflow');if(dir&&[393,1280].includes(width))await page.screenshot({path:resolve(dir,`${name}-${width}.png`),fullPage:true});results.push({name,width,result:'PASS'});};
+ // Business scoping picker: fixture ventures are selectable from the chat
+ // header, and switching scope re-queries conversation history for that
+ // business only — conversations stay tied to the venture they belong to.
+ await settle();
+ const picker=page.locator('.jd-business-picker-chip');
+ await picker.waitFor();
+ assert.ok((await picker.innerText()).includes('No business'),'picker starts unscoped');
+ await picker.click();
+ await page.getByRole('menuitem',{name:'NaijaHaul Logistics'}).click();
+ assert.ok((await picker.innerText()).includes('NaijaHaul Logistics'),'picker reflects the chosen business');
+ assert.ok(await page.evaluate(()=>(window.__siteCalls||[]).some(c=>c.name==='jd-automation'&&c.args&&c.args.action==='history.list'&&c.args.businessId==='biz-1')),'history re-scoped to the selected business');
+ await save('business-picker');
+
  const mainToggle=page.locator('[data-tour="workspace-menu"]');if(await mainToggle.getAttribute('aria-expanded')==='false')await mainToggle.click();
  assert.equal(await page.locator('.jd-assistant-navigation button svg').count(),10,'JD Assistant entry, eight assistant tools, plus the Businesses directory entry');
  await save('sidebar-restored');
