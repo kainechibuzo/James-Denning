@@ -1,4 +1,4 @@
-import { readResponsesStream, readChatCompletionsStream, responsesInputToChatMessages, responsesToolsToChatTools, responseOutputText, shouldContinueResponse } from "./jd-agent-stream.ts";
+import { readResponsesStream, readChatCompletionsStream, responsesInputToChatMessages, responsesToolsToChatTools, responsesToolChoiceToChat, responseOutputText, shouldContinueResponse } from "./jd-agent-stream.ts";
 
 function equal(actual: unknown, expected: unknown, label: string) {
   if (actual !== expected) throw new Error(label + ": expected " + String(expected) + ", received " + String(actual));
@@ -180,3 +180,12 @@ Deno.test("Gemini token-limited empty responses can be continued", async () => {
   equal(result.status, "incomplete", "empty truncated response status");
   equal(result.output.length, 0, "no invented output");
 });
+
+Deno.test("Chat Completions receives a forced tool choice in its own shape", () => {
+  const forced = responsesToolChoiceToChat({ type: "function", name: "delegate_to_specialist_agent" }) as any;
+  equal(forced.type, "function", "forced choice type");
+  equal(forced.function?.name, "delegate_to_specialist_agent", "forced choice names the function object");
+  equal(responsesToolChoiceToChat("none"), "none", "string choice passes through");
+  equal(responsesToolChoiceToChat({ type: "function" }), "auto", "nameless forced choice falls back to auto");
+});
+

@@ -1,7 +1,7 @@
 import {assistantNavigation} from "./config/assistant-navigation.mjs";
 import {ownerNavigationScope,readOwnerNavigationPermissions} from "./auth/owner-navigation-permissions.mjs";
 import React, { lazy, Suspense, useId, useState, useEffect, useLayoutEffect, useMemo, useCallback, Component, useRef } from "react";
-import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, BriefcaseBusiness, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, BriefcaseBusiness, UsersRound, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
 import ReactDOM from "react-dom";
 import { db, supabase } from "./supabaseClient.js";
 import { useInactivityTimeout } from "./useInactivityTimeout.js";
@@ -30,6 +30,7 @@ const ProjectsHub = lazyPage(() => import("./shell/ProjectsHub.jsx"), "ProjectsH
 const NewProjectModal = lazyPage(() => import("./shell/ProjectsHub.jsx"), "NewProjectModal");
 const ChatsHub = lazyPage(() => import("./shell/ChatsHub.jsx"), "ChatsHub");
 const BusinessesHub = lazyPage(() => import("./shell/BusinessesHub.jsx"), "BusinessesHub");
+const SpecialistsHub = lazyPage(() => import("./specialists/SpecialistsHub.jsx"), "SpecialistsHub");
 const BusinessWorkspace = lazyPage(() => import("./shell/BusinessWorkspace.jsx"), "BusinessWorkspace");
 const ProjectInspectorSheet = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectInspectorSheet");
 const ProjectPreviewPane = lazyPage(() => import("./shell/ProjectWorkspace.jsx"), "ProjectPreviewPane");
@@ -1687,7 +1688,7 @@ function AppInner(){
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isDesktopNav]);
-  const showRootDock = ((page === "jd-chat" && !activeProject && !chatSubviewOpen && ["home","chats"].includes(rootTab) && !(assistantRequest?.view && assistantRequest.view !== "chat")) || (page === "businesses" && !activeBusiness));
+  const showRootDock = ((page === "jd-chat" && !activeProject && !chatSubviewOpen && ["home","chats"].includes(rootTab) && !(assistantRequest?.view && assistantRequest.view !== "chat")) || (page === "businesses" && !activeBusiness) || page === "specialists");
   const navPersistent = isDesktopNav && !desktopNavCollapsed;
 
   return(
@@ -1803,6 +1804,23 @@ function AppInner(){
                   onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("businesses");setSidebarSearch("");closeSideOnMobile();}}>
                   <Building2 size={20} aria-hidden="true" style={{flexShrink:0}}/>
                   <span>Businesses</span>
+                </button>
+              </section>
+            );
+          })()}
+
+          {(() => {
+            const q = navigationQuery.trim().toLowerCase();
+            const matches = !q || ["specialists","specialist","hire","hiring","agents","agent","experts","analyst"].some((term) => term.includes(q) || q.split(/\s+/).some((part) => part && term.includes(part)));
+            if (!matches) return null;
+            return (
+              <section className="jd-assistant-navigation" aria-label="Specialists directory" style={{border:0,padding:0,margin:0}}>
+                <h2 className="jd-drawer-heading">Specialists</h2>
+                <button className={"jd-drawer-item"+(page==="specialists"?" is-selected":"")} type="button"
+                  aria-label="Specialists" aria-current={page==="specialists"?"page":undefined} data-tour="nav-specialists"
+                  onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("specialists");setSidebarSearch("");closeSideOnMobile();}}>
+                  <UsersRound size={20} aria-hidden="true" style={{flexShrink:0}}/>
+                  <span>Specialists</span>
                 </button>
               </section>
             );
@@ -2140,6 +2158,21 @@ function AppInner(){
               />
             </Suspense>
           )}
+          {page==="specialists" && (canAccess("jd-chat") || role==="admin" ? (
+            <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading specialists...</div></div>}>
+              <SpecialistsHub
+                key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role])}
+                businesses={businesses}
+                activeBusinessId={activeBusinessId}
+                notify={notify}
+                onOpenChat={(chat)=>{
+                  if (chat?.business_id) setActiveBusinessId(chat.business_id);
+                  setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);
+                  setRootConversationId(chat.id);setRootTab("home");setPage("jd-chat");
+                }}
+              />
+            </Suspense>
+          ) : <AccessDenied/>)}
           {page==="jd-operations" && (canOpenOperations(role)&&canAccess("jd-operations") ? <JDOperationsPage key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role])} ctx={ctx}/> : <AccessDenied/>)}
           {page==="jd-skills"    && (role==="admin"             ? <JdSkillsPage key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id])} ctx={ctx}/> : <AccessDenied/>)}
           {page==="billing" && (canAccess("billing") ? <BillingPage key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id])} ctx={ctx}/> : <AccessDenied/>)}
@@ -2164,6 +2197,10 @@ function AppInner(){
               <button type="button" className={`jd-dock-btn${page==="businesses"?" is-active":""}`} aria-current={page==="businesses"?"page":undefined}
                 onClick={()=>{setPage("businesses");setRootTab("businesses");setActiveBusiness(null);setAssistantRequest(null);}}>
                 <BriefcaseBusiness size={15}/> Businesses
+              </button>
+              <button type="button" className={`jd-dock-btn${page==="specialists"?" is-active":""}`} aria-current={page==="specialists"?"page":undefined}
+                onClick={()=>{setPage("specialists");setActiveBusiness(null);setAssistantRequest(null);}}>
+                <UsersRound size={15}/> Specialists
               </button>
               <button type="button" className={`jd-dock-btn${page==="jd-chat" && rootTab==="chats"?" is-active":""}`} aria-current={page==="jd-chat" && rootTab==="chats"?"page":undefined}
                 onClick={()=>{setPage("jd-chat");setRootTab("chats");setActiveBusiness(null);setAssistantRequest(null);}}>

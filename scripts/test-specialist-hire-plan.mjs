@@ -1,0 +1,108 @@
+// Hire planner for the Specialists page: options, the most a schedule can
+// use (the same arithmetic as jd_specialist_hire_create), the request payload
+// and how each hire state reads.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  HIRE_ROSTER, CADENCE_OPTIONS, DEFAULTS, hireMaximum, roundOptions, dailyCapOptions, hireRequest, validateBrief,
+  formatWhen, formatDuration, formatNaira, scheduleSummary, hireStatus, usageSummary, hireActions, isWorking, rosterEntry,
+} from '../src/specialists/hire-plan.mjs';
+import {describeControlPrompt} from '../src/chat/agent-recommendations.mjs';
+
+test('the roster lists all eight specialists with what they add and an example brief', () => {
+  assert.equal(HIRE_ROSTER.length, 8);
+  for (const entry of HIRE_ROSTER) {
+    assert.ok(entry.label && entry.shortCode && entry.summary, entry.id);
+    assert.ok(entry.example.length >= 20 && entry.example.length <= 2000, `${entry.id} example is a valid brief`);
+  }
+  assert.equal(rosterEntry('software_engineer').label, 'Frontend Developer Agent');
+  assert.equal(rosterEntry('research_analyst').summary, 'Market size, competitors, customer segments and pricing benchmarks');
+  assert.deepEqual(CADENCE_OPTIONS.map((o) => o.id), ['once', 'hourly', 'every_6_hours', 'daily', 'weekly']);
+  assert.deepEqual(DEFAULTS, {cadence: 'daily', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7});
+});
+
+test('the most a schedule can use matches the database arithmetic', () => {
+  const now = new Date('2026-12-06T18:00:00Z'); // 19:00 in Lagos
+  const hourly = hireMaximum({cadence: 'hourly', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
+  assert.equal(hourly.dailyAmountMinor, 600000, '4 hours a day at ₦1,500/hour');
+  assert.equal(hourly.rounds, 169);
+  assert.equal(hourly.totalSeconds, 8 * 14400, 'eight local days (6 to 13 December) of daily caps');
+  assert.equal(hourly.totalAmountMinor, 4800000);
+  assert.equal(hourly.endsAt.toISOString(), '2026-12-13T18:00:00.000Z');
+  const weekly = hireMaximum({cadence: 'weekly', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 3, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([weekly.rounds, weekly.totalSeconds, weekly.totalAmountMinor], [1, 1800, 75000], 'rounds bound the total when they are rarer than the cap');
+  const once = hireMaximum({cadence: 'once', roundSeconds: 900, rateMinorPerHour: 150000, now});
+  assert.deepEqual([once.totalSeconds, once.totalAmountMinor, once.endsAt], [900, 37500, null]);
+  assert.equal(formatNaira(600000), '₦6,000');
+});
+
+test('round and cap choices respect the workspace limit and each other', () => {
+  assert.deepEqual(roundOptions(3600), [900, 1800, 3600]);
+  assert.deepEqual(roundOptions(86400), [900, 1800, 3600, 7200]);
+  assert.deepEqual(roundOptions(600), [600], 'a tight workspace limit still offers one valid round');
+  assert.deepEqual(dailyCapOptions(3600), [3600, 7200, 14400, 28800, 86400]);
+  assert.deepEqual(dailyCapOptions(7200), [7200, 14400, 28800, 86400]);
+});
+
+test('the approval request carries the exact caps the customer saw', () => {
+  const now = new Date('2026-12-06T18:00:00Z');
+  const repeating = hireRequest({requestId: 'r', specialist: 'finance_analyst', brief: '  Update the forecast every week.  ', businessId: 'b',
+    cadence: 'weekly', roundSeconds: 1800, dailyCapSeconds: 3600, durationDays: 30, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
+  assert.deepEqual(repeating, {action: 'agent.hire.create', confirm: true, requestId: 'r', specialist: 'finance_analyst',
+    brief: 'Update the forecast every week.', businessId: 'b', cadence: 'weekly', roundSeconds: 1800, dailyCapSeconds: 3600,
+    endsAt: '2027-01-05T18:00:00.000Z', timezone: 'Africa/Lagos', rateMinorPerHour: 150000});
+  const once = hireRequest({requestId: 'r', specialist: 'finance_analyst', brief: 'Update the forecast once please.', cadence: 'once',
+    roundSeconds: 900, dailyCapSeconds: 3600, durationDays: 7, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([once.dailyCapSeconds, once.endsAt, 'businessId' in once], [null, null, false]);
+  assert.match(validateBrief('too short'), /at least 20/);
+  assert.match(validateBrief('x'.repeat(2001)), /under 2,000/);
+  assert.equal(validateBrief('A brief that is long enough to act on.'), '');
+});
+
+test('times and durations read naturally', () => {
+  const now = new Date(2026, 11, 6, 12, 0, 0);
+  assert.equal(formatWhen(new Date(2026, 11, 6, 12, 12).toISOString(), now), 'in 12 min');
+  assert.equal(formatWhen(new Date(2026, 11, 6, 15, 0).toISOString(), now), 'at 15:00');
+  assert.equal(formatWhen(new Date(2026, 11, 7, 0, 0).toISOString(), now), 'tomorrow at 00:00');
+  assert.equal(formatWhen(new Date(2026, 11, 13, 9, 0).toISOString(), now), 'on Sun 13 Dec');
+  assert.equal(formatWhen(new Date(2026, 11, 6, 11, 0).toISOString(), now), 'in a moment');
+  assert.deepEqual([formatDuration(45), formatDuration(180), formatDuration(3600), formatDuration(14400), formatDuration(5400)],
+    ['under 1 min', '3 min', '1 hour', '4 hours', '1.5 hours']);
+});
+
+const hire = (over = {}) => ({hire_id: 'h', status: 'active', cadence: 'daily', round_seconds: 1800, daily_cap_seconds: 14400,
+  ends_at: new Date(2026, 11, 13, 19, 0).toISOString(), next_run_at: new Date(2026, 11, 7, 19, 0).toISOString(), used_today_seconds: 180,
+  last_round: {round_number: 2, run_status: 'completed'}, ...over});
+
+test('each hire state reads plainly, with what happens next', () => {
+  const now = new Date(2026, 11, 6, 20, 0, 0);
+  assert.deepEqual(hireStatus(hire({last_round: {round_number: 3, run_status: 'running'}}), now), {tone: 'working', label: 'Working now', detail: 'Round 3'});
+  assert.equal(hireStatus(hire({status: 'paused', status_reason: 'paused_by_user', last_round: {round_number: 3, run_status: 'running'}}), now).label, 'Pausing after this round', 'a pause never pretends the running round stopped');
+  assert.equal(hireStatus(hire({status: 'stopped', last_round: {round_number: 3, run_status: 'queued'}}), now).label, 'Stopping after this round');
+  assert.equal(hireStatus(hire(), now).label, 'Next round tomorrow at 19:00');
+  assert.deepEqual(hireStatus(hire({waiting_reason: 'daily_cap_reached', next_run_at: new Date(2026, 11, 7, 0, 0).toISOString()}), now),
+    {tone: 'waiting', label: 'Daily cap reached', detail: 'Resumes tomorrow at 00:00'});
+  assert.equal(hireStatus(hire({waiting_reason: 'capacity_busy'}), now).label, 'Waiting for agent time');
+  assert.equal(hireStatus(hire({last_round: null}), now).label, 'Starting');
+  assert.equal(hireStatus(hire({last_round: {round_number: 2, run_status: 'failed'}}), now).tone, 'attention');
+  assert.deepEqual(hireStatus(hire({status: 'paused', status_reason: 'paused_by_user'}), now), {tone: 'paused', label: 'Paused', detail: ''});
+  assert.equal(hireStatus(hire({status: 'paused', status_reason: 'rounds_failing'}), now).label, 'Paused: the last 3 rounds failed');
+  assert.equal(hireStatus(hire({status: 'paused', status_reason: 'approver_unavailable'}), now).label, 'Paused: needs an owner or admin to resume it');
+  assert.equal(hireStatus(hire({status: 'finished', status_reason: 'single_round', cadence: 'once'}), now).label, 'Done');
+  assert.equal(hireStatus(hire({status: 'finished', status_reason: 'ended'}), now).label, 'Finished: reached its end date');
+  assert.equal(hireStatus(hire({status: 'stopped'}), now).label, 'Stopped');
+  assert.equal(scheduleSummary(hire()), 'Every day · up to 30 min a round · 4 hours a day max · until Sun 13 Dec');
+  assert.equal(scheduleSummary(hire({cadence: 'once', round_seconds: 900})), 'One round · up to 15 min a round');
+  assert.equal(usageSummary(hire()), 'Used today: 3 min of 4 hours');
+  assert.equal(usageSummary(hire({cadence: 'once'})), '');
+  assert.deepEqual([hireActions(hire()), hireActions(hire({status: 'paused'})), hireActions(hire({status: 'stopped'}))], [['pause', 'stop'], ['resume', 'stop'], []]);
+  assert.equal(isWorking(hire({last_round: {run_status: 'queued'}})), true);
+});
+
+test('a scheduled round shows its round number in the chat chip', () => {
+  const chip = describeControlPrompt('[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: research_analyst\nApproved allocation: 30 minutes\nStanding assignment: round 3\n\nApproved task:\nStanding assignment, round 3. Brief: Track competitor pricing.');
+  assert.equal(chip.label, 'Approved: Market Research Analyst · round 3 · up to 30 min');
+  assert.equal(chip.round, 3);
+  const manual = describeControlPrompt('[JD APPROVED SPECIALIST RUN] Execute.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n\nApproved task:\nPlan the build.');
+  assert.equal(manual.label, 'Approved: Frontend Developer Agent · up to 30 min', 'one-off chat hires are unchanged');
+});

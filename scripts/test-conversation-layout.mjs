@@ -41,7 +41,8 @@ try{for(const width of [320,393,708,1280]){
  await save('business-picker');
 
  const mainToggle=page.locator('[data-tour="workspace-menu"]');if(await mainToggle.getAttribute('aria-expanded')==='false')await mainToggle.click();
- assert.equal(await page.locator('.jd-assistant-navigation button svg').count(),10,'JD Assistant entry, eight assistant tools, plus the Businesses directory entry');
+ assert.equal(await page.locator('.jd-assistant-navigation button svg').count(),11,'JD Assistant entry, eight assistant tools, plus the Businesses and Specialists directory entries');
+ assert.equal(await page.locator('#workspace-navigation').getByRole('button',{name:'Specialists',exact:true}).count(),1,'hiring a specialist is one tap from the drawer');
  await save('sidebar-restored');
  // Every restored shortcut uses the actual main sidebar; none invents a route.
  for(const [label,selector] of [['Review Centre','.jd-review'],['Departments','.jd-departments'],['AI usage','.jd-usage'],['Automation runs','.jd-runs']]){

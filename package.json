@@ -62,6 +62,7 @@
     "test:auto-release": "node --test scripts/test-auto-release.mjs",
     "test:workforce-control-centre": "node --experimental-strip-types --test scripts/test-workforce-control-centre.mjs scripts/test-workforce-team-budgets.mjs",
     "test:agent-recommendations": "node --test scripts/test-agent-recommendations.mjs",
+    "test:specialist-hires": "node --test scripts/test-specialist-hires-database.mjs scripts/test-specialist-hires-service.mjs scripts/test-specialist-hire-plan.mjs scripts/test-specialists-hub.mjs",
     "test:businesses": "node --test scripts/test-businesses-hub.mjs",
     "test:geometry-layout": "node scripts/test-soft-geometry-layout.mjs",
     "test:chat-attachments": "node --test scripts/test-chat-attachments.mjs",

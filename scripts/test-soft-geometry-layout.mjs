@@ -211,6 +211,65 @@ try{for(const width of [360,393,1280]){
   await page.getByRole('button',{name:'All businesses',exact:true}).click();
   await page.locator('.jd-business-row').first().waitFor();
 
+  // Specialists (December 2026): customers hire a specialist directly with a
+  // brief, once or on a schedule approved once with hard caps. Phones reach it
+  // from the dock, whose four tabs keep their labels inside the screen.
+  await page.evaluate(()=>{window.__hireFixture=true;});
+  if(width<=760){
+    const tabs=await page.locator('.jd-dock .jd-dock-btn').evaluateAll(buttons=>buttons.map(b=>{const r=b.getBoundingClientRect();return{text:b.textContent.trim(),left:r.left,right:r.right};}));
+    assert.deepEqual(tabs.map(t=>t.text),['Home','Businesses','Specialists','Chats'],`${width}px dock tabs`);
+    assert.ok(tabs.every(t=>t.left>=0&&t.right<=width),`${width}px every dock tab is on screen: ${JSON.stringify(tabs)}`);
+    await page.locator('.jd-dock').getByRole('button',{name:'Specialists'}).click();
+  }else await navigate('Specialists');
+  await page.getByRole('heading',{name:'Hire a specialist',level:1}).waitFor();
+  await page.locator('.jd-hire-card').nth(2).waitFor();
+  assert.equal(await page.locator('.jd-specialist-card').count(),8,'all eight specialists can be hired');
+  assert.deepEqual(await page.locator('.jd-hire-status').allInnerTexts(),['Working now','Daily cap reached','Paused'],'each hire says what it is doing');
+  assert.match(await page.locator('.jd-hire-card').nth(1).innerText(),/Resumes (tomorrow at|in) /,'a capped hire says when it resumes');
+  const hireButtons=await page.locator('.jd-specialist-hire').evaluateAll(buttons=>buttons.map(b=>({name:b.getAttribute('aria-label'),height:b.getBoundingClientRect().height})));
+  assert.ok(hireButtons.every(b=>/^Hire .+/.test(b.name)&&b.height>=44),`hire buttons are named and touch-sized: ${JSON.stringify(hireButtons)}`);
+  await audit('specialists');
+  await page.getByRole('button',{name:'Hire Market Research Analyst'}).click();
+  const sheet=page.getByRole('dialog',{name:'Market Research Analyst'});
+  await sheet.waitFor();
+  const head=await sheet.locator('.jd-sheet-head').evaluate(h=>{const close=h.querySelector('button[aria-label="Close"]').getBoundingClientRect(),title=h.querySelector('.jd-sheet-title').getBoundingClientRect();return{closeTop:close.top,titleTop:title.top,closeRight:close.right,sheetRight:h.getBoundingClientRect().right};});
+  assert.ok(head.closeTop<=head.titleTop+4&&head.closeRight<=head.sheetRight+1,`the close button stays beside the title: ${JSON.stringify(head)}`);
+  assert.equal(await sheet.getByRole('button',{name:'Approve schedule'}).isEnabled(),true);
+  await sheet.getByRole('button',{name:'Approve schedule'}).click();
+  assert.match(await sheet.locator('#jd-hire-brief-help').innerText(),/at least 20 characters/,'an empty brief is explained, not sent');
+  assert.equal((await calls('agent.hire.create')).length,0);
+  assert.equal(await sheet.getByLabel('For a business (optional)').evaluate(select=>select.selectedOptions[0].textContent),'Harbour Freight Co','a hire defaults to the business the workspace is scoped to');
+  await sheet.getByRole('button',{name:'Use the example brief'}).click();
+  await sheet.getByRole('radio',{name:'Every 6 hours'}).check();
+  await sheet.getByRole('radio',{name:'1 hour',exact:true}).first().check();
+  await sheet.getByRole('radio',{name:'2 weeks'}).check();
+  const cost=await sheet.locator('.jd-hire-cost').innerText();
+  assert.match(cost,/Most it can use: ₦6,000 a day · ₦\d{2},\d{3} in total, until /,'the most it can use is shown before approval');
+  assert.match(cost,/Specialist time isn't charged yet/);
+  await sheet.locator('.jd-hire-cost').scrollIntoViewIfNeeded();
+  await audit('specialists-hire-sheet');
+  await sheet.getByRole('button',{name:'Approve schedule'}).click();
+  await sheet.waitFor({state:'detached'});
+  const [created]=await calls('agent.hire.create');
+  assert.deepEqual({...created,requestId:undefined,endsAt:undefined},{action:'agent.hire.create',confirm:true,requestId:undefined,specialist:'research_analyst',
+    brief:'Track competitor pricing for attendance software in Lagos and flag changes worth acting on.',businessId:'biz-planned-1',cadence:'every_6_hours',roundSeconds:3600,dailyCapSeconds:14400,endsAt:undefined,timezone:'UTC',rateMinorPerHour:150000},'the approval carries exactly the caps on screen');
+  assert.match(created.requestId,/^[0-9a-f-]{36}$/);
+  const days=(Date.parse(created.endsAt)-Date.now())/86400000;assert.ok(days>13.9&&days<=14,`ends in two weeks (${days})`);
+  await page.waitForFunction(()=>document.querySelectorAll('.jd-hire-card').length===4);
+  assert.equal(await page.locator('.jd-hire-status').first().innerText(),'Working now','the new hire is working at the top of the list');
+  await audit('specialists-hired');
+  await page.getByRole('button',{name:'Pause Market Research Analyst'}).first().click();
+  // The new hire's first round is still running: pausing lets it finish.
+  await page.waitForFunction(()=>document.querySelector('.jd-hire-card .jd-hire-status')?.textContent==='Pausing after this round');
+  assert.equal(await page.getByRole('button',{name:'Resume Market Research Analyst'}).count(),1,'a paused hire offers Resume');
+  assert.equal((await calls('agent.hire.pause')).length,1);
+  await page.getByRole('button',{name:'Stop Frontend Developer Agent'}).click();
+  await page.getByRole('dialog',{name:'Stop Frontend Developer Agent?'}).getByRole('button',{name:'Stop',exact:true}).click();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.jd-hire-status')].some(s=>s.textContent==='Stopped'));
+  assert.equal((await calls('agent.hire.stop')).length,1);
+  await navigate('Businesses');
+  await page.locator('.jd-business-row').first().waitFor();
+
   // JD Connect: without the desktop navigation beside it the page spans the
   // screen width, so it is a page, not a rounded card with a ring along the
   // screen edges; beside the navigation only its free top-left corner arches.

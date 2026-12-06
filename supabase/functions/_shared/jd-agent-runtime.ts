@@ -14,7 +14,7 @@ import { buildOrganisationBlueprintDraft, validateOrganisationBlueprint } from "
 import { validateVacancy } from "./jd-hiring.ts";
 import { analyseExpenseAnomalies } from "./jd-expense-anomalies.ts";
 import { analyseKpiTrends } from "./jd-kpi-trends.ts";
-import { readResponsesStream, readChatCompletionsStream, responsesInputToChatMessages, responsesToolsToChatTools, responseOutputText, shouldContinueResponse, sanitiseModelConversationInput } from "./jd-agent-stream.ts";
+import { readResponsesStream, readChatCompletionsStream, responsesInputToChatMessages, responsesToolsToChatTools, responsesToolChoiceToChat, responseOutputText, shouldContinueResponse, sanitiseModelConversationInput } from "./jd-agent-stream.ts";
 import { generateJdDocument, sanitizeGeneratedFilename, type JdDocumentFormat } from "./jd-agent-file-generator.ts";
 import { isExplicitToolFailure, isSuccessfulToolResult } from "./jd-tool-evidence.ts";
 import {
@@ -1716,7 +1716,9 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
           model: input.model,
           messages: responsesInputToChatMessages(input.input, typeof input.instructions === "string" ? input.instructions : undefined),
           tools: responsesToolsToChatTools(input.tools),
-          tool_choice: input.tool_choice || "auto",
+          // The runtime speaks Responses; Chat Completions forces a tool with
+          // {type:"function",function:{name}} and rejects the Responses shape.
+          tool_choice: responsesToolChoiceToChat(input.tool_choice),
           max_tokens: input.max_output_tokens || 6144,
           stream: true,
           stream_options: { include_usage: true },
