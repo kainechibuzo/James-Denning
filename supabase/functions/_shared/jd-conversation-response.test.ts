@@ -20,6 +20,8 @@ Deno.test('runtime supplies interaction instructions, streams safely and carries
   let partial='';const result=await run('I want to start a business.',[],delta=>{partial+=delta;equal(streamText(partial),'');});
   equal(decodeResponse(result.text,{allowOperational:false}).response,envelope);
   const instructions=JSON.stringify(requests[0]);if(!instructions.includes('Response interface protocol v1')||!instructions.includes('Do not convert every question mark')||!instructions.includes('allowCustom:true')||!instructions.includes('recommend a small, relevant specialist team')||!instructions.includes('currently registered and role-available specialist catalogue')||!instructions.includes('Specialist triage and delegation judgment')||!instructions.includes('Current turn specialist triage:'))throw Error('Missing intent, specialist triage and protocol instructions');
+  if(!instructions.includes('Deliver first (highest-priority working rule')||!instructions.includes('Deliver first, ask rarely')||!instructions.includes('Never answer with only a description of what you would do'))throw Error('Deliver-first doctrine missing from runtime instructions');
+  if(instructions.includes('do not jump straight into execution')||instructions.includes('provide helpful initial framing'))throw Error('Ask-first discovery doctrine must not return');
   const followup=await run('Name your business\nBusiness name: Acme',[{role:'assistant',content:'Name your business\n- Business name'}]);
   equal(followup.text,'Your chosen business name is Acme.');
   if(!JSON.stringify(requests[1]).includes('Business name: Acme'))throw Error('Follow-up context was lost');

@@ -1619,3 +1619,18 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 .jd-businesses-notice-action:hover { background: var(--jd-paper-deep, #ece3d2); }
 .jd-business-menu .is-danger { color: var(--jd-rule-red, #c8372d); }
 .jd-business-menu .is-danger:hover { background: rgba(200, 55, 45, 0.08); }
+
+/* Utility row stays one tidy line on phones once the business picker joins
+   it: system.css wraps every `main div:has(>button)` on narrow screens, which
+   split the conversation arrows onto two rows. The picker takes the free
+   space and truncates; the status pill collapses to its dot on small phones
+   (its text stays in the accessibility tree as the live status). */
+.jd-conversation .jd-utility{flex-wrap:nowrap!important;gap:8px}
+.jd-conversation .jd-conversation-nav{flex:0 0 auto;flex-wrap:nowrap!important}
+.jd-conversation .jd-conversation-nav .jd-history-trigger{margin-right:0}
+.jd-conversation .jd-utility .jd-business-picker{flex:0 1 auto;min-width:0;margin-left:auto}
+.jd-conversation .jd-utility .jd-business-picker-chip{max-width:100%}
+.jd-conversation .jd-utility .jd-utility-status{flex:0 0 auto;white-space:nowrap}
+@media(max-width:520px){
+  .jd-conversation .jd-utility .jd-business-picker+.jd-utility-status{font-size:0!important;gap:0!important;padding:0!important;width:34px;min-width:34px;justify-content:center}
+}

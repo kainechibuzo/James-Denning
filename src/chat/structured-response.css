@@ -148,3 +148,44 @@
 :root[data-theme='dark'] :is(.jd-response-option:has(input:checked) .jd-response-option-badge,.jd-response-option.is-selected .jd-response-option-badge,.jd-specialist-team-card.is-selected .jd-specialist-letter-badge,.jd-specialist-team-card.is-selected .jd-specialist-radio-dot,.jd-specialist-single-card.is-selected .jd-specialist-radio-dot){background:var(--jd-ink);color:var(--jd-paper)}
 :root[data-theme='dark'] :is(.jd-specialist-team-card.is-selected .jd-specialist-radio-dot:after,.jd-specialist-single-card.is-selected .jd-specialist-radio-dot:after){background:var(--jd-paper)}
 :root[data-theme='dark'] .jd-response-interaction :focus-visible{outline-color:var(--jd-ink)}
+
+/* ── Compact specialist offer ────────────────────────────────────────────
+   JD has already delivered the work above; this is a quiet, optional
+   "go deeper" card: one recommended specialist, an estimate, one primary
+   action. Edges are inset hairline rings (never borders) to match quiet
+   glass; corners follow the soft-geometry oval. */
+.jd-specialist-offer{gap:10px;padding:14px 16px;border-radius:var(--sg-oval,28px);background:var(--qg-glass-deep,var(--jd-paper-raised));box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08)),0 1px 2px rgba(24,26,30,.04);font-family:var(--jd-font-ui)}
+.jd-specialist-offer-head{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.jd-specialist-offer-badge{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:inline-grid;place-items:center;background:var(--jd-ink);color:var(--jd-paper-raised);font-size:11.5px;font-weight:700;letter-spacing:.02em}
+.jd-specialist-offer-copy{min-width:0}
+.jd-specialist-offer-copy h3{margin:1px 0 3px;font-size:15.5px;line-height:1.3;font-weight:650;color:var(--jd-ink-heading);font-family:var(--jd-font-display)}
+.jd-specialist-offer-copy p{margin:0;font-size:14px;line-height:1.45;color:var(--jd-ink-soft)}
+.jd-specialist-offer-meta{display:flex;flex-wrap:wrap;gap:6px 14px;padding-left:45px;font-size:12.5px;color:var(--jd-ink-soft)}
+.jd-specialist-offer-meta>span{display:inline-flex;align-items:center;gap:5px}
+.jd-specialist-offer .jd-specialist-actions{padding-left:45px}
+.jd-specialist-link-btn{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:8px 6px!important;border:0!important;background:transparent!important;color:var(--jd-ink-soft)!important;font-family:var(--jd-font-ui)!important;font-size:13px!important;text-decoration:none;cursor:pointer}
+.jd-specialist-link-btn:hover:not(:disabled){color:var(--jd-ink)!important;text-decoration:underline;text-underline-offset:3px}
+.jd-specialist-link-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+.jd-specialist-link-btn.is-team{justify-self:start;padding-left:0!important}
+.jd-specialist-offer-options{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;padding:10px 0 0 45px}
+.jd-specialist-offer-options .is-team{grid-column:1/-1}
+.jd-specialist-offer-field{display:grid;gap:4px;min-width:0;font-size:11.5px;color:var(--jd-ink-soft)}
+.jd-specialist-offer-field select{width:100%;min-width:0;min-height:42px;padding:8px 12px;border:0!important;border-radius:var(--sg-pill,999px);background:var(--jd-paper)!important;box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08));color:var(--jd-ink);font-family:var(--jd-font-ui);font-size:14px}
+.jd-specialist-offer .jd-agent-quote{margin:0;padding:0;border:0;gap:8px;font-size:14px;color:var(--jd-ink)}
+.jd-specialist-offer .jd-agent-quote>strong{font-size:15.5px;font-weight:650;color:var(--jd-ink-heading);font-family:var(--jd-font-display)}
+.jd-agent-quote-figures{display:flex;flex-wrap:wrap;gap:6px}
+.jd-agent-quote-figures span{display:inline-flex;align-items:center;min-height:30px;padding:4px 12px;border-radius:var(--sg-pill,999px);background:var(--jd-paper-sunk);box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08));font-size:13px;font-weight:600;color:var(--jd-ink-heading)}
+.jd-agent-quote-note,.jd-agent-quote-blocked{margin:0;font-size:13px;line-height:1.45;color:var(--jd-ink-soft)}
+.jd-agent-quote-blocked{color:var(--jd-ink)}
+@media(max-width:520px){
+  .jd-specialist-offer{padding:13px 14px}
+  .jd-specialist-offer-meta,.jd-specialist-offer .jd-specialist-actions{padding-left:0}
+  .jd-specialist-offer-options{grid-template-columns:1fr;padding-left:0}
+}
+
+/* Internal control prompts (approved specialist run, team plan request) are
+   sent verbatim for the server but shown as one compact event line. */
+.jd-command.reference-command .jd-message.user.is-control,.jd-command .jd-message.user.is-control{align-self:center;max-width:100%!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.jd-control-chip{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:32px;padding:6px 14px;text-align:left;border-radius:var(--sg-pill,999px);background:var(--jd-paper-sunk);box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08));font-family:var(--jd-font-ui);font-size:13px;font-weight:550;color:var(--jd-ink-soft)}
+.jd-control-chip span{min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.jd-control-chip svg{flex-shrink:0}

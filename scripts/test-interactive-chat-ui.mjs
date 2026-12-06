@@ -186,10 +186,13 @@ test("StructuredResponse renders tactile multi-choice cards, recommended pills, 
   }
 });
 
-test("SpecialistSelectorCard switches between Recommended Specialist Teams and Single-Agent selector and triggers server quote", async () => {
+test("SpecialistSelectorCard offers one optional deep-dive, lets the user change specialist and time, and runs only after an approved server quote", async () => {
   const { root, cleanup } = setupDom();
   const quotes = [];
+  const decisions = [];
+  const teamPlans = [];
   let duration = 1800;
+  let dismissed = false;
 
   try {
     const render = (extra = {}) =>
@@ -200,6 +203,7 @@ test("SpecialistSelectorCard switches between Recommended Specialist Teams and S
             recommendation: {
               id: "software_engineer",
               name: "Software Engineer",
+              mode: "team",
               task: "Build and launch our SaaS dashboard",
             },
             duration,
@@ -207,6 +211,11 @@ test("SpecialistSelectorCard switches between Recommended Specialist Teams and S
               duration = next;
             },
             onRequestQuote: (target) => quotes.push(target),
+            onDecideProposal: (proposal, decision) => decisions.push([proposal.proposal_id, decision]),
+            onCoordinateTeam: (team) => teamPlans.push(team.title),
+            onDismiss: () => {
+              dismissed = true;
+            },
             ...extra,
           }),
         );
@@ -214,25 +223,71 @@ test("SpecialistSelectorCard switches between Recommended Specialist Teams and S
 
     await render();
     const text = document.body.textContent;
-    assert.match(text, /Recommended Specialist Teams/);
-    assert.match(text, /Full Product Launch Team/);
-    assert.match(text, /Lean MVP Builder Team/);
-    assert.match(text, /Market Research & Strategy Team/);
-    assert.match(text, /Or use a single agent/);
-    assert.match(text, /Frontend Developer Agent/);
+    assert.match(text, /Go deeper with a Frontend Developer Agent/);
+    assert.match(text, /architecture, data model and a staged build plan/);
+    assert.match(text, /About .*\(estimate\)/);
+    // The heavy team roster and legal-sounding disclaimers are gone.
+    assert.doesNotMatch(text, /Recommended Specialist Teams|Server-verified|indicative default|planning previews only/);
+    assert.equal(document.querySelector('select[aria-label="Choose single specialist agent"]'), null, "options stay folded until asked for");
 
-    // Switch to single agent dropdown and request quote
+    const button = (label) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+    await act(async () => button("Change specialist or time").click());
     const agentSelect = document.querySelector('select[aria-label="Choose single specialist agent"]');
-    assert.ok(agentSelect);
+    const timeSelect = document.querySelector('select[aria-label="Time allocation"]');
+    assert.ok(agentSelect && timeSelect);
     await act(async () => {
       Simulate.change(agentSelect, { target: { value: "finance_analyst" } });
+      Simulate.change(timeSelect, { target: { value: "900" } });
     });
+    assert.equal(duration, 900);
 
-    const quoteBtn = [...document.querySelectorAll("button")].find((b) => b.textContent === "Check verified price and request approval");
-    assert.ok(quoteBtn);
-    await act(async () => quoteBtn.click());
+    await act(async () => button("Get exact quote").click());
     assert.equal(quotes.length, 1);
     assert.equal(quotes[0].id, "finance_analyst");
+    assert.equal(quotes[0].task, "Build and launch our SaaS dashboard");
+
+    // A team is only ever a planning prompt, never an approval.
+    await act(async () => button("Bigger job? Plan it with the").click());
+    assert.deepEqual(teamPlans, ["Full Product Launch Team"]);
+
+    await act(async () => button("No thanks").click());
+    assert.equal(dismissed, true);
+
+    // Server quote: plain figures and one-tap approval.
+    await render({
+      proposal: {
+        proposal_id: "prop-1",
+        role: "finance_analyst",
+        status: "awaiting_approval",
+        rate_minor_per_hour: 150000,
+        allocated_seconds: 900,
+        spend_cap_seconds: 900,
+        estimated_amount_minor: 37500,
+        currency: "NGN",
+      },
+    });
+    const quoteText = document.body.textContent;
+    assert.match(quoteText, /Finance & Forecast Analyst: your quote/);
+    assert.match(quoteText, /Up to 15 min/);
+    assert.match(quoteText, /stops automatically at 15 minutes/);
+    await act(async () => button("Approve & run").click());
+    assert.deepEqual(decisions, [["prop-1", "approve"]]);
+
+    // A quote that cannot run explains why in plain words and offers no approval.
+    await render({
+      proposal: {
+        proposal_id: "prop-2",
+        role: "research_analyst",
+        status: "quote_only",
+        authorization_block_reason: "subscription_expired",
+        rate_minor_per_hour: 150000,
+        allocated_seconds: 1800,
+        estimated_amount_minor: 75000,
+        currency: "NGN",
+      },
+    });
+    assert.match(document.body.textContent, /can't run yet: your plan or trial has ended/);
+    assert.equal(button("Approve & run"), undefined);
   } finally {
     await cleanup();
   }

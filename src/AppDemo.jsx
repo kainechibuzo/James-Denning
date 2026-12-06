@@ -2018,6 +2018,7 @@ function AppInner(){
                 businessId={activeBusinessId}
                 businesses={businesses}
                 onBusinessChange={setActiveBusinessId}
+                onManageBusinesses={()=>{setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);setRootTab("businesses");setPage("businesses");}}
                 initialExecutionMode={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.defaultMode}
                 initialResponseStyle={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.responseStyle}
                 onOpenProject={openProject}

@@ -27,6 +27,8 @@ export const supabase={functions:{invoke:async(name,{body})=>{
  if(body.action==='approvals.list')return{data:{approvals:[]}};
  if(body.action==='operations.task.list')return{data:{tasks:[]}};
  if(body.action==='agent.proposal.create')return{data:{proposal:{proposal_id:'00000000-0000-4000-8000-000000000099',role:body.specialist,allocated_seconds:body.seconds,spend_cap_seconds:body.spendCapSeconds,rate_minor_per_hour:100,estimated_amount_minor:Math.round((body.seconds/3600)*100),currency:'USD',subscription_status:'trialing',status:'awaiting_approval'}}};
+ if(body.action==='agent.proposal.approve')return{data:{receipt:{status:'approved',proposal_id:body.proposalId}}};
+ if(body.action==='agent.proposal.decline')return{data:{receipt:{status:'declined',proposal_id:body.proposalId}}};
  if(body.action==='submit'){
   await new Promise(r=>setTimeout(r,80));db=read();
   if(window.__failAnswer){window.__failAnswer=false;return{error:{message:'Synthetic transport failure'}};}

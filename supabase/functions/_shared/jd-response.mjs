@@ -52,13 +52,103 @@ export function responseText(response) {
   return response.blocks.map(b => b.type === 'message' ? b.content : b.type === 'choice' ? b.question + '\n' + b.options.map(o => '- ' + o.label + (o.description ? ': ' + o.description : '')).join('\n') : b.type === 'form' ? b.title + '\n' + b.fields.map(f => '- ' + f.label).join('\n') : b.type === 'connector_prompt' ? 'Suggested connector: ' + b.connectorId + (b.reason ? ' — ' + b.reason : '') : b.description || b.title).join('\n\n');
 }
 const candidate = raw => /^\s*(?:```(?:jd-response|json)?\s*)?\{\s*"(?:version|blocks)"/.test(raw);
+const slug = x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+const firstText = (...xs) => xs.find(x => typeof x === 'string' && x.trim());
+const OPTION_TEXT = ['description', 'subtitle', 'badge', 'rateLabel', 'estTime', 'estCost'];
+function repairOptions(list) {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).slice(0, 30).map(o => typeof o === 'string' ? { label: o } : o).filter(object).map(o => {
+    const label = String(firstText(o.label, o.title, o.name, o.value) || '').trim().slice(0, 200);
+    let value = String(firstText(o.value, o.id) || slug(label) || '').trim().slice(0, 200);
+    if (!label || !value) return null;
+    for (let n = 2; seen.has(value); n++) value = (String(firstText(o.value, o.id) || slug(label)) + '-' + n).slice(0, 200);
+    seen.add(value);
+    const out = { label, value };
+    for (const key of OPTION_TEXT) if (text(o[key], key === 'description' ? 600 : 200)) out[key] = o[key];
+    if (typeof o.recommended === 'boolean') out.recommended = o.recommended;
+    if (Array.isArray(o.highlights)) { const h = o.highlights.filter(x => text(x, 200)).slice(0, 6); if (h.length) out.highlights = h; }
+    return out;
+  }).filter(Boolean);
+}
+/** Presentational repairs for a complete, parseable envelope with small schema
+ * slips (missing ids or `multiple`, string options, alias keys). Approval and
+ * operational blocks are never repaired, so authority-bearing output stays
+ * strictly validated. Anything still invalid is rejected by validateResponse. */
+function repairEnvelope(value) {
+  if (!object(value) || !Array.isArray(value.blocks)) return null;
+  const used = new Set();
+  const uid = (raw, fallback) => { const base = id(raw) ? raw : fallback; let out = base; for (let n = 2; used.has(out); n++) out = (base + '-' + n).slice(0, 80); used.add(out); return out; };
+  const blocks = [];
+  value.blocks.slice(0, 12).forEach((b, i) => {
+    if (!object(b)) return;
+    const n = i + 1;
+    if (b.type === 'approval' || b.type === 'operational_result') { blocks.push(b); return; }
+    if (b.type === 'choice') {
+      const question = String(firstText(b.question, b.title, b.label, b.prompt) || '').trim().slice(0, 2000);
+      const out = { id: uid(b.id, 'choice-' + n), type: 'choice', question, options: repairOptions(b.options), multiple: b.multiple === true };
+      if (text(b.subtitle, 400)) out.subtitle = b.subtitle;
+      if (['standard', 'specialist_teams'].includes(b.variant)) out.variant = b.variant;
+      if (['list', 'dropdown'].includes(b.presentation) && !(out.multiple && b.presentation === 'dropdown')) out.presentation = b.presentation;
+      if (typeof b.allowCustom === 'boolean') out.allowCustom = b.allowCustom;
+      if (text(b.customLabel, 120)) out.customLabel = b.customLabel;
+      if (text(b.submitLabel, 80)) out.submitLabel = b.submitLabel;
+      blocks.push(out);
+      return;
+    }
+    if (b.type === 'form') {
+      const fieldIds = new Set();
+      const fields = (Array.isArray(b.fields) ? b.fields : []).slice(0, 16).filter(object).map((f, fi) => {
+        const label = String(firstText(f.label, f.name, f.title) || '').trim().slice(0, 200);
+        let fid = id(f.id) ? f.id : (slug(f.name || label).replace(/-/g, '_') || 'field_' + (fi + 1));
+        for (let k = 2; fieldIds.has(fid); k++) fid = (fid + '_' + k).slice(0, 80);
+        fieldIds.add(fid);
+        const type = ['text', 'textarea', 'number', 'select', 'date'].includes(f.type) ? f.type : 'text';
+        const out = { id: fid, label, type: type === 'select' && !Array.isArray(f.options) ? 'text' : type, required: f.required === true };
+        if (out.type === 'select') out.options = repairOptions(f.options);
+        if (text(f.description, 600)) out.description = f.description;
+        if (out.type === 'number') { if (Number.isFinite(f.min)) out.min = f.min; if (Number.isFinite(f.max)) out.max = f.max; }
+        return out;
+      });
+      const out = { id: uid(b.id, 'form-' + n), type: 'form', title: String(firstText(b.title, b.question, b.label) || '').trim().slice(0, 300), fields };
+      if (text(b.subtitle, 400)) out.subtitle = b.subtitle;
+      blocks.push(out);
+      return;
+    }
+    if (b.type === 'connector_prompt') { blocks.push({ ...b, id: uid(b.id, 'connector-' + n) }); return; }
+    const body = firstText(b.content, b.text, b.markdown, b.body);
+    if (body) blocks.push({ id: uid(b.id, 'message-' + n), type: 'message', content: body.slice(0, 60000), ...(b.variant === 'callout' || b.type === 'callout' ? { variant: 'callout' } : {}) });
+  });
+  const out = { version: 1, blocks };
+  if (value.context !== undefined) out.context = value.context;
+  return out;
+}
+/** Readable text from an envelope that cannot be shown as controls. Never
+ * includes approval or operational blocks, so no authority can be implied. */
+function salvageText(value) {
+  if (!object(value) || !Array.isArray(value.blocks)) return '';
+  const parts = [];
+  for (const b of value.blocks.slice(0, 12)) {
+    if (!object(b) || b.type === 'approval' || b.type === 'operational_result') continue;
+    const body = firstText(b.content, b.text, b.markdown, b.body);
+    if (body) { parts.push(body.slice(0, 60000)); continue; }
+    const heading = firstText(b.question, b.title, b.label, b.reason);
+    const items = (Array.isArray(b.options) ? b.options : Array.isArray(b.fields) ? b.fields : Array.isArray(b.capabilities) ? b.capabilities : [])
+      .slice(0, 30).map(o => typeof o === 'string' ? o : object(o) ? firstText(o.label, o.title, o.name, o.value) : null).filter(Boolean);
+    if (heading || items.length) parts.push([heading, ...items.map(x => '- ' + String(x).slice(0, 240))].filter(Boolean).join('\n'));
+  }
+  return parts.join('\n\n').trim();
+}
 export function decodeResponse(raw, opts = {}) {
   const content = String(raw || '');
   if (!candidate(content)) return { content, response: null };
-  try {
-    const response = validateResponse(JSON.parse(content.trim().replace(/^```(?:jd-response|json)?\s*/, '').replace(/\s*```$/, '')), opts);
+  let parsed;
+  try { parsed = JSON.parse(content.trim().replace(/^```(?:jd-response|json)?\s*/, '').replace(/\s*```$/, '')); } catch { parsed = undefined; /* Incomplete or malformed output must never become a control. */ }
+  if (parsed !== undefined) {
+    const response = validateResponse(parsed, opts) || validateResponse(repairEnvelope(parsed), opts);
     if (response) return { content: responseText(response), response };
-  } catch { /* Incomplete or malformed output must never become a control. */ }
+    const salvaged = salvageText(parsed);
+    if (salvaged) return { content: salvaged, response: null };
+  }
   return { content: 'JD could not display this interactive response. Please ask JD to rephrase it as a message.', response: null };
 }
 export function streamText(raw) {
@@ -120,7 +210,7 @@ Form field types: text, textarea, number (optional numeric min/max), select (opt
 {"id":"connect-github","type":"connector_prompt","connectorId":"github","reason":"Connect GitHub so JD can inspect authorised repository code.","capabilities":["Read selected repository files","Search repository source"]}
 Use connector_prompt only when a task genuinely needs an external service from JD's connector directory that is not yet connected; never imply it is already connected or ask the user to paste credentials into chat.
 For a genuinely relevant saved operational view, an envelope may also include top-level "context":{"components":["tasks","departments","execution"]} with only the needed components. This requests a tenant-scoped server read, not permission to execute. Do not request workspace cards for conceptual explanations or ordinary conversation.
-Discovery and agent recommendations:
-For a new, broad, multi-step or outcome-oriented request, do not jump straight into execution or a generic plan. Start by asking one focused objective question using a choice block with 3-6 useful options and allowCustom:true. Ask one question at a time; adapt each next question to the previous answer. If the request is already specific enough, do not add needless questions.
-After understanding the objective and key constraints, recommend a small, relevant specialist team before delegation (using variant:"specialist_teams" when presenting selectable specialist team options, or clear Markdown when answering a specific request directly). Base recommendations ONLY on the currently registered and role-available specialist catalogue and deployment tool contract. For each recommended specialist explain its role, the task it would own, and why it fits; clearly distinguish available specialists from unavailable or merely suggested roles. Ask for confirmation before deploying the team. Never claim an agent is available unless the runtime catalogue confirms it, and never start deployment merely because you recommended it. Do not recommend paid specialists for greetings, capability questions, or simple workspace lookups that JD answers directly.
+Deliver first, ask rarely:
+Answer actionable requests directly in Markdown with the finished deliverable (research, plans, analysis, drafts), even when they are broad. Make and state sensible assumptions instead of asking. Use a choice or form block only when you truly cannot produce anything useful without the user's input (for example two different businesses could be meant, or a record needs a name you do not know). Then ask exactly one question with 3-6 useful options and allowCustom:true, and adapt any later question to the previous answer.
+Specialist recommendations are optional follow-ups, never a substitute for an answer. When the user asks who should work on something, recommend a small, relevant specialist team (using variant:"specialist_teams" when presenting selectable specialist team options, or clear Markdown otherwise). Base recommendations ONLY on the currently registered and role-available specialist catalogue and deployment tool contract. For each recommended specialist explain its role, the task it would own, and why it fits; clearly distinguish available specialists from unavailable or merely suggested roles. Ask for confirmation before deploying anyone. Never claim an agent is available unless the runtime catalogue confirms it, and never start deployment merely because you recommended it. Do not recommend paid specialists for greetings, capability questions, or simple workspace lookups that JD answers directly.
 Ask only what is needed. Do not convert every question mark to an interaction. Follow-up answers arrive as validated user messages referring to the original question. Continue using that context; do not ask again unnecessarily. Components never grant authority, approve actions or prove execution. Approval and operational results are supplied only by authenticated server systems.`;
