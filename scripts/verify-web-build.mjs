@@ -120,6 +120,20 @@ assert.match(
   /\*\{min-width:0\}|\*\s*\{\s*min-width:\s*0/,
   "system.css must allow flex/grid children to shrink (min-width:0)",
 );
+// Custom WebKit scrollbars replace a touch screen's auto-hiding overlay with a
+// permanent grey strip (December 2026 phone audit), so every styled scrollbar
+// in the stylesheets must sit inside the fine-pointer media query.
+{
+  const cssFiles = [];
+  const walk = (dir) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) walk(path); else if (path.endsWith(".css")) cssFiles.push(path); } };
+  walk(join(root, "src"));
+  for (const file of cssFiles) {
+    const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const fine = css.match(/@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g) || [];
+    const outside = fine.reduce((rest, block) => rest.replace(block, ""), css);
+    assert.doesNotMatch(outside, /::-webkit-scrollbar/, `${file.slice(root.length + 1)}: style WebKit scrollbars only inside @media(hover:hover) and (pointer:fine)`);
+  }
+}
 // Guard against the specific trap: a selector that only matches the authored,
 // space-free form of a repeat() value can never match a React-rendered style.
 assert.doesNotMatch(

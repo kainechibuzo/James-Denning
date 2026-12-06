@@ -107,8 +107,22 @@
 :root[data-theme='dark'] #workspace-navigation .jd-drawer-item[aria-current='page'] svg,:root[data-theme='dark'] #workspace-navigation .jd-drawer-item.is-selected svg{color:var(--jd-paper-deep)}
 
 /* Per-business workspace */
+/* Header: avatar, name and meta on one line (the global "wrap any div with a
+   button" phone rule must not split them), labelled actions after them. */
+.business-workspace-header{align-items:center}
+/* Dark hubs paint a slab behind their header; here it framed the name and
+   actions as a box, so the header sits on the page like the light theme. */
+:root[data-theme='dark'] .business-workspace-header.jd-hub-header{background:transparent}
+.business-workspace-identity{display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 260px;flex-wrap:nowrap!important}
+.business-workspace-avatar{flex:0 0 52px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--jd-navy-deep,#1e2a52);color:var(--jd-on-navy,#f6efe4);font-family:var(--jd-font-display,'JD Noto Sans Display','Segoe UI',sans-serif);font-size:17px;font-weight:700;letter-spacing:.02em;line-height:1}
+.business-workspace-heading{min-width:0}
+.business-workspace-heading .jd-hub-eyebrow{margin:0 0 2px}
+.business-workspace-heading .jd-hub-title{margin:0 0 4px;overflow-wrap:anywhere}
+.business-workspace-meta{margin:0;font-size:12.5px;line-height:1.5;color:var(--jd-ink-muted,var(--jd-muted))}
+.business-workspace-actions{flex-wrap:nowrap!important}
+.business-workspace-action{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 14px}
 .business-workspace-grid{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:18px;align-items:stretch;min-height:0;flex:1;overflow:hidden}
-.business-workspace-side{display:flex;flex-direction:column;gap:0;overflow-y:auto;padding:14px 12px;border:1px solid var(--jd-border);border-radius:10px;background:var(--jd-surface-raised,var(--jd-white))}
+.business-workspace-side{display:flex;flex-direction:column;gap:0;overflow-y:auto;padding:18px 16px;border:0;border-radius:var(--sg-oval,36px);box-shadow:var(--qg-ring),var(--qg-lift);background:var(--jd-surface-raised,var(--jd-white))}
 .business-workspace-side-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px;padding:0 4px}
 .business-workspace-side-head h2{font-size:11px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--jd-muted);margin:0}
 .business-workspace-link{display:inline-flex;align-items:center;gap:4px;margin-top:8px;padding:8px 4px;min-height:40px;background:none;border:0;color:var(--jd-muted);font:inherit;font-size:12px;cursor:pointer}
@@ -119,10 +133,22 @@
 .business-thread{justify-content:space-between}
 .business-thread small{color:var(--jd-muted);font-size:11px}
 .business-thread:hover,.business-initiative:hover{background:var(--jd-soft-hover,rgba(0,0,0,.04))}
-.business-thread.is-active{background:var(--jd-soft-active,rgba(0,0,0,.07));border-color:var(--jd-border);font-weight:650}
+.business-thread.is-active{background:var(--jd-soft-active,rgba(0,0,0,.07));box-shadow:inset 0 0 0 1px var(--jd-border);font-weight:650}
 .business-thread-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .business-initiative svg{flex:0 0 auto;color:var(--jd-muted)}
-.business-workspace-chat{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border:1px solid var(--jd-border);border-radius:10px;background:var(--jd-surface-raised,var(--jd-white))}
+.business-workspace-chat{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;border:0;border-radius:var(--sg-oval,36px);box-shadow:var(--qg-lift);background:var(--jd-surface-raised,var(--jd-white))}
+/* The chat paints its own background over the panel, which hid an inset
+   ring; the hairline is drawn above the chat instead. */
+.business-workspace-chat::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--qg-ring);pointer-events:none}
+/* The business title is the page heading; the chat inside the panel opens
+   with its question (ChatHome compactWelcome) one step smaller. */
+:is(#root,body) .business-workspace-chat .jd-conversation .jd-welcome .jd-heading{font-size:clamp(20px,2.2vw,24px)!important;line-height:1.3!important;margin:0 0 8px!important;max-width:32ch}
+/* When the chat area is short (a laptop screen, a phone), the welcome keeps
+   its question and starters and drops the longer description. */
+.business-workspace-chat .jd-scroll{container-type:size}
+@container (max-height:359px){
+  .business-workspace-chat .jd-welcome-description{display:none!important}
+}
 .business-workspace-chat .reference-chat-home,.business-workspace-chat>div{min-height:0}
 .business-memory-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:38vh;overflow-y:auto}
 .business-memory-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--jd-border);border-radius:6px}
@@ -130,6 +156,29 @@
 .business-memory-cat{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--jd-muted)}
 .business-initiative-list li button{transition:background .15s ease}
 .business-initiative-list li button:focus-visible,.business-thread:focus-visible{outline:2px solid var(--jd-brass);outline-offset:2px}
-@media (max-width:1100px){.business-workspace-grid{grid-template-columns:1fr;overflow:visible}.business-workspace-side{max-height:280px}.business-workspace-chat{min-height:60vh}}
+.business-workspace-more{align-self:flex-start;margin-top:4px;padding:8px 4px;min-height:40px;background:none;border:0;color:var(--jd-muted);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* Desktop: the business page is one screen: the header, then both panels
+   filling the remaining height (each scrolls inside itself). */
+@media (min-width:1101px){
+  .business-workspace .jd-hub-inner{display:flex;flex-direction:column;gap:16px;height:100%}
+  .business-workspace-grid{flex:1 1 auto;min-height:440px}
+}
+/* Phones and tablets: one column. The chats panel is as tall as its
+   (capped) lists, never a box that scrolls inside the page; the chat fills
+   the screen once it is scrolled into view, like the main chat. */
+@media (max-width:1100px){
+  .business-workspace-grid{grid-template-columns:1fr;overflow:visible}
+  .business-workspace-side{max-height:none;overflow:visible}
+  .business-workspace-chat{height:min(720px,calc(100vh - 132px));height:min(720px,calc(100dvh - 132px));min-height:420px}
+}
+/* Phones: the chat is not a box inside the page. It runs edge to edge
+   below the chats card, under one straight hairline, exactly as wide as the
+   main chat, and fills the screen below the bars once scrolled to. */
+@media (max-width:760px){
+  main.jd-workspace-page:has(>section.business-workspace){padding:0!important}
+  .jd-hub.business-workspace{padding:16px 20px 0}
+  .business-workspace-chat{margin:0 -20px;height:calc(100vh - 132px);height:calc(100dvh - 132px);border-radius:0;box-shadow:none;background:transparent}
+  .business-workspace-chat::after{box-shadow:inset 0 1px 0 var(--jd-hairline,rgba(34,37,43,.14))}
+}
 .jd-project-tag-business{background:var(--jd-paper-sunk);color:var(--jd-rule-navy)}
 :root[data-theme='dark'] .jd-project-tag-business{background:var(--jd-paper-sunk);color:var(--jd-cream-gold)}
