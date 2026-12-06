@@ -6,11 +6,21 @@ const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,
 function secretMatches(provided:string,expected:string){if(!provided||!expected||provided.length!==expected.length)return false;let diff=0;for(let i=0;i<expected.length;i++)diff|=provided.charCodeAt(i)^expected.charCodeAt(i);return diff===0;}
 Deno.serve(async(req)=>{
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
- const expected=getJdSecret("JD_WORKER_SECRET"),provided=(req.headers.get("x-jd-worker-secret")||"").trim();
- if(!secretMatches(provided,expected))return json({error:"Unauthorized"},401);
  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
  if(!url||!key)return json({error:"Scheduler is not configured"},503);
  const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const provided=(req.headers.get("x-jd-worker-secret")||"").trim();
+ const expected=getJdSecret("JD_WORKER_SECRET");
+ let authorised=secretMatches(provided,expected);
+ if(!authorised&&provided.length>=32){
+  // Database dispatch heartbeat (migration 20261206120000): the pg_cron tick
+  // presents its own vault credential, readable only through the
+  // service-role definer RPC, so the heartbeat works without the bundle
+  // worker secret ever being copied into vault by hand.
+  const {data:tickToken}=await admin.rpc("jd_dispatch_tick_token");
+  authorised=secretMatches(provided,String(tickToken||""));
+ }
+ if(!authorised)return json({error:"Unauthorized"},401);
  const {data:approvalExpiry,error:approvalExpiryError}=await admin.rpc("jd_expire_stale_approvals");
  if(approvalExpiryError)return json({error:"Could not expire stale approval requests"},503);
  const {data:recovery,error:recoveryError}=await admin.rpc("jd_recover_stale_execution_jobs",{

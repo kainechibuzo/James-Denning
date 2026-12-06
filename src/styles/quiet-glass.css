@@ -60,6 +60,28 @@
   box-shadow:var(--qg-ring), var(--qg-lift);
 }
 
+/* 2b · Menus float over arbitrary page content, so they sit on the deep
+   (near-opaque) glass: on devices without backdrop-filter support a 42%
+   surface let the page text collide with the menu items. */
+.jd-business-menu,
+[role="menu"],
+[role="listbox"]{
+  background:var(--qg-glass-deep);
+}
+
+/* 2c · Where frost cannot render, glass becomes paper: keep every quiet
+   surface legible by making the tints near-opaque instead of translucent. */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{
+    --qg-glass:rgba(255,255,255,.92);
+    --qg-glass-deep:rgba(255,255,255,.97);
+  }
+  [data-theme="dark"]{
+    --qg-glass:rgba(9,9,9,.94);
+    --qg-glass-deep:rgba(7,7,7,.97);
+  }
+}
+
 /* 3 · Conversation surfaces: composer and user messages as thin glass.
    The composer repaints on every keystroke and scroll; under software
    rendering a live backdrop-filter there races the layout suites' settle
