@@ -7,7 +7,7 @@ import { validateResponse, contextualWorkspace, streamText, answerText, decodeRe
 import {renderMessageContent, friendlyActivityLabel} from "./chat-renderers.jsx";
 import {ComposerTools} from "./ComposerTools.jsx";
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic, Paperclip, X as XIcon, FileText, FileImage, FileSpreadsheet, FileArchive, File, Briefcase, Check } from "lucide-react";
+import { Send, Pause, Play, History, Menu, PanelLeftClose, Copy, RotateCcw, GitBranch, Square, ChevronDown, ChevronUp, Mic, Paperclip, X as XIcon, FileText, FileImage, FileSpreadsheet, FileArchive, File, Briefcase, Check, Plus } from "lucide-react";
 import { EXECUTION_MODES } from "../shell/shell-state.mjs";
 import { validateAttachmentFile, attachmentKind, formatBytes, buildAttachmentIds, attachmentsBlocking, isBackendUnavailableError, MAX_ATTACHMENTS, ATTACHMENTS_BACKEND_NOTE } from "./chat-attachments.mjs";
 import { ModeSheet } from "../shell/ModeSheet.jsx";
@@ -28,7 +28,7 @@ const WorkforceControlCentre = lazyChatModule(() => import("./WorkforceControlCe
 const JDDepartments = lazyChatModule(() => import("./JDDepartments.jsx"), "JDDepartments");
 
 
-export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, businessBlueprints = null, onAdoptBlueprint = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null}) {
   const [draft, setDraft] = useState(initialDraft || "");
   const [responseStyle, setResponseStyle] = useState(["concise","balanced","detailed"].includes(initialResponseStyle) ? initialResponseStyle : "balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
@@ -57,6 +57,10 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const conversationIdRef = useRef(null);
   const conversationCreationRef = useRef(null);
   const [businessPickerOpen, setBusinessPickerOpen] = useState(false);
+  // Planned businesses (Operations blueprints without a business profile yet).
+  // Choosing one sets its profile up and scopes the chat to it in one tap.
+  const [adoptingBlueprintId, setAdoptingBlueprintId] = useState(null);
+  const plannedBusinesses = onAdoptBlueprint && Array.isArray(businessBlueprints) ? businessBlueprints.filter((bp) => bp && bp.id && bp.title) : [];
   const activeBusiness = Array.isArray(businesses) ? businesses.find((b) => b && b.id === businessId) || null : null;
   const businessPickerRef = useRef(null);
   const scrollRef = useRef(null);
@@ -502,7 +506,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
             <button className="jd-history-trigger" type="button" aria-label="Newer conversation" title="Newer conversation" disabled={!canGoNewerConversation} onClick={()=>stepConversation(-1)}><ChevronUp size={15}/></button>
             <button className="jd-history-trigger" type="button" aria-label="Older conversation" title="Older conversation" disabled={!canGoOlderConversation} onClick={()=>stepConversation(1)}><ChevronDown size={15}/></button>
           </div>
-          {onBusinessChange && ((Array.isArray(businesses) && businesses.length > 0) || onManageBusinesses) ? (
+          {onBusinessChange && ((Array.isArray(businesses) && businesses.length > 0) || plannedBusinesses.length > 0 || onManageBusinesses) ? (
             <div className="jd-business-picker" ref={businessPickerRef}>
               <button type="button" className="jd-chip jd-business-picker-chip" aria-haspopup="menu" aria-expanded={businessPickerOpen}
                 title="Scope this chat and its memory to a business" onClick={()=>setBusinessPickerOpen(v=>!v)}>
@@ -523,11 +527,32 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                       <span>{b.name}</span>
                     </button>
                   ))}
+                  {plannedBusinesses.length > 0 && (
+                    <div className="jd-business-menu-group" role="group" aria-label="Planned businesses from Operations blueprints">
+                      <div className="jd-business-menu-rule" role="separator" />
+                      <div className="jd-business-menu-label" aria-hidden="true">Planned businesses</div>
+                      {plannedBusinesses.map(bp=>(
+                        <button key={`blueprint:${bp.id}`} type="button" role="menuitem" className="jd-business-menu-planned"
+                          aria-label={`Set up ${bp.title} and scope this chat to it`} aria-busy={adoptingBlueprintId===bp.id || undefined}
+                          disabled={Boolean(adoptingBlueprintId)}
+                          onClick={async()=>{
+                            setAdoptingBlueprintId(bp.id);
+                            let created = null;
+                            try { created = await onAdoptBlueprint(bp, { select: true }); } finally { setAdoptingBlueprintId(null); }
+                            if (created) setBusinessPickerOpen(false);
+                          }}>
+                          <Plus size={14} aria-hidden="true"/>
+                          <span>{bp.title}</span>
+                          {adoptingBlueprintId===bp.id && <small className="jd-business-menu-hint">Setting up…</small>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {onManageBusinesses && <>
                     <div className="jd-business-menu-rule" role="separator" />
                     <button type="button" role="menuitem" onClick={()=>{setBusinessPickerOpen(false);onManageBusinesses();}}>
                       <span style={{width:14}} aria-hidden="true"/>
-                      <span>{Array.isArray(businesses) && businesses.length > 0 ? "Add or manage businesses" : "Add a business"}</span>
+                      <span>{(Array.isArray(businesses) && businesses.length > 0) || plannedBusinesses.length > 0 ? "Add or manage businesses" : "Add a business"}</span>
                     </button>
                   </>}
                 </div>

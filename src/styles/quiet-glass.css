@@ -116,6 +116,16 @@
   backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);
   box-shadow:var(--qg-ring), var(--qg-lift);
 }
+/* Without the desktop navigation beside it (below 1024px) the connectors
+   page spans the whole screen width: it is the page itself, not a floating
+   card, so it drops the ring, the lift and the full-page blur
+   (soft-geometry.css squares its corners). */
+@media(max-width:1023.98px){
+  .jd-connectors{
+    box-shadow:none;
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+}
 .jd-wfc-modal{
   background:var(--qg-glass-deep);
   backdrop-filter:var(--qg-blur);-webkit-backdrop-filter:var(--qg-blur);

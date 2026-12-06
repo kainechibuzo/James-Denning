@@ -58,6 +58,23 @@ export const supabase={
  },
  functions:{invoke:async(name,{body})=>{
   record('edge',name,body);
+  // Planned-business fixture: two Operations blueprints with no business
+  // profile yet, and a stateful businesses.create (names unique, like the
+  // server) so a set-up business appears in businesses.list afterwards.
+  if(name==='jd-automation'&&window.__blueprintFixture){
+   window.__fixtureBusinesses??=[];
+   if(body.action==='organisation.blueprints.list')return{data:{blueprints:[
+    {id:'00000000-0000-4000-8000-0000000000b1',title:'Harbour Freight Co',industry:'Trucking and logistics',status:'provisioned',created_at:'2026-11-24T09:00:00Z',blueprint_json:{businessModel:'Synthetic haulage contracts priced per trip and per tonne.'}},
+    {id:'00000000-0000-4000-8000-0000000000b2',title:'Lagoon Digital Studio',industry:'Technology services',status:'provisioned',created_at:'2026-11-15T09:00:00Z',blueprint_json:{businessModel:'Synthetic project fees and monthly retainers.'}},
+   ]}};
+   if(body.action==='businesses.list')return{data:{businesses:structuredClone(window.__fixtureBusinesses)}};
+   if(body.action==='businesses.create'){
+    if(window.__fixtureBusinesses.some(item=>item.name.toLowerCase()===String(body.name||'').toLowerCase()))return{error:{message:'A business with this name already exists'}};
+    const created={id:'biz-planned-'+(window.__fixtureBusinesses.length+1),name:body.name,industry:body.industry||'',description:body.description||'',status:'active',pinned:false,created_at:'2026-12-06T09:00:00Z',updated_at:'2026-12-06T09:00:00Z',settings:{defaultMode:'plan',responseStyle:'balanced',approvalMode:'standard',memoryEnabled:true,tone:'',brandVoice:'',model:''}};
+    window.__fixtureBusinesses.unshift(created);
+    return{data:{business:structuredClone(created)}};
+   }
+  }
   if(name==='jd-automation'&&body.action==='businesses.list')return {data:window.__businessPickerFixture?{businesses:[{id:'biz-1',name:'NaijaHaul Logistics',status:'active',industry:'Trucking and logistics',settings:{defaultMode:'plan',responseStyle:'detailed',approvalMode:'standard',memoryEnabled:true,tone:'',brandVoice:'',model:''}}]}:{businesses:[]}};
   if(name==='jd-connect'&&body.action==='servers.token_setup')return window.__tokenSetupFailure?{error:{message:'synthetic failure'}}:{data:{ready:true,providerId:body.providerId}};
   if(name==='jd-connect'&&body.action==='servers.token_connect'){

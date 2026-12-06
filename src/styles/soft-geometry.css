@@ -126,7 +126,7 @@
 /* On small screens modals become bottom sheets flush with the bottom edge
    (system.css, max-width:760px) — mirror that breakpoint, free corners up. */
 @media(max-width:760px){
-  :is(#root,body) .jd-modal-card{
+  :is(#root,body) .jd-modal-card[class]{
     border-radius:var(--sg-oval) var(--sg-oval) 0 0!important;
   }
 }
@@ -198,4 +198,86 @@ body .jd-topbar-menu{border-radius:50%!important}
   .jd-viz-departments>*
 ){
   border-radius:var(--sg-oval)!important;
+}
+
+/* 7 · Shape repairs (mobile audit, December 2026). The substring families
+      above also caught elements that cannot carry their family radius. Each
+      is pinned back here. Specificity: :is() takes its most specific
+      argument, so the oval family resolves to (1,1,1) through
+      `.reference-features article`, and a plain `:is(#root,body) .x` (1,1,0)
+      would lose to it whatever the order. Every repair therefore adds one
+      [class] attribute tier, (1,2,0), which beats both families (the same
+      fix keeps rule 4's .jd-modal-card sheet corners square at the bottom).
+      scripts/test-soft-geometry-layout.mjs measures all four failure shapes
+      in Chromium so none of them can return unnoticed.
+
+   7a · Scrims. A backdrop that is also role="dialog" (the chat tool overlay)
+        matched the oval family after rule 0 had squared it; restate rule 0
+        so a full-bleed scrim never notches the corners of the screen. */
+:is(#root,body) :is([class*="-backdrop"],[class*="-overlay"],[class*="-scrim"])[class]{
+  border-radius:0!important;
+}
+
+/* 7b · One-sided rules. Rows, strips and heads that draw only a top or a
+        bottom hairline (list dividers, tab underlines, card and drawer
+        heads) bend that single line into a smile or frown that fades out at
+        both ends under any radius. They carry no fill, so squaring them
+        shows no square silhouette: only a straight rule. */
+:is(#root,body) :is(
+  .jd-business-row,
+  .jd-page-tabs,
+  .jd-usage-row,
+  .jd-viz-row,
+  .jd-billing-summary-row,
+  .jd-settings-diff-row,
+  .jd-assistant-navigation,
+  .jd-paper-card-head,
+  .jd-execution-drawer-body,
+  .jd-mode-sheet-note,
+  .jd-tool-picker-links
+)[class]{
+  border-radius:0!important;
+}
+/* Modal heads keep the dialog's top arch but end in a straight rule. */
+:is(#root,body) .jd-ui-modal-head[class]{
+  border-radius:var(--sg-oval) var(--sg-oval) 0 0!important;
+}
+
+/* 7c · Tall grids. The pill clamps the two-row stats grid into a full
+        ellipse that slices through its corner figures. It is a panel, so it
+        takes the panel oval; pages-heritage.css pads its cells clear of the
+        arcs. */
+:is(#root,body) .jd-figure-row[class]{
+  border-radius:var(--sg-oval)!important;
+}
+
+/* 7d · Full-bleed surfaces round only their free corners (rule 4). The
+        shell is the viewport itself; the navigation drawer is anchored to
+        the left edge. JD Connect is a page that runs to the screen edges:
+        square, except beside the desktop navigation (rail or sidebar, from
+        1024px), where only its free top-left corner arches into the corner
+        between the navigation and the top bar. On phones modal sheets dock
+        to the bottom edge (site-design.css), and the mode sheet does the
+        same below its 720px dialog breakpoint. */
+:is(#root,body) .jd-workspace-shell[class]{
+  border-radius:0!important;
+}
+:is(#root,body) .jd-drawer[class]{
+  border-radius:0 var(--sg-oval) var(--sg-oval) 0!important;
+}
+:is(#root,body) .jd-connectors[class]{
+  border-radius:0!important;
+}
+:is(#root,body) .jd-shell-desktop-nav .jd-connectors[class]{
+  border-radius:var(--sg-oval) 0 0 0!important;
+}
+@media(max-width:760px){
+  :is(#root,body) .jd-ui-modal[class]{
+    border-radius:var(--sg-oval) var(--sg-oval) 0 0!important;
+  }
+}
+@media(max-width:719.98px){
+  :is(#root,body) .jd-mode-sheet[class]{
+    border-radius:var(--sg-oval) var(--sg-oval) 0 0!important;
+  }
 }

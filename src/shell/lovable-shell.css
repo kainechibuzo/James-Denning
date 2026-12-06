@@ -1351,6 +1351,18 @@ body .jd-shell-v2 .jd-command.reference-command.jd-conversation .jd-compose text
 .jd-business-menu button:focus-visible { outline: 2px solid var(--jd-rule-navy, #1e2a52); outline-offset: -2px; }
 .jd-menu-chevron { margin-left: auto; color: var(--jd-ink-muted, #6b6459); }
 .jd-business-menu-rule { height: 1px; background: var(--jd-hairline, rgba(34, 37, 43, 0.12)); margin: 4px 6px; }
+/* Planned businesses (Operations blueprints) inside the chat business picker:
+   a quiet group label, then one-tap "set up and scope" items. */
+.jd-business-menu-group { display: flex; flex-direction: column; }
+.jd-business-menu-label {
+  padding: 6px 10px 3px;
+  font-family: var(--jd-font-ui, inherit);
+  font-size: 10px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--jd-ink-muted, #6b6459);
+}
+.jd-business-menu-hint { margin-left: auto; padding-left: 8px; font-size: 11.5px; color: var(--jd-ink-muted, #6b6459); white-space: nowrap; }
+.jd-business-menu button:disabled { cursor: progress; }
+.jd-business-menu button:disabled:not([aria-busy="true"]) { opacity: .62; }
 
 /* Viewport-anchored overflow menu: never clipped inside the scrolling list,
    flipped above the trigger when the space below runs out. */

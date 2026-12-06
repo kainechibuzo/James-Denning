@@ -61,6 +61,7 @@ async function stageModule(absPath) {
 
 await stageModule(resolve("src/shell/BusinessesHub.jsx"));
 await stageModule(resolve("src/contexts/confirm.jsx"));
+const { blueprintsAwaitingBusiness, blueprintBusinessPayload, businessForBlueprint, normaliseBusinessName } = await import(pathToFileURL(resolve(temp, "src/shell/business-blueprints.mjs")).href);
 const { BusinessesHub, buildBusinessRows, businessInitials, formatBusinessDate, BUSINESSES_BACKEND_NOTE } = await import(pathToFileURL(resolve(temp, "src/shell/BusinessesHub.mjs")).href);
 const { ConfirmProvider } = await import(pathToFileURL(resolve(temp, "src/contexts/confirm.mjs")).href);
 
@@ -355,3 +356,150 @@ test("search filters rows and clearing restores them", async () => {
 });
 
 assert.ok(BUSINESSES_BACKEND_NOTE.length > 0);
+
+// ---------------------------------------------------------------------------
+// Planned businesses: an Operations blueprint becomes a business profile so it
+// can be chosen in the chat picker (December 2026).
+
+
+test("planned-business helpers: pending list, payload and matching", () => {
+  assert.equal(normaliseBusinessName("  NaijaHaul   Logistics "), "naijahaul logistics");
+  const blueprints = [
+    { id: "bp-a", title: "NaijaHaul Logistics Limited", industry: "Trucking", status: "provisioned", blueprint_json: { businessModel: "  Per-trip haulage.  " } },
+    { id: "bp-b", title: "Nexus Technologies Nigeria", industry: "Technology", status: "draft" },
+    { id: "bp-c", title: "naijahaul logistics limited", status: "approved" },
+    { id: "bp-d", title: "Rejected Plan", status: "rejected" },
+    { id: "bp-e", title: " ", status: "draft" },
+    { title: "No id", status: "draft" },
+  ];
+  // Nothing set up yet: duplicates collapse to the newest, rejected/blank/id-less are never offered.
+  assert.deepEqual(blueprintsAwaitingBusiness(blueprints, []).map((bp) => bp.id), ["bp-a", "bp-b"]);
+  // A profile with the same name (any case/spacing) or linked by source_blueprint_id takes the blueprint off the list.
+  assert.deepEqual(blueprintsAwaitingBusiness(blueprints, [{ id: "biz-1", name: "NAIJAHAUL  Logistics Limited" }]).map((bp) => bp.id), ["bp-b"]);
+  assert.deepEqual(blueprintsAwaitingBusiness(blueprints, [{ id: "biz-2", name: "Renamed", source_blueprint_id: "bp-b" }]).map((bp) => bp.id), ["bp-a"]);
+  assert.deepEqual(blueprintsAwaitingBusiness(null, null), []);
+
+  assert.deepEqual(blueprintBusinessPayload(blueprints[0]), {
+    action: "businesses.create", name: "NaijaHaul Logistics Limited", industry: "Trucking", description: "Per-trip haulage.", sourceBlueprintId: "bp-a",
+  });
+  assert.equal(blueprintBusinessPayload(blueprints[1]).description, "", "no business model, no invented description");
+  assert.equal(businessForBlueprint([{ id: "biz-1", name: "naijahaul logistics limited" }], blueprints[0])?.id, "biz-1");
+  assert.equal(businessForBlueprint([{ id: "biz-2", name: "Other", source_blueprint_id: "bp-a" }], blueprints[0])?.id, "biz-2");
+  assert.equal(businessForBlueprint([{ id: "biz-3", name: "Other" }], blueprints[0]), null);
+});
+
+test("a blueprint that already has a business profile is listed once, as that business", () => {
+  const rows = buildBusinessRows({
+    organisation: ORG,
+    blueprints: BLUEPRINTS,
+    businesses: [...SERVER_BUSINESSES, { id: "biz-naija", name: "naijahaul", status: "active", created_at: "2026-11-29T09:00:00.000Z" }],
+    userName: "Ada Lovelace",
+  });
+  assert.deepEqual(rows.filter((row) => /naijahaul/i.test(row.name)).map((row) => row.kind), ["business"]);
+  assert.equal(rows.filter((row) => row.kind === "blueprint").length, 1);
+  assert.equal(rows.find((row) => row.kind === "blueprint").raw.id, "bp-2", "blueprint rows keep their source record");
+});
+
+test("opening a planned business sets it up in one tap, moves its pin and opens it", async () => {
+  const opened = [];
+  const adopted = [];
+  const created = { id: "biz-from-bp", name: "NaijaHaul", industry: "Logistics", status: "active", created_at: "2026-12-06T09:00:00.000Z" };
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: [] }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  env.dom.window.localStorage.setItem("jd_businesses_pins_v1", JSON.stringify(["blueprint:bp-1"]));
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env, {
+        onAdoptBlueprint: async (blueprint) => { adopted.push(blueprint); return created; },
+        onOpenBusiness: (business) => opened.push(business),
+      }));
+    });
+    assert.match(env.container.textContent, /Tap a planned business to set it up for chats/);
+    const open = env.container.querySelector("button[aria-label='Open business: NaijaHaul']");
+    assert.ok(open, "planned rows are labelled as businesses to open");
+    await act(async () => { Simulate.click(open); });
+    assert.deepEqual(adopted.map((bp) => bp.id), ["bp-1"], "the full blueprint record is handed over");
+    assert.equal(adopted[0].industry, "Logistics");
+    assert.deepEqual(opened, [created]);
+    assert.deepEqual(JSON.parse(env.dom.window.localStorage.getItem("jd_businesses_pins_v1")), ["business:biz-from-bp"], "the pin follows the row to its business");
+    assert.equal(env.container.querySelector("button[aria-label='Open business: NaijaHaul']"), null, "the planned row is replaced by the business row");
+    assert.ok(env.container.querySelector("button[aria-label='Open workspace: NaijaHaul']"));
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("a failed set-up keeps the planned row and opens nothing", async () => {
+  const opened = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: [] }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env, { onAdoptBlueprint: async () => null, onOpenBusiness: (business) => opened.push(business) }));
+    });
+    await act(async () => { Simulate.click(env.container.querySelector("button[aria-label='Open business: NaijaHaul']")); });
+    assert.deepEqual(opened, []);
+    const row = env.container.querySelector("button[aria-label='Open business: NaijaHaul']");
+    assert.ok(row, "the planned row stays");
+    assert.equal(row.disabled, false, "the row is usable again");
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("without set-up support a planned row still opens its blueprint", async () => {
+  const blueprintOpens = [];
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: BLUEPRINTS }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: [] }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env, { onOpenBlueprint: (row) => blueprintOpens.push(row.id) }));
+    });
+    assert.doesNotMatch(env.container.textContent, /Tap a planned business/);
+    await act(async () => { Simulate.click(env.container.querySelector("button[aria-label='View blueprint: NaijaHaul']")); });
+    assert.deepEqual(blueprintOpens, ["blueprint:bp-1"]);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});
+
+test("creating a business tells the app so the chat picker refreshes", async () => {
+  let changed = 0;
+  globalThis.__jdInvokeImpl = async (fn, options) => {
+    if (options.body.action === "organisation.blueprints.list") return { data: { blueprints: [] }, error: null };
+    if (options.body.action === "businesses.list") return { data: { businesses: [] }, error: null };
+    if (options.body.action === "businesses.create") return { data: { business: { id: "biz-new", name: options.body.name, status: "active" } }, error: null };
+    throw new Error(`unexpected action ${options.body.action}`);
+  };
+  const env = setupDom();
+  try {
+    await act(async () => {
+      env.root.render(renderHub(env, { onBusinessesChanged: () => { changed += 1; } }));
+    });
+    await act(async () => { Simulate.click([...env.container.querySelectorAll("button")].find((b) => /New business/.test(b.textContent))); });
+    const form = env.container.querySelector("form[role='dialog'], form.jd-sheet");
+    const nameInput = form.querySelector("input[placeholder*='James Beats']");
+    nameInput.value = "Harbour Freight Co";
+    await act(async () => { Simulate.change(nameInput); });
+    await act(async () => { Simulate.submit(form); });
+    assert.equal(changed, 1);
+  } finally {
+    env.cleanup();
+    delete globalThis.__jdInvokeImpl;
+  }
+});

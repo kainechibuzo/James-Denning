@@ -7,6 +7,7 @@ import { HeritageRule } from "../components/reference-brand.jsx";
 import { useConfirm } from "../contexts/confirm.jsx";
 import { supabase } from "../supabaseClient.js";
 import { isBackendUnavailableError } from "../chat/chat-attachments.mjs";
+import { businessForBlueprint } from "./business-blueprints.mjs";
 
 const PINS_KEY = "jd_businesses_pins_v1";
 export const BUSINESSES_BACKEND_NOTE =
@@ -68,6 +69,9 @@ export function buildBusinessRows({ organisation, blueprints, businesses, userNa
   }
   for (const blueprint of Array.isArray(blueprints) ? blueprints : []) {
     if (!blueprint?.id) continue;
+    // A blueprint that already has a business profile is shown once — as
+    // that business — never twice.
+    if (businessForBlueprint(businesses, blueprint)) continue;
     rows.push({
       id: `blueprint:${blueprint.id}`,
       kind: "blueprint",
@@ -76,6 +80,7 @@ export function buildBusinessRows({ organisation, blueprints, businesses, userNa
       status: blueprint.status || "draft",
       owner,
       date: blueprint.created_at || null,
+      raw: blueprint,
     });
   }
   return rows;
@@ -140,7 +145,7 @@ export function BusinessFormModal({ mode = "create", initial = null, busy = fals
   );
 }
 
-export function BusinessMenu({ anchor = null, row, pinned, onPin, onClose, onOpen, onOpenSettings, onOpenBilling, onSwitchOrganisation, onOpenBlueprint, onEditBusiness, onToggleArchive, onDeleteBusiness }) {
+export function BusinessMenu({ anchor = null, row, pinned, onPin, onClose, onOpen, onOpenSettings, onOpenBilling, onSwitchOrganisation, onOpenBlueprint, onEditBusiness, onToggleArchive, onDeleteBusiness, canSetUpBlueprint = false }) {
   const menuRef = useRef(null);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
@@ -179,7 +184,7 @@ export function BusinessMenu({ anchor = null, row, pinned, onPin, onClose, onOpe
         <>
           <button type="button" role="menuitem" onClick={() => { onClose?.(); onOpen?.(row); }}>
             {row.kind === "current" ? <Building2 size={15} /> : <Briefcase size={15} />}
-            <span>{row.kind === "current" ? "Open workspace" : "View blueprint"}</span>
+            <span>{row.kind === "current" ? "Open workspace" : canSetUpBlueprint ? "Open business" : "View blueprint"}</span>
             <ChevronRight size={14} className="jd-menu-chevron" />
           </button>
           {row.kind === "current" && onSwitchOrganisation && (
@@ -238,6 +243,8 @@ export function BusinessesHub({
   onOpenSettings,
   onOpenBilling,
   onSwitchOrganisation,
+  onAdoptBlueprint,
+  onBusinessesChanged,
   notify,
 }) {
   const confirmAction = useConfirm();
@@ -257,6 +264,7 @@ export function BusinessesHub({
   const [formState, setFormState] = useState(null); // { mode: "create" } | { mode: "edit", row }
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState("");
+  const [adoptingRowId, setAdoptingRowId] = useState(null);
 
   const loadBlueprints = useCallback(async () => {
     if (!canManageBusinesses) { setBlueprints([]); return; }
@@ -338,13 +346,38 @@ export function BusinessesHub({
     });
   }, []);
 
+  // A planned business (blueprint) opens like any other business: its
+  // business profile is set up first (one tap, no form), then opened. The
+  // pin, if any, follows the row to its new business id.
+  const openBlueprintAsBusiness = useCallback(async (row) => {
+    if (adoptingRowId) return;
+    setAdoptingRowId(row.id);
+    try {
+      const business = await onAdoptBlueprint(row.raw || { id: String(row.id).replace(/^blueprint:/, ""), title: row.name, industry: row.industry, status: row.status });
+      if (!business?.id) return;
+      setServerBusinesses((current) => [business, ...(current || []).filter((item) => item.id !== business.id)]);
+      setPins((current) => {
+        if (!current.has(row.id)) return current;
+        const next = new Set(current);
+        next.delete(row.id);
+        next.add(`business:${business.id}`);
+        savePins(next);
+        return next;
+      });
+      onOpenBusiness?.(business);
+    } finally {
+      setAdoptingRowId(null);
+    }
+  }, [adoptingRowId, onAdoptBlueprint, onOpenBusiness]);
+
   const openRow = useCallback((row) => {
     if (row.kind === "current") onOpenWorkspace?.();
     else if (row.kind === "business") {
       if (onOpenBusiness) onOpenBusiness(row.raw || { id: String(row.id).replace(/^business:/, ""), name: row.name, industry: row.industry, status: row.status, description: row.description, settings: row.settings });
       else setFormState({ mode: "edit", row });
-    } else onOpenBlueprint?.(row);
-  }, [onOpenWorkspace, onOpenBusiness, onOpenBlueprint]);
+    } else if (onAdoptBlueprint) void openBlueprintAsBusiness(row);
+    else onOpenBlueprint?.(row);
+  }, [onOpenWorkspace, onOpenBusiness, onOpenBlueprint, onAdoptBlueprint, openBlueprintAsBusiness]);
 
   const submitBusinessForm = useCallback(async ({ name, industry, description }) => {
     setFormBusy(true);
@@ -368,6 +401,7 @@ export function BusinessesHub({
         setServerBusinesses((current) => [data.business, ...(current || [])]);
         notify?.(`Created "${data.business.name}"`, "success");
       }
+      onBusinessesChanged?.();
       setBackendNotice("");
       setFormState(null);
     } catch (err) {
@@ -375,7 +409,7 @@ export function BusinessesHub({
     } finally {
       setFormBusy(false);
     }
-  }, [formState, notify]);
+  }, [formState, notify, onBusinessesChanged]);
 
   const toggleBusinessArchive = useCallback(async (row) => {
     if (!row?.raw?.id) return;
@@ -390,10 +424,11 @@ export function BusinessesHub({
       }
       setServerBusinesses((current) => (current || []).map((item) => (item.id === row.raw.id ? { ...item, ...(data?.business || {}), status: nextStatus } : item)));
       notify?.(nextStatus === "archived" ? `Archived "${row.name}"` : `Restored "${row.name}"`, "success");
+      onBusinessesChanged?.();
     } catch (err) {
       notify?.(err?.message || "The business status could not be changed.", "error");
     }
-  }, [notify]);
+  }, [notify, onBusinessesChanged]);
 
   const deleteBusiness = useCallback(async (row) => {
     if (!row?.raw?.id) return;
@@ -416,10 +451,11 @@ export function BusinessesHub({
       }
       setServerBusinesses((current) => (current || []).filter((item) => item.id !== row.raw.id));
       notify?.(`Deleted "${row.name}"`, "success");
+      onBusinessesChanged?.();
     } catch (err) {
       notify?.(err?.message || "The business could not be deleted.", "error");
     }
-  }, [confirmAction, notify]);
+  }, [confirmAction, notify, onBusinessesChanged]);
 
   const blueprintCount = rows.filter((row) => row.kind === "blueprint").length;
   const serverCount = rows.filter((row) => row.kind === "business").length;
@@ -515,20 +551,21 @@ export function BusinessesHub({
               const date = formatBusinessDate(row.date);
               const meta = [row.owner, date, row.industry].filter(Boolean).join(" · ");
               const menuOpen = menuFor === row.id;
-              const openLabel = row.kind === "current" ? "Open workspace" : row.kind === "business" ? "Open workspace" : "View blueprint";
+              const openLabel = row.kind === "current" || row.kind === "business" ? "Open workspace" : onAdoptBlueprint ? "Open business" : "View blueprint";
+              const settingUp = adoptingRowId === row.id;
               return (
                 <li key={row.id} className="jd-business-row">
                   <span className={`jd-business-tile${row.kind === "current" || pinned ? " is-navy" : ""}`} aria-hidden="true">
                     {businessInitials(row.name)}
                   </span>
                   <button type="button" className="jd-business-main" onClick={() => openRow(row)}
-                    aria-label={`${openLabel}: ${row.name}`}>
+                    aria-label={`${openLabel}: ${row.name}`} aria-busy={settingUp || undefined} disabled={Boolean(adoptingRowId) && row.kind === "blueprint"}>
                     <span className="jd-business-name-row">
                       <span className="jd-business-name">{row.name}</span>
                       {pinned && <Pin size={12} strokeWidth={2.5} className="jd-business-pin" aria-label="Pinned" fill="currentColor" />}
                       {row.kind === "current" && <span className="jd-business-tag">Current</span>}
                       {row.kind === "business" && row.status === "archived" && <span className="jd-business-tag">Archived</span>}
-                      {row.kind === "blueprint" && <span className="jd-business-tag">{row.status}</span>}
+                      {row.kind === "blueprint" && <span className="jd-business-tag">{settingUp ? "Setting up…" : row.status}</span>}
                     </span>
                     <span className="jd-business-meta">{meta}</span>
                   </button>
@@ -562,6 +599,7 @@ export function BusinessesHub({
                       onEditBusiness={(target) => setFormState({ mode: "edit", row: target })}
                       onToggleArchive={canManageBusinesses ? toggleBusinessArchive : undefined}
                       onDeleteBusiness={canManageBusinesses ? deleteBusiness : undefined}
+                      canSetUpBlueprint={Boolean(onAdoptBlueprint)}
                     />
                   )}
                 </li>
@@ -582,6 +620,7 @@ export function BusinessesHub({
             : blueprintCount > 0
               ? `${blueprintCount} planned ${blueprintCount === 1 ? "business" : "businesses"} from Operations blueprints plus your current workspace.`
               : "Your current workspace. Registered businesses and Operations blueprints appear here."}
+          {blueprintCount > 0 && onAdoptBlueprint ? " Tap a planned business to set it up for chats." : ""}
         </p>
       </div>
 

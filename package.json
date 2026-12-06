@@ -63,6 +63,7 @@
     "test:workforce-control-centre": "node --experimental-strip-types --test scripts/test-workforce-control-centre.mjs scripts/test-workforce-team-budgets.mjs",
     "test:agent-recommendations": "node --test scripts/test-agent-recommendations.mjs",
     "test:businesses": "node --test scripts/test-businesses-hub.mjs",
+    "test:geometry-layout": "node scripts/test-soft-geometry-layout.mjs",
     "test:chat-attachments": "node --test scripts/test-chat-attachments.mjs",
     "test:jd-edge-contract": "node --experimental-strip-types --test scripts/test-jd-edge-deployment-contract.mjs scripts/test-jd-chat-attachments-service.mjs scripts/test-jd-project-business-service.mjs",
     "test:projects-hub": "node --test scripts/test-projects-hub.mjs",
