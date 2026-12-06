@@ -75,7 +75,11 @@ export function hireCreateArguments(payload, actorId) {
   };
 }
 
-export async function handleSpecialistHires({ payload, admin, actorId, profile, json, enabled = false, wakeWorker = null }) {
+/**
+ * @param {{ payload: any, admin: any, actorId: string, profile: any, json: (body: any, status?: number) => any,
+ *   enabled?: boolean, wakeWorker?: () => void }} options
+ */
+export async function handleSpecialistHires({ payload, admin, actorId, profile, json, enabled = false, wakeWorker = () => {} }) {
   if (!["owner", "admin", "manager"].includes(profile?.role) || profile?.id !== actorId || !profile?.school_id) {
     return json({ error: "Workspace membership required" }, 403);
   }
@@ -95,7 +99,7 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       const { data, error } = await admin.rpc("jd_specialist_hire_dispatch", { p_hire: hireId });
       if (error || !data) return null;
       if (data.outcome === "dispatched") {
-        try { wakeWorker?.(); } catch { /* the per-minute tick wakes the worker regardless */ }
+        try { wakeWorker(); } catch { /* the per-minute tick wakes the worker regardless */ }
       }
       return data;
     } catch {
