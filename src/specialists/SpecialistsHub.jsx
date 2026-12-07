@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageSquare, Pause, Play, Square, X } from "lucide-react";
+import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, MessageSquare, Pause, Play, Square, TimerOff, Users, X } from "lucide-react";
 import { supabase } from "../supabaseClient.js";
 import { useConfirm } from "../contexts/confirm.jsx";
 import {
@@ -7,9 +7,14 @@ import {
   formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRequest, hireStatus,
   hiringUnavailableNotice, isWorking, rosterEntry, roundOptions, scheduleSummary, usageSummary, validateBrief,
 } from "./hire-plan.mjs";
+import {
+  RUNS_COLLAPSED, RUN_FILTERS, filterRuns, formatPast, isActiveRun, isTeamRun, normaliseRuns, runCounts, runMembers,
+  runMeta, runSource, runStatus, runTitle, runsSummary,
+} from "./run-feed.mjs";
 import "./specialists.css";
 
-// While a round runs (or the first one is starting) the list refreshes itself.
+// While a round or run is working (or a first round is starting) the page
+// refreshes itself.
 const POLL_MS = 15000;
 
 const newRequestId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -87,6 +92,103 @@ function HireCard({ hire, onOpenChat, onChange, busy }) {
         </div>
       )}
     </li>
+  );
+}
+
+// The palette is monochrome, so a run's status is told apart by shape: a
+// pulsing dot while it works, then a glyph. The label always says it in words.
+const RUN_GLYPHS = Object.freeze({
+  queued: Clock, finished: CircleCheck, time_limit: TimerOff, partial: CircleDashed, failed: CircleAlert, cancelled: Ban, unknown: CircleHelp,
+});
+
+function RunCard({ run, onOpenChat }) {
+  const team = isTeamRun(run);
+  const entry = team ? null : rosterEntry(run.specialistRole);
+  const status = runStatus(run);
+  const title = runTitle(run);
+  const members = runMembers(run);
+  const Glyph = RUN_GLYPHS[run.status];
+  return (
+    <li className="jd-run-card" data-tone={status.tone} data-status={run.status}>
+      <div className="jd-run-top">
+        {team
+          ? <span className="jd-specialist-avatar is-team" aria-hidden="true"><Users size={18} /></span>
+          : <Avatar entry={entry} />}
+        <div className="jd-run-heading">
+          <h3>
+            <span>{title}</span>
+            {/* The source line says "Team run" or "Team plan" in words. */}
+            {team && <span className="jd-run-badge" aria-hidden="true">Team</span>}
+          </h3>
+          <p className="jd-run-source">{runSource(run)}</p>
+        </div>
+        <p className="jd-run-status">
+          {Glyph ? <Glyph className="jd-run-glyph" size={15} strokeWidth={2.25} aria-hidden="true" /> : <span className="jd-hire-dot" aria-hidden="true" />}
+          {status.label}
+        </p>
+      </div>
+      {run.task && <p className="jd-run-task">{run.task}</p>}
+      <p className="jd-run-meta">{runMeta(run)}</p>
+      {status.detail && <p className="jd-run-detail">{status.detail}</p>}
+      {members && <p className="jd-run-detail">{members}</p>}
+      {run.conversationId && (
+        <div className="jd-run-actions">
+          <button type="button" className="jd-hire-btn" onClick={() => onOpenChat?.({ id: run.conversationId, business_id: run.businessId })}
+            aria-label={`Open chat for ${title}${run.roundNumber ? `, round ${run.roundNumber}` : ""}, ${formatPast(run.createdAt)}`}>
+            <MessageSquare size={15} aria-hidden="true" /> <span>Open chat</span>
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+// Every specialist and team run: approved once in a chat, each round of a
+// hire, team plans and team runs. Work in progress first, then the newest.
+function RunsSection({ runs, total, loading, onOpenChat }) {
+  const [filter, setFilter] = useState("all");
+  const [expanded, setExpanded] = useState(false);
+  const counts = runCounts(runs || []);
+  const showFilter = counts.specialists > 0 && counts.teams > 0;
+  const visible = filterRuns(runs || [], showFilter ? filter : "all");
+  const shown = expanded ? visible : visible.slice(0, RUNS_COLLAPSED);
+  return (
+    <section className="jd-specialists-section jd-run-feed" aria-labelledby="jd-run-feed-title" aria-busy={loading && !runs ? "true" : undefined}>
+      <div className="jd-run-feed-head">
+        <div className="jd-run-feed-intro">
+          <h2 className="jd-specialists-heading" id="jd-run-feed-title">Specialist and team runs</h2>
+          {runs && runs.length > 0 && <p className="jd-run-feed-summary">{runsSummary(runs, total)}</p>}
+        </div>
+        {showFilter && (
+          <div className="jd-run-filter" role="group" aria-label="Show runs">
+            {RUN_FILTERS.map((option) => (
+              <button key={option.id} type="button" aria-pressed={filter === option.id} className={filter === option.id ? "is-selected" : ""}
+                onClick={() => setFilter(option.id)}>
+                {option.label} <span className="jd-run-count">{counts[option.id]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {!runs && <p className="jd-specialists-foot" role="status">Loading runs…</p>}
+      {runs && runs.length === 0 && (
+        <p className="jd-run-feed-empty">No runs yet. When you approve a specialist in a chat, hire one here or plan work with a team, each run appears here with its status and its chat.</p>
+      )}
+      {shown.length > 0 && (
+        <ul className="jd-run-list" id="jd-run-list">
+          {shown.map((run) => <RunCard key={run.id} run={run} onOpenChat={onOpenChat} />)}
+        </ul>
+      )}
+      {visible.length > RUNS_COLLAPSED && (
+        <button type="button" className="jd-hire-btn jd-run-feed-more" aria-expanded={expanded} aria-controls="jd-run-list"
+          onClick={() => setExpanded((value) => !value)}>
+          {expanded ? "Show fewer" : `Show all ${visible.length} runs`}
+        </button>
+      )}
+      {runs && total > runs.length && expanded && (
+        <p className="jd-specialists-foot">Showing the latest {runs.length} of {total.toLocaleString("en-GB")} runs. Older runs stay in their chats.</p>
+      )}
+    </section>
   );
 }
 
@@ -251,6 +353,9 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
   const [busyHire, setBusyHire] = useState(null);
   const changeRequests = useRef(new Map());
   const hires = state.hiring?.hires || [];
+  // null until the server sends runs (before its database update, it doesn't).
+  const runs = useMemo(() => normaliseRuns(state.hiring?.runs), [state.hiring]);
+  const runsTotal = Number.isInteger(state.hiring?.runs_total) ? state.hiring.runs_total : runs?.length || 0;
 
   const load = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setState((current) => ({ ...current, loading: true, error: "" }));
@@ -264,7 +369,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-  const live = hires.some((hire) => isWorking(hire) || (hire.status === "active" && !hire.last_round));
+  const live = hires.some((hire) => isWorking(hire) || (hire.status === "active" && !hire.last_round)) || Boolean(runs?.some(isActiveRun));
   useEffect(() => {
     if (!live) return undefined;
     const timer = setInterval(() => { void load({ quiet: true }); }, POLL_MS);
@@ -343,6 +448,10 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
               ))}
             </ul>
           </section>
+        )}
+
+        {!state.unavailable && (runs || (state.loading && !state.hiring && !state.error)) && (
+          <RunsSection runs={runs} total={runsTotal} loading={state.loading} onOpenChat={onOpenChat} />
         )}
 
         <section className="jd-specialists-section" aria-labelledby="jd-roster-title">

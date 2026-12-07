@@ -3,7 +3,9 @@
 // whose database half of the release is missing (named as such, then
 // re-checked in place once it lands), a manager
 // who can see but not approve, a failed approval retried without creating a
-// second hire, and the Stop confirmation.
+// second hire, the Stop confirmation, and every specialist and team run
+// (filters, show all, opening a run's chat, the empty list, and the list's
+// absence before its database update).
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from "node:fs";
@@ -68,10 +70,10 @@ const HIRE = { hire_id: "hire-1", status: "active", specialist_role: "software_e
   cadence: "weekly", round_seconds: 3600, daily_cap_seconds: 3600, ends_at: "2027-01-05T09:00:00Z", next_run_at: "2026-12-13T09:00:00Z", used_today_seconds: 0,
   conversation_id: "conv-1", last_round: { round_number: 2, run_status: "completed" }, updated_at: "2026-12-06T09:00:00Z" };
 
-async function render(env, impl, { withConfirm = false, notify = () => {} } = {}) {
+async function render(env, impl, { withConfirm = false, notify = () => {}, onOpenChat = () => {} } = {}) {
   const calls = [];
   globalThis.__jdInvokeImpl = async (name, options) => { calls.push(options.body); return impl(options.body, calls); };
-  const hub = React.createElement(SpecialistsHub, { businesses: [], notify, onOpenChat: () => {} });
+  const hub = React.createElement(SpecialistsHub, { businesses: [], notify, onOpenChat });
   act(() => env.root.render(withConfirm ? React.createElement(ConfirmProvider, null, hub) : hub));
   await flush();
   return calls;
@@ -199,4 +201,100 @@ test("stopping a hire asks first; cancelling sends nothing", async () => {
     assert.equal(document.querySelector(".jd-hire-status").textContent, "Stopped");
     assert.deepEqual(notes, ["Frontend Developer Agent has stopped."]);
   } finally { env.cleanup(); }
+});
+
+// Runs as jd_specialist_run_feed sends them: work in progress first, then the newest.
+const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+const RUNS = [
+  { id: "p:live", kind: "specialist", status: "running", specialist_role: "security_reviewer", task: "Review how we store pupil data and list the risks to fix first.", created_at: ago(3), started_at: ago(3), allocated_seconds: 1800, billable: true, conversation_id: "conv-live" },
+  { id: "p:round", kind: "hire_round", status: "finished", specialist_role: "software_engineer", hire_id: "hire-1", round_number: 1, task: "Turn our attendance app idea into screens", created_at: ago(70), used_seconds: 3, billable: true, conversation_id: "conv-hire", business_id: "biz-1", business_name: "Nexus Technologies Nigeria" },
+  { id: "p:failed", kind: "specialist", status: "failed", outcome: "run_ended_before_start", specialist_role: "software_engineer", task: "Architecture, data model and a staged build plan.", created_at: ago(1500), used_seconds: 0, billable: true, conversation_id: "conv-2" },
+  { id: "t:plan", kind: "team_plan", status: "finished", team_name: "Market Research & Strategy Team", team_size: 2, task: "So let's use the research specialist to research the market.", created_at: ago(2500), used_seconds: 93, billable: false, conversation_id: "conv-3" },
+  { id: "p:lead", kind: "team", status: "failed", outcome: "run_ended_before_start", specialist_role: "software_engineer", team_name: "Full Product Launch Team", task: "Coordinate a structured plan using the Full Product Launch Team.", created_at: ago(9000), used_seconds: 0, billable: true, conversation_id: "conv-4" },
+  { id: "w:squad", kind: "team", status: "partial", outcome: "some_members_failed", team_name: "Launch Squad", team_size: 2, members: [{ name: "Market Research Analyst", status: "report_returned" }, { name: "Finance & Forecast Analyst", status: "failed" }], task: "Size the Lagos market.", created_at: ago(9500), billable: false, conversation_id: "conv-5" },
+  { id: "s:old", kind: "specialist", status: "finished", specialist_role: "finance_analyst", task: "Use agents", created_at: ago(20000), used_seconds: 16, billable: false, conversation_id: null },
+];
+const titles = () => [...document.querySelectorAll(".jd-run-card h3")].map((h) => h.textContent.trim());
+
+test("every specialist and team run is listed with its status, when it ran, and its chat", async () => {
+  const env = setupDom();
+  try {
+    const opened = [];
+    await render(env, (body) => (body.action === "agent.hire.list" ? listing({ runs: RUNS, runs_total: 31 }) : failure("unexpected")), { onOpenChat: (chat) => opened.push(chat) });
+    const section = document.querySelector('section[aria-labelledby="jd-run-feed-title"]');
+    assert.ok(section, "the runs have their own section");
+    assert.equal(document.getElementById("jd-run-feed-title").textContent, "Specialist and team runs");
+    const order = [...document.querySelectorAll(".jd-specialists-section h2")].map((h) => h.id);
+    assert.deepEqual(order, ["jd-run-feed-title", "jd-roster-title"], "runs come before the roster");
+    assert.equal(section.querySelector(".jd-run-feed-summary").textContent, "31 runs · 1 working now", "the summary counts every run, not just those loaded");
+    assert.deepEqual(titles(), ["Security Review Agent", "Frontend Developer Agent", "Frontend Developer Agent", "Market Research & Strategy TeamTeam", "Full Product Launch TeamTeam"], "five runs show at first");
+    const cards = [...document.querySelectorAll(".jd-run-card")];
+    assert.deepEqual(cards.map((card) => card.dataset.tone), ["working", "done", "attention", "done", "attention"]);
+    assert.deepEqual(cards.map((card) => card.querySelector(".jd-run-status").textContent), ["Working now", "Finished", "Didn't finish", "Finished", "Didn't finish"]);
+    assert.equal(cards[1].querySelector(".jd-run-source").textContent, "Hired · round 1");
+    assert.match(cards[1].querySelector(".jd-run-meta").textContent, /^Today at \d\d:\d\d · 3 s of specialist time · Nexus Technologies Nigeria$|^Yesterday at \d\d:\d\d · 3 s of specialist time · Nexus Technologies Nigeria$/);
+    assert.equal(cards[2].querySelector(".jd-run-detail").textContent, "It stopped before the specialist started, so no time was used.");
+    assert.equal(cards[3].querySelector(".jd-run-source").textContent, "Team plan by JD · 2 specialists");
+    assert.equal(cards[3].querySelector(".jd-run-badge").textContent, "Team");
+    assert.equal(cards[4].querySelector(".jd-run-source").textContent, "Team run · led by Frontend Developer Agent");
+    assert.match(cards[0].querySelector(".jd-run-meta").textContent, /^Started (today|yesterday) at /);
+    const names = [...section.querySelectorAll(".jd-run-actions button")].map((b) => b.getAttribute("aria-label"));
+    assert.equal(new Set(names).size, names.length, `each Open chat button has its own name: ${names}`);
+    assert.ok(names.every((name) => name.startsWith("Open chat for ")), "the name starts with the visible label");
+    assert.match(names[1], /^Open chat for Frontend Developer Agent, round 1, /);
+    act(() => Simulate.click(cards[1].querySelector(".jd-run-actions button")));
+    assert.deepEqual(opened, [{ id: "conv-hire", business_id: "biz-1" }], "Open chat goes to the run's chat and its business");
+  } finally { env.cleanup(); }
+});
+
+test("runs filter by specialists and teams, and Show all reveals the rest", async () => {
+  const env = setupDom();
+  try {
+    await render(env, (body) => (body.action === "agent.hire.list" ? listing({ runs: RUNS, runs_total: RUNS.length }) : failure("unexpected")));
+    const group = document.querySelector('[role="group"][aria-label="Show runs"]');
+    const buttons = [...group.querySelectorAll("button")];
+    assert.deepEqual(buttons.map((b) => b.textContent.replace(/\s+/g, " ").trim()), ["All 7", "Specialists 4", "Teams 3"]);
+    assert.deepEqual(buttons.map((b) => b.getAttribute("aria-pressed")), ["true", "false", "false"]);
+    const more = byText(".jd-run-feed-more", "Show all 7 runs");
+    assert.equal(more.getAttribute("aria-expanded"), "false");
+    assert.equal(more.getAttribute("aria-controls"), "jd-run-list");
+    act(() => Simulate.click(more));
+    assert.equal(document.querySelectorAll(".jd-run-card").length, 7);
+    const squad = [...document.querySelectorAll(".jd-run-card")][5];
+    assert.equal(squad.querySelector(".jd-run-status").textContent, "Partly finished");
+    assert.match(squad.textContent, /Market Research Analyst: report back · Finance & Forecast Analyst: no report/);
+    const legacy = [...document.querySelectorAll(".jd-run-card")][6];
+    assert.equal(legacy.querySelector(".jd-run-source").textContent, "From a chat");
+    assert.match(legacy.querySelector(".jd-run-meta").textContent, / · took 16 s$/, "an older run without a price shows how long it took");
+    assert.equal(legacy.querySelector(".jd-run-actions"), null, "a run whose chat is gone has no Open chat button");
+    act(() => Simulate.click(byText(".jd-run-feed-more", "Show fewer")));
+    assert.equal(document.querySelectorAll(".jd-run-card").length, 5);
+    act(() => Simulate.click(buttons[2]));
+    assert.deepEqual(buttons.map((b) => b.getAttribute("aria-pressed")), ["false", "false", "true"]);
+    assert.deepEqual(titles(), ["Market Research & Strategy TeamTeam", "Full Product Launch TeamTeam", "Launch SquadTeam"]);
+    assert.equal(document.querySelector(".jd-run-feed-more"), null, "three team runs need no Show all");
+    act(() => Simulate.click(buttons[1]));
+    assert.deepEqual(titles(), ["Security Review Agent", "Frontend Developer Agent", "Frontend Developer Agent", "Finance & Forecast Analyst"]);
+  } finally { env.cleanup(); }
+});
+
+test("no runs yet is said plainly; before its database update the section stays out of the way", async () => {
+  const env = setupDom();
+  try {
+    await render(env, (body) => (body.action === "agent.hire.list" ? listing({ runs: [], runs_total: 0 }) : failure("unexpected")));
+    assert.match(document.querySelector(".jd-run-feed-empty").textContent, /^No runs yet\. When you approve a specialist in a chat, hire one here or plan work with a team/);
+    assert.equal(document.querySelector('[role="group"][aria-label="Show runs"]'), null, "nothing to filter");
+    assert.equal(document.querySelector(".jd-run-feed-summary"), null);
+  } finally { env.cleanup(); }
+  const older = setupDom();
+  try {
+    await render(older, (body) => (body.action === "agent.hire.list" ? listing({ hires: [HIRE] }) : failure("unexpected")));
+    assert.equal(document.querySelector(".jd-run-feed"), null, "a server without the run list shows no runs section");
+    assert.ok(document.querySelector(".jd-hire-card"), "hires still show");
+  } finally { older.cleanup(); }
+  const unavailable = setupDom();
+  try {
+    await render(unavailable, () => failure("Unsupported action"));
+    assert.equal(document.querySelector(".jd-run-feed"), null, "an older server shows its notice, not an empty runs list");
+  } finally { unavailable.cleanup(); }
 });

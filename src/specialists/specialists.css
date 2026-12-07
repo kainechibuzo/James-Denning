@@ -58,19 +58,72 @@
 .jd-hire-heading h3 { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.35; color: var(--jd-ink-heading, #1b1e24); }
 .jd-hire-status { display: flex; align-items: center; gap: 7px; margin: 2px 0 0; font-size: 12.5px; font-weight: 600; color: var(--jd-ink, #22252b); }
 .jd-hire-dot { width: 8px; height: 8px; flex: 0 0 8px; background: var(--jd-ink-muted, #62636b); }
-.jd-hire-card[data-tone='working'] .jd-hire-dot { background: var(--jd-brass, #9a7b3f); animation: jd-hire-pulse 1.3s ease-in-out infinite; }
+:is(.jd-hire-card, .jd-run-card)[data-tone='working'] .jd-hire-dot { background: var(--jd-brass, #9a7b3f); animation: jd-hire-pulse 1.3s ease-in-out infinite; }
 .jd-hire-card[data-tone='waiting'] .jd-hire-dot { background: var(--jd-brass, #9a7b3f); }
 .jd-hire-card[data-tone='attention'] .jd-hire-dot { background: var(--jd-rule-red, #8d2f26); }
 .jd-hire-card[data-tone='paused'] .jd-hire-dot,
 .jd-hire-card[data-tone='ended'] .jd-hire-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--jd-ink-muted, #62636b); }
 @keyframes jd-hire-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .jd-hire-card[data-tone='working'] .jd-hire-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.jd-hire-card, .jd-run-card)[data-tone='working'] .jd-hire-dot { animation: none; } }
 .jd-hire-brief {
   margin: 2px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--jd-ink, #22252b);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
 .jd-hire-meta, .jd-hire-detail { margin: 0; font-size: 12px; line-height: 1.5; color: var(--jd-ink-muted, #62636b); }
 .jd-hire-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+
+/* Specialist and team runs: every run, work in progress first, then the
+   newest. The same paper card as a hire, a little tighter; the status sits
+   beside the name, and under it on phones. */
+.jd-run-feed-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.jd-run-feed-intro { display: grid; gap: 4px; min-width: 0; }
+.jd-run-feed-summary { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--jd-ink-muted, #62636b); font-variant-numeric: tabular-nums; }
+.jd-run-feed-empty { margin: 0; max-width: 62ch; font-size: 13px; line-height: 1.6; color: var(--jd-ink-muted, #62636b); }
+.jd-run-filter { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.jd-run-filter button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; border: 0; cursor: pointer;
+  background: transparent; color: var(--jd-ink, #22252b);
+  box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.16));
+  font-family: inherit; font-size: 12.5px; font-weight: 600;
+}
+.jd-run-filter button:hover:not(.is-selected) { background: color-mix(in oklab, var(--jd-ink, #22252b) 6%, transparent); }
+.jd-run-filter button.is-selected { background: var(--jd-navy-deep, #1e2a52); color: var(--jd-on-navy, #f8f5ef); box-shadow: none; }
+.jd-run-filter button:focus-visible { outline: 2px solid var(--jd-brass, #9a7b3f); outline-offset: 2px; }
+.jd-run-count { font-weight: 500; font-variant-numeric: tabular-nums; }
+.jd-run-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.jd-run-card {
+  display: grid; gap: 6px; padding: 16px 20px; border: 0;
+  background: var(--jd-surface-raised, var(--jd-paper-raised, #fcfaf5));
+  box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)), var(--qg-lift, 0 1px 2px rgba(0, 0, 0, 0.04));
+}
+.jd-run-top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: 'avatar heading status'; align-items: center; gap: 2px 12px; }
+.jd-run-top > .jd-specialist-avatar { grid-area: avatar; }
+.jd-run-heading { grid-area: heading; min-width: 0; }
+.jd-run-heading h3 {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0;
+  font-size: 14.5px; font-weight: 650; line-height: 1.35; color: var(--jd-ink-heading, #1b1e24); overflow-wrap: anywhere;
+}
+.jd-run-badge {
+  display: inline-flex; align-items: center; padding: 2px 9px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.5;
+  color: var(--jd-ink, #22252b); background: color-mix(in oklab, var(--jd-ink, #22252b) 7%, transparent);
+  box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12));
+}
+.jd-run-source { margin: 1px 0 0; font-size: 12px; line-height: 1.45; color: var(--jd-ink-muted, #62636b); }
+.jd-run-status { grid-area: status; display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--jd-ink, #22252b); white-space: nowrap; }
+.jd-run-status .jd-hire-dot { flex: 0 0 8px; }
+.jd-run-glyph { flex: 0 0 15px; color: var(--jd-ink-heading, #1b1e24); }
+.jd-run-card[data-tone='attention'] .jd-run-glyph { color: var(--jd-rule-red, #8d2f26); }
+.jd-run-card:is([data-tone='partial'], [data-tone='waiting']) .jd-run-glyph { color: var(--jd-brass, #9a7b3f); }
+.jd-run-card[data-tone='ended'] .jd-run-glyph { color: var(--jd-ink-muted, #62636b); }
+.jd-run-task {
+  margin: 4px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--jd-ink, #22252b);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.jd-run-meta, .jd-run-detail { margin: 0; font-size: 12px; line-height: 1.5; color: var(--jd-ink-muted, #62636b); overflow-wrap: anywhere; }
+.jd-run-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.jd-run-feed-more { justify-self: start; }
+.jd-specialist-avatar.is-team svg { display: block; }
 
 /* Buttons: quiet pills with a hairline ring; the primary one is navy. */
 .jd-hire-btn {
@@ -135,12 +188,17 @@
 .jd-hire-footer .jd-hub-primary-btn { min-height: 44px; padding: 10px 20px; justify-content: center; }
 .jd-hire-footer .jd-hub-primary-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
+@media (max-width: 560px) {
+  .jd-run-top { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: 'avatar heading' 'avatar status'; }
+  .jd-run-status { white-space: normal; }
+}
 @media (max-width: 760px) {
   .jd-specialist-roster, .jd-hire-list { grid-template-columns: 1fr; }
   .jd-hire-footer > * { flex: 1 1 140px; }
 }
 @media (max-width: 420px) {
   .jd-hire-card { padding: 16px 16px 18px; }
+  .jd-run-card { padding: 14px 16px 16px; }
   /* Phones: the chat is the main action on its own row; pause/resume and
      stop share the row under it. */
   .jd-hire-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
