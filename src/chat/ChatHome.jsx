@@ -242,7 +242,11 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   };
 
   const loadConversation = async (id, before = null) => {
-    if (!id || sending) return;
+    // While a message is still being sent, opening a *different* chat goes
+    // ahead (the send finishes in the background and only updates the chat it
+    // came from); reloading the same chat or paging back waits for the send.
+    // Before, any tap on another chat during a send was silently ignored.
+    if (!id || (sending && (before || id === (conversationIdRef.current || conversationId)))) return;
     setError("");
     const version=before?conversationSequence.current:++conversationSequence.current;
     if(before)setEarlierLoading(true);

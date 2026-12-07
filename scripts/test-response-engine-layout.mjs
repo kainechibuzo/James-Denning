@@ -66,6 +66,8 @@ try{for(const width of [320,708,1280]){
  await page.getByText('Market Research Analyst: your quote',{exact:true}).waitFor();
  // One tap approves and queues the run; the internal hand-off instruction is
  // sent verbatim to the server but shown in the thread as a compact event.
+ // The send is held open so the next step really happens mid-send.
+ await page.evaluate(()=>{window.__holdSubmit=true;});
  await page.getByRole('button',{name:'Approve & run',exact:true}).click();
  await page.locator('.jd-control-chip').filter({hasText:'Approved: Market Research Analyst · up to 15 min'}).waitFor();
  assert.equal(await page.getByText('[JD APPROVED SPECIALIST RUN]',{exact:false}).count(),0,'no raw control prompt in the thread');
@@ -75,8 +77,15 @@ try{for(const width of [320,708,1280]){
  // December 2026 regression: a short follow-up ("An attendance saas") under a
  // task-list reply. Task lists render as read-only to-do rings, a failed quote
  // explains itself under a straight rule, and the retry sends a full brief.
+ // Opening another chat while that send is still in flight goes ahead (it
+ // used to be silently ignored), and the late send result stays in its own chat.
+ assert.equal(await page.evaluate(()=>typeof window.__releaseSubmit),'function','the approved send is still in flight');
  await open('Attendance SaaS');
  await page.getByRole('heading',{name:/^Go deeper with a /}).waitFor();
+ await page.evaluate(()=>window.__releaseSubmit());
+ // The quote button is disabled while any send is in flight: enabled again means the send finished.
+ await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()==='Get exact quote');return Boolean(b&&!b.disabled);});
+ assert.equal(await page.locator('.jd-control-chip').filter({hasText:'Approved: Market Research Analyst'}).count(),0,'the late send does not leak into the opened chat');
  const tasks=await page.locator('.jd-markdown li.jd-task-item').evaluateAll(items=>items.map(li=>({text:li.textContent,done:li.classList.contains('is-done'),list:getComputedStyle(li).listStyleType,mark:li.querySelector('.jd-task-mark').getBoundingClientRect().width})));
  assert.equal(tasks.length,3,'three task-list items');
  assert.deepEqual(tasks.map(t=>t.done),[false,true,false]);
