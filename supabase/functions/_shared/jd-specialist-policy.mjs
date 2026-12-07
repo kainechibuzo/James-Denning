@@ -6,15 +6,19 @@
 export const SPECIALIST_ROLES = Object.freeze([
   Object.freeze({
     id: "software_engineer",
-    name: "Software Engineer",
+    name: "Frontend Developer",
     displayLabel: "Frontend Developer Agent",
     shortCode: "</>",
     estMinutes: 30,
-    whenToCall: "Software architecture, frontend/backend implementation planning, debugging, repository code review, technical specifications and SaaS/website builds.",
-    whenNotToCall: "Simple syntax questions, single-sentence conceptual explanations, or unapproved live code changes.",
+    whenToCall: "Web and mobile app frontends: screens and routes, user flows, reusable components, screen states, forms and validation, accessibility, offline use and speed on low-end phones, starter code and a build checklist.",
+    whenNotToCall: "Backend servers, database design or infrastructure on their own, simple syntax questions, or unapproved live code changes.",
     signals: [
-      /\b(debug|implement|codebase|architecture|software build|technical review|frontend|backend|website|saas|landing page|api design|database schema|refactor|app)\b/i,
+      /\b(frontend|front-end|front end|website|web app|webapp|mobile app|landing page|user interface|ui|react(?:\.js|js| native)|next\.?js|vue|flutter|pwa|saas|app)\b/i,
     ],
+    // Server-side work on its own is not frontend work: a request that only
+    // names these scores one point lower, so "plan the backend for my SaaS"
+    // is not offered a frontend pass.
+    avoid: /\b(backend|back-end|database schema|data model|api design|server architecture|infrastructure|devops)\b/i,
   }),
   Object.freeze({
     id: "research_analyst",
@@ -120,7 +124,7 @@ const DIRECT_HANDLING_PATTERNS = [
  * genuine request that happens to start with a question word ("can you research
  * our pricing?") still routes to specialist work.
  */
-const AGENT_SUBJECT = /\b(agents?|specialists?|ai\s+employees?|workforce|research\s+analyst|finance\s+analyst|business\s+advisor|operations\s+planner|product\s+designer|software\s+engineer|security\s+reviewer|quality\s+assurance)\b/i;
+const AGENT_SUBJECT = /\b(agents?|specialists?|ai\s+employees?|workforce|research\s+analyst|finance\s+analyst|business\s+advisor|operations\s+planner|product\s+designer|software\s+engineer|frontend\s+developer|front-end\s+developer|security\s+reviewer|quality\s+assurance)\b/i;
 const CAPABILITY_SHAPE = /\b(what\s+can|what\s+does|what\s+do|how\s+does|how\s+do|who\s+is|who\s+are|tell\s+me\s+about|explain|describe|what\s+is|what\s+are|which\s+(agents?|specialists?)|what\s+tools|capabilit(?:y|ies)|good\s+at|when\s+should\s+i\s+use|sounds?\s+(?:nice|good|interesting|useful)|worth\s+(?:using|it)|is\s+(?:it|that)\s+(?:any\s+)?(?:good|useful|worth))\b/i;
 
 /**
@@ -208,7 +212,7 @@ export function assessSpecialistNeed(prompt, options = {}) {
     name: role.name,
     displayLabel: role.displayLabel,
     whenToCall: role.whenToCall,
-    score: countPatternMatches(value, role.signals),
+    score: countPatternMatches(value, role.signals) - (role.avoid && role.avoid.test(value) ? 1 : 0),
   }))
     .filter((role) => role.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -272,8 +276,8 @@ export const SPECIALIST_DECISION_POLICY = [
   "     * research_analyst (Research Analyst): market sizing, competitor breakdowns, customer demand, pricing benchmarks and evidence synthesis.",
   "     * finance_analyst (Finance Analyst): financial models, cash-flow forecasts, unit economics, margin/runway analysis and budget reconciliation.",
   "     * operations_planner (Operations Planner): rollout sequencing, SOPs, logistics/dispatch workflows, SLAs and cross-department dependencies.",
-  "     * product_designer (Product Designer): user journeys, UX flows, wireframes, responsive usability and WCAG accessibility criteria.",
-  "     * software_engineer (Software Engineer): system architecture, frontend/backend implementation plans, debugging and connected repository code review.",
+  "     * product_designer (Product Designer): user journeys, UX flows, wireframes, screen wording, usability and WCAG accessibility criteria (design, not code).",
+  "     * software_engineer (Frontend Developer): web and mobile app frontends: screens and routes, user flows, components, screen states, forms, accessibility, offline use and speed on low-end phones, starter code. Backend and database design stay in your own answer.",
   "     * security_reviewer (Security Reviewer): threat models, permissions, tenant isolation, RLS boundaries, secrets and abuse cases.",
   "     * quality_assurance (Quality Assurance Analyst): test plans, regression matrices, edge cases and release acceptance criteria.",
   "   - For broad objectives spanning several disciplines (for example launching a SaaS product, validating and pricing a new venture, or designing and auditing an operational rollout), cover every discipline yourself in one integrated deliverable. If the user wants help organising the work, you may suggest a small specialist team (2-4 complementary roles) and which part each would deepen, as a suggestion rather than a gate.",
@@ -287,7 +291,7 @@ export const SPECIALIST_DECISION_POLICY = [
  * The user sees the specialist's whole report next to JD's reply, so JD's
  * reply adds its own view instead of restating the report a second time.
  */
-export const SPECIALIST_REPORT_REPLY_RULE = "The user sees the specialist's full report in the chat next to your reply, so do not restate, summarise section by section or reformat it. Reply in at most about 120 words: what you would act on first, anything in the report you disagree with or that needs checking, and one question about the next step.";
+export const SPECIALIST_REPORT_REPLY_RULE = "The user sees the specialist's full report in the chat next to your reply, so do not restate, summarise section by section or reformat it. Reply in at most about 120 words: what you would act on first, anything in the report you disagree with or that needs checking, and one question about the next step. If the specialist's result lists parts of the approved brief as missing, name those parts plainly and offer to cover them.";
 
 /**
  * Per-turn triage hint injected into JD's runtime instructions based on the
@@ -307,4 +311,97 @@ export function buildTurnSpecialistGuidance(prompt, options = {}) {
   const names = assessment.matchedSpecialists.map((s) => `${s.name} (${s.id})`).join(", ");
   const team = assessment.mode === "team";
   return `Current turn specialist triage: ${team ? "MULTI-SPECIALIST OBJECTIVE" : "SINGLE-SPECIALIST DEPTH"} — matched role(s): ${names}. Deliver the complete ${team ? "integrated deliverable covering each of these disciplines" : "deliverable"} yourself in this reply: the real analysis, numbers, plan or draft, not a description of what a specialist would do. Unless an approved specialist proposal is linked to this run, do not call delegate_to_specialist_agent. Afterwards you may add one closing line offering ${team ? "the matching specialists for deeper passes" : assessment.primary?.name + " for a deeper, independent pass"} if that would add real value.`;
+}
+
+// ---------------------------------------------------------------------------
+// Specialist offers: what each specialist is quoted for.
+//
+// The chat's offer card and quote brief (what the user approves) and the
+// server's instructions and report check (what the specialist is told and
+// whether it did it) all use these titles, summaries and numbered
+// deliverables. December 2026: the "Frontend Developer Agent" was quoted
+// "architecture, data model and a staged build plan" and returned a backend
+// memo. The detail behind each deliverable lives server-side in
+// jd-specialist-briefs.mjs, keyed by these names, so the chat bundle stays small.
+// ---------------------------------------------------------------------------
+
+const offer = (title, summary, deliverables) => Object.freeze({ title, summary, deliverables: Object.freeze(deliverables) });
+
+export const SPECIALIST_OFFERS = Object.freeze({
+  software_engineer: offer("Frontend Developer", "the app's screens, components, states, offline support and starter code", [
+    "Screens and routes",
+    "Key user flows",
+    "Component inventory",
+    "Screen states",
+    "Forms and validation",
+    "Data each screen needs",
+    "Offline use and performance on low-end phones",
+    "Accessibility",
+    "Starter code",
+    "Build checklist",
+  ]),
+  product_designer: offer("Product & UX Designer", "user journeys, key screens and accessibility checks", [
+    "Users and goals",
+    "User journeys",
+    "Key screens",
+    "Words on the screen",
+    "Usability risks and fixes",
+    "Accessibility checks",
+    "Acceptance criteria",
+  ]),
+  research_analyst: offer("Market Research Analyst", "market size, competitors, customer segments and pricing benchmarks", [
+    "Market size",
+    "Customer segments",
+    "Competitors",
+    "Pricing benchmarks",
+    "Demand signals and gaps",
+    "Sources to confirm",
+  ]),
+  business_advisor: offer("Business Strategy Advisor", "positioning, business-model trade-offs and a go-to-market brief", [
+    "Positioning",
+    "Business model options",
+    "Go-to-market plan",
+    "Targets and metrics",
+    "Risks and how to reduce them",
+    "Decisions needed now",
+  ]),
+  finance_analyst: offer("Finance & Forecast Analyst", "a cash-flow forecast, unit economics and break-even point", [
+    "Assumptions",
+    "Unit economics",
+    "12-month cash-flow forecast",
+    "Break-even point",
+    "Sensitivity",
+    "Funding need and runway",
+  ]),
+  operations_planner: offer("Operations Planner", "rollout steps, standard procedures and who does what", [
+    "Rollout plan",
+    "Who does what",
+    "Standard procedures",
+    "Dependencies and critical path",
+    "Service levels and controls",
+    "Launch readiness checklist",
+  ]),
+  security_reviewer: offer("Security Reviewer", "a threat model, access rules and data-safety checks", [
+    "What needs protecting",
+    "Threat model",
+    "Access rules",
+    "Data protection duties",
+    "Findings and fixes",
+    "Abuse cases",
+  ]),
+  quality_assurance: offer("Quality Assurance Analyst", "a test plan, edge cases and a launch checklist", [
+    "Test scope",
+    "Test cases",
+    "Edge cases",
+    "Regression checks",
+    "Acceptance criteria",
+    "Launch checklist",
+  ]),
+});
+
+/** "Deliver: 1) Screens and routes; 2) Key user flows; ..." — the numbered list a quote brief ends with. */
+export function specialistDeliverablesLine(role) {
+  const spec = Object.prototype.hasOwnProperty.call(SPECIALIST_OFFERS, role) ? SPECIALIST_OFFERS[role] : null;
+  if (!spec) return "";
+  return `Deliver: ${spec.deliverables.map((name, index) => `${index + 1}) ${name}`).join("; ")}.`;
 }

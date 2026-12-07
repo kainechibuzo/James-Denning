@@ -1,14 +1,15 @@
 import React from "react";
 import { renderMessageContent } from "./chat-renderers.jsx";
-import { formatSpecialistTime, specialistCostText } from "./agent-recommendations.mjs";
+import { formatSpecialistTime, specialistCostText, specialistCoverageText } from "./agent-recommendations.mjs";
 
 const known = (value) => value != null && value !== "" && Number.isFinite(Number(value));
 
 /**
  * A specialist's full report in the chat. It uses the roster name and badge
- * from the quote and the Specialists page, and an honest footer: what the
- * specialist could do, the time it used and what that comes to (specialist
- * time isn't charged while charging is switched off).
+ * from the quote and the Specialists page, and an honest footer: how much of
+ * the approved brief the report covers, what the specialist could do, the
+ * time it used and what that comes to (specialist time isn't charged while
+ * charging is switched off).
  */
 export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) {
   const seconds = known(usage?.elapsed_seconds) ? usage.elapsed_seconds : agent.seconds;
@@ -18,6 +19,7 @@ export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) 
     ...(typeof usage?.charging_enabled === "boolean" ? { chargingEnabled: usage.charging_enabled } : {}),
   });
   const facts = [
+    specialistCoverageText(agent.coverage),
     agent.scope === "reasoning_only_no_tools" ? "Reasoning only: no outside research and no actions taken" : "Scope recorded by JD",
     known(seconds) ? `${formatSpecialistTime(seconds)} of specialist time` : "",
     cost,

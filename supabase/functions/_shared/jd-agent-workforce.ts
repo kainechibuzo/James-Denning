@@ -14,6 +14,7 @@
 //   never spawn further agents (no recursion) or grant themselves permissions.
 // - Every deliverable is marked "requires JD verification" before completion.
 import { validateAgentDefinition } from "./jd-agent-registry.mjs";
+import { SPECIALIST_BRIEF_RULES, specialistContract } from "./jd-specialist-briefs.mjs";
 
 export const WORKFORCE_RELEASE_FLAG = "JD_AGENT_WORKFORCE_ENABLED";
 
@@ -88,31 +89,41 @@ const spec = (
   maxOutputTokens: 2500,
 });
 
+// A built-in specialist's charter and default sections come from the same
+// contract as its chat quote and report, so both execution paths ask the
+// same specialist for the same deliverables.
+const charterFor = (id: string): string => {
+  const contract = specialistContract(id);
+  if (!contract) return "";
+  const sections = contract.deliverables.map((item: { name: string }, index: number) => `${index + 1}. ${item.name}`).join("; ");
+  return `${contract.charter} Default sections (use the ones the task needs): ${sections}. Outside your role: ${contract.outOfScope}`;
+};
+
 /** The eight built-in specialists that can receive bounded assignments. */
 export const SPECIALIST_EXECUTION_ROLES: readonly SpecialistSpec[] = Object.freeze([
   spec("business_advisor", "Business Advisor",
-    "Assess strategic options, assumptions, risks and measurable decisions using approved business context.",
+    charterFor("business_advisor"),
     ["get_approved_business_context", "get_workspace_overview", "get_business_kpi_trends", "get_ai_workforce_catalogue"]),
   spec("research_analyst", "Research Analyst",
-    "Synthesise supplied evidence and authorised repository sources, separating facts from assumptions.",
+    charterFor("research_analyst"),
     ["search_connected_repository_code", "read_connected_repository_file", "list_connected_mcp_tools"]),
   spec("finance_analyst", "Finance Analyst",
-    "Analyse authorised financial records, explain assumptions and flag reconciliation or budget risks.",
+    charterFor("finance_analyst"),
     ["get_billing_snapshot", "get_business_expense_anomalies", "get_business_kpi_trends"]),
   spec("operations_planner", "Operations Planner",
-    "Turn supplied requirements into sequenced operational steps, dependencies, owners and controls.",
+    charterFor("operations_planner"),
     ["get_operations_intelligence", "get_workspace_overview", "get_organisation_departments"]),
   spec("product_designer", "Product Designer",
-    "Assess user journeys, accessibility, usability, responsive behaviour and acceptance criteria.",
+    charterFor("product_designer"),
     []),
-  spec("software_engineer", "Software Engineer",
-    "Review supplied technical context and authorised repository source; propose implementation architecture and test cases.",
+  spec("software_engineer", "Frontend Developer",
+    charterFor("software_engineer"),
     ["search_connected_repository_code", "read_connected_repository_file"]),
   spec("security_reviewer", "Security Reviewer",
-    "Assess threat boundaries, permissions, tenant isolation, secrets and abuse cases; report findings and mitigations.",
+    charterFor("security_reviewer"),
     ["search_connected_repository_code", "read_connected_repository_file", "list_connected_mcp_tools", "list_pending_approvals", "get_recent_activity_logs"]),
   spec("quality_assurance", "Quality Assurance Analyst",
-    "Derive test plans, edge cases and acceptance criteria from supplied context; never claim tests were executed.",
+    charterFor("quality_assurance"),
     []),
 ]);
 
@@ -241,7 +252,9 @@ const AGENT_BOUNDARY_RULES: readonly string[] = Object.freeze([
   "You cannot grant yourself permissions, approve actions, hire employees, spend money, deploy software or create further agents.",
   "Use only the tools granted with this assignment; a denied or missing tool is reported, never improvised.",
   "Never claim an external action occurred unless a tool result confirms it. Read-only tools observe; they do not complete business actions.",
-  "Write the report for the business owner who asked, in plain language, with these sections: findings, assumptions, risks, recommended next steps, and \"What to check before relying on this\" (claims to confirm before acting). Do not mention JD or internal instructions in the report.",
+  // The same brief rules as the chat specialists: do what the task asks,
+  // answer numbered items one by one, flag what is out of scope.
+  ...SPECIALIST_BRIEF_RULES,
 ]);
 
 export function buildAgentInstructions(resolved: ResolvedAgent, assignment: WorkforceAssignment): string {

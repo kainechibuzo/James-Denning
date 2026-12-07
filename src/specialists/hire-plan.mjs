@@ -26,7 +26,7 @@ export const SPECIALIST_EXAMPLES = Object.freeze({
   finance_analyst: "Update our cash-flow forecast from the figures in this brief and flag risks to our runway.",
   operations_planner: "Turn our launch checklist into a weekly plan with owners, deadlines and dependencies.",
   product_designer: "Review our signup journey and list the fixes most likely to lift conversions.",
-  software_engineer: "Plan the architecture and a staged build for our attendance SaaS MVP.",
+  software_engineer: "Turn our attendance app idea into screens, components and starter code a developer can build from.",
   security_reviewer: "Review how we collect and store customer data and list the risks to fix first.",
   quality_assurance: "Write a test plan and launch checklist for our new mobile app release.",
 });

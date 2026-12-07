@@ -2,9 +2,11 @@ import { AGENTIC_TIME_PRICE, BILLING_RELEASE } from "../config/billing.mjs";
 import { formatMinorAsNaira } from "../lib/currency-display.mjs";
 import {
   SPECIALIST_ROLES,
+  SPECIALIST_OFFERS,
   SPECIALIST_DECISION_POLICY,
   assessSpecialistNeed,
   buildTurnSpecialistGuidance,
+  specialistDeliverablesLine,
 } from "../../supabase/functions/_shared/jd-specialist-policy.mjs";
 
 const DEFAULT_AGENTIC_HOURLY_NGN = Number(AGENTIC_TIME_PRICE?.defaultRateMinorPerHour ?? 150_000) / 100;
@@ -165,9 +167,29 @@ export function extractAgentDeliverables(events = []) {
       seconds: measured(result.actual_seconds),
       amountMinor: measured(result.actual_amount_minor),
       currency: typeof result.currency === "string" && result.currency ? result.currency : "NGN",
+      coverage: reportCoverageSummary(result.coverage),
     });
   }
   return found;
+}
+
+// The server checks each report against the numbered items in its approved
+// brief. Older reports carry no check, so they show none.
+function reportCoverageSummary(coverage) {
+  const requested = Number(coverage?.requested);
+  if (!coverage || !Number.isInteger(requested) || requested < 1) return null;
+  const missing = (Array.isArray(coverage.missing) ? coverage.missing : [])
+    .map((item) => String(item?.name || "").trim()).filter(Boolean).slice(0, requested);
+  return { requested, missing };
+}
+
+/** "Covers all 10 points in the brief" or "Covers 9 of 10 points in the brief (not covered: Starter code)". */
+export function specialistCoverageText(coverage) {
+  if (!coverage || !Number.isInteger(coverage.requested) || coverage.requested < 1) return "";
+  const missing = Array.isArray(coverage.missing) ? coverage.missing : [];
+  if (!missing.length) return `Covers all ${coverage.requested} points in the brief`;
+  const covered = Math.max(0, coverage.requested - missing.length);
+  return `Covers ${covered} of ${coverage.requested} points in the brief (not covered: ${missing.join(", ")})`;
 }
 
 // How every surface names a specialist role id such as "software_engineer":
@@ -239,17 +261,13 @@ export function specialistSpendText({ seconds, ...cost } = {}) {
   return [knownNumber(seconds) ? formatSpecialistTime(seconds) : "", specialistCostText(cost)].filter(Boolean).join(" · ");
 }
 
-/** One-line "what the deeper pass adds" copy for the compact specialist offer. */
-export const SPECIALIST_OFFER_SUMMARY = Object.freeze({
-  research_analyst: "market size, competitors, customer segments and pricing benchmarks",
-  business_advisor: "positioning, business-model trade-offs and a go-to-market brief",
-  finance_analyst: "a cash-flow forecast, unit economics and break-even point",
-  operations_planner: "rollout steps, standard procedures and who does what",
-  product_designer: "user journeys, key screens and accessibility checks",
-  software_engineer: "architecture, data model and a staged build plan",
-  security_reviewer: "a threat model, access rules and data-safety checks",
-  quality_assurance: "a test plan, edge cases and a launch checklist",
-});
+/**
+ * One-line "what the deeper pass adds" copy for the compact specialist offer,
+ * from the same offer the specialist's brief and report check are built from.
+ */
+export const SPECIALIST_OFFER_SUMMARY = Object.freeze(Object.fromEntries(
+  Object.entries(SPECIALIST_OFFERS).map(([id, spec]) => [id, spec.summary]),
+));
 
 // Internal control prompts the chat sends on the user's behalf. They are kept
 // verbatim for the server, but the thread shows them as compact event chips.
@@ -351,6 +369,8 @@ function briefContext(earlierTexts = []) {
  * what the chosen specialist adds, the user's objective and the conversation
  * context, so it is always a usable instruction (and always passes the
  * server's length rule) even when the user's last message was a few words.
+ * It ends with the specialist's numbered deliverables, which the report must
+ * answer one by one; a long objective is shortened, never that list.
  */
 export function specialistQuoteTask(specialistId, recommendation = {}) {
   const objective = squash(recommendation?.objective || recommendation?.task) || "the request in this chat";
@@ -358,7 +378,10 @@ export function specialistQuoteTask(specialistId, recommendation = {}) {
   let brief = `${focus.charAt(0).toUpperCase()}${focus.slice(1)} for: ${asSentence(objective)}`;
   const context = (Array.isArray(recommendation?.context) ? recommendation.context : []).map(squash).filter((text) => text && text !== objective);
   if (context.length) brief += ` Earlier in this chat: ${context.map(asSentence).join(" ")}`;
-  return brief.length > SPECIALIST_TASK_MAX ? `${brief.slice(0, SPECIALIST_TASK_MAX - 1).trimEnd()}…` : brief;
+  const deliver = specialistDeliverablesLine(specialistId);
+  const room = SPECIALIST_TASK_MAX - (deliver ? deliver.length + 1 : 0);
+  if (brief.length > room) brief = `${brief.slice(0, room - 1).trimEnd()}…`;
+  return deliver ? `${brief} ${deliver}` : brief;
 }
 
 // The quote is served by the discovery service, whose errors speak about
