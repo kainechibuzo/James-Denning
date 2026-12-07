@@ -1,5 +1,7 @@
 // JSDOM interaction suite for the Specialists page: the states the Chromium
-// geometry suite does not reach — an older server without hiring, a manager
+// geometry suite does not reach — an older server without hiring, a server
+// whose database half of the release is missing (named as such, then
+// re-checked in place once it lands), a manager
 // who can see but not approve, a failed approval retried without creating a
 // second hire, and the Stop confirmation.
 import test, { after } from "node:test";
@@ -60,7 +62,7 @@ function setupDom() {
 }
 const flush = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setTimeout(r, 0)); });
 const byText = (selector, text) => [...document.querySelectorAll(selector)].find((el) => el.textContent.trim() === text);
-const failure = (message) => ({ data: null, error: { message: "Edge Function returned a non-2xx status code", context: { json: async () => ({ error: message }) } } });
+const failure = (message, extra = {}) => ({ data: null, error: { message: "Edge Function returned a non-2xx status code", context: { json: async () => ({ error: message, ...extra }) } } });
 const listing = (over = {}) => ({ data: { hiring: { hires: [], can_hire: true, rate_minor_per_hour: 150000, currency: "NGN", spend_ceiling_seconds: 3600, subscription_status: "active", charging_enabled: false, ...over } } });
 const HIRE = { hire_id: "hire-1", status: "active", specialist_role: "software_engineer", brief: "Plan the architecture and a staged build for our attendance SaaS MVP.",
   cadence: "weekly", round_seconds: 3600, daily_cap_seconds: 3600, ends_at: "2027-01-05T09:00:00Z", next_run_at: "2026-12-13T09:00:00Z", used_today_seconds: 0,
@@ -84,6 +86,43 @@ test("an older server without hiring explains itself and disables hiring", async
     const buttons = [...document.querySelectorAll(".jd-specialist-hire")];
     assert.equal(buttons.length, 8);
     assert.ok(buttons.every((button) => button.disabled));
+  } finally { env.cleanup(); }
+});
+
+test("a missing database update is named as such, and Check again picks up the fix in place", async () => {
+  // Production on 6 December 2026: the server functions were live, the
+  // database half was not. The page said "server update", which was already on.
+  const env = setupDom();
+  try {
+    let migrated = false;
+    const calls = await render(env, (body) => (body.action !== "agent.hire.list" ? failure("unexpected")
+      : migrated ? listing()
+        : failure("Specialist hiring needs a database update that hasn't been applied yet. Nothing was changed.", { releaseEnabled: false })));
+    const notice = document.querySelector(".jd-specialists-notice");
+    assert.match(notice.textContent, /waiting for its database update, which hasn't been applied yet/);
+    assert.doesNotMatch(notice.textContent, /server update/, "a live server update is never blamed");
+    assert.equal(notice.getAttribute("role"), "status");
+    assert.equal(document.querySelector('[role="alert"]'), null);
+    assert.ok([...document.querySelectorAll(".jd-specialist-hire")].every((button) => button.disabled));
+
+    migrated = true;
+    act(() => Simulate.click(byText(".jd-specialists-notice button", "Check again")));
+    await flush();
+    assert.equal(calls.filter((c) => c.action === "agent.hire.list").length, 2, "Check again asks the server once more");
+    assert.equal(document.querySelector(".jd-specialists-notice"), null, "the notice clears once hiring is live");
+    const buttons = [...document.querySelectorAll(".jd-specialist-hire")];
+    assert.equal(buttons.length, 8);
+    assert.ok(buttons.every((button) => !button.disabled), "every Hire button is enabled");
+  } finally { env.cleanup(); }
+});
+
+test("hiring switched off for the workspace says exactly that", async () => {
+  const env = setupDom();
+  try {
+    await render(env, () => failure("Specialist hiring isn't switched on for this workspace yet.", { releaseEnabled: false }));
+    const text = document.querySelector(".jd-specialists-notice").textContent;
+    assert.match(text, /isn't switched on for this workspace yet/);
+    assert.doesNotMatch(text, /server update|database update/);
   } finally { env.cleanup(); }
 });
 

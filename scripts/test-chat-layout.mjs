@@ -13,8 +13,24 @@ assert.ok(executablePath,'Set CHROMIUM_EXECUTABLE_PATH to a local Chromium binar
 const headers=['Capability','What it does','Verification','Limits'];
 const row=['Operations intelligence','Reads saved task records','Not verified','No independent end-to-end verification evidence has been supplied. This does not mean the tool is disabled.'];
 const content=['## Capability information',`| ${headers.join(' | ')} |`,'| --- | --- | --- | --- |',...Array.from({length:20},()=>`| ${row.join(' | ')} |`),'','## Approval and completion','Approval is not execution. Record status is not proof of a business outcome.','', '```text','long_unbroken_diagnostic_reference_'.repeat(25),'```','', 'Read the final explanation.'].join('\n');
+// A specialist run approved before the December 2026 tool_choice fix: the
+// worker stored the sentence it had then, which blamed the provider settings.
+const approvedTask='Architecture, data model and a staged build plan for: An attendance SaaS for Nigerian schools.';
+const failedSpecialist=[
+ {id:'m1',role:'user',content:'An attendance saas'},
+ {id:'m2',role:'assistant',content:'This is a strong pivot. Here is the first plan for your attendance SaaS.'},
+ {id:'m3',role:'user',content:'[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n\nApproved task:\n'+approvedTask},
+ {id:'m4',role:'assistant',content:'The model provider rejected JD\u2019s request. The run was stopped without retrying; review the provider configuration and start a new request after the issue is fixed.',content_json:{job_id:'job-failed',status:'failed',streaming:false,error_code:'provider_request_rejected'}},
+];
 const stub=`export const supabase={functions:{invoke:async(_name,{body})=>{
  window.__requests.push(body.action);
+ if(window.__failedSpecialist){
+  if(body.action==='history.list')return{data:{conversations:[{id:'failed-specialist',title:'Attendance SaaS plan',updated_at:'2026-12-06T18:07:57Z'}]}};
+  if(body.action==='history')return{data:{messages:${JSON.stringify(failedSpecialist)}}};
+  if(body.action==='approvals.list')return{data:{approvals:[]}};
+  if(body.action==='agent.proposal.create'){window.__quoteBodies=[...(window.__quoteBodies||[]),body];return{data:{proposal:{proposal_id:'prop-retry',role:body.specialist,status:'awaiting_approval',rate_minor_per_hour:150000,allocated_seconds:body.seconds,spend_cap_seconds:body.spendCapSeconds,estimated_amount_minor:75000,currency:'NGN'}}};}
+  throw Error('Unexpected API action: '+body.action);
+ }
  if(body.action==='history.list')return{data:{conversations:[{id:'synthetic',title:'Synthetic capability report',updated_at:'2026-11-16T12:00:00Z'}]}};
  if(body.action==='history')return{data:{messages:[{role:'assistant',content:${JSON.stringify(content)}}]}};
  if(body.action==='approvals.list')return{data:{approvals:[]}};
@@ -78,6 +94,35 @@ try{
    assert.ok(initial.requests.every(a=>['history.list','history','approvals.list'].includes(a)), 'reading messages must not execute writes');
   }
   console.log(`Layout ${width}x${height}: ${process.env.JD_LAYOUT_OBSERVE_ONLY?'observed':'PASS'}`);await page.close();
+ }
+ // A failed approved specialist run reads with today's sentence and offers the
+ // same specialist, task and time again behind a fresh quote.
+ for(const [width,height] of [[320,740],[393,852]]){
+  const page=await browser.newPage({viewport:{width,height}});const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+  await page.route('**/*',route=>route.abort());
+  await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0}#shell-header{height:49px}#root{min-width:0}</style></head><body><header id="shell-header">Synthetic workspace shell</header><main id="root"></main></body></html>');
+  await page.evaluate(()=>{window.__failedSpecialist=true;});
+  await page.addStyleTag({content:css});
+  await page.addScriptTag({content:script,type:'module'});
+  await page.getByRole('button',{name:/Attendance SaaS plan/}).click();
+  const retry=page.getByRole('region',{name:'Try the specialist again'});
+  await retry.waitFor();
+  const text=await page.locator('.jd-thread').innerText();
+  assert.doesNotMatch(text,/provider configuration/,'the stale stored sentence is not shown');
+  assert.match(text,/JD\u2019s AI service turned this request down, so nothing was done/);
+  assert.match(text,/Approved: Frontend Developer Agent · up to 30 min/);
+  assert.match(await retry.innerText(),/Try the Frontend Developer Agent again[\s\S]*no specialist time was used/);
+  const fits=await retry.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth;});
+  assert.ok(fits,`retry card fits at ${width}px`);
+  if(evidence)await page.screenshot({path:resolve(evidence,`chat-failed-specialist-${width}x${height}.png`)});
+  assert.deepEqual(await page.evaluate(()=>window.__requests.filter(a=>!['history.list','history','approvals.list'].includes(a))),[],'opening the chat starts nothing');
+  await retry.getByRole('button',{name:'Get a new quote'}).click();
+  await page.getByText('Frontend Developer Agent: your quote').waitFor();
+  assert.equal(await page.getByRole('button',{name:'Approve & run'}).count(),1,'the new quote waits for approval');
+  const [quote]=await page.evaluate(()=>window.__quoteBodies);
+  assert.deepEqual({specialist:quote.specialist,task:quote.task,seconds:quote.seconds,spendCapSeconds:quote.spendCapSeconds,confirm:quote.confirm},{specialist:'software_engineer',task:approvedTask,seconds:1800,spendCapSeconds:1800,confirm:true},'the exact approved task and time are re-quoted');
+  assert.equal(errors.length,0,JSON.stringify(errors));
+  console.log(`Failed specialist retry ${width}x${height}: PASS`);await page.close();
  }
 }finally{
  if(evidence)writeFileSync(resolve(evidence,'layout-results.json'),JSON.stringify(results,null,2)+'\n');

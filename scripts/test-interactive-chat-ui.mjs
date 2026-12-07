@@ -61,6 +61,7 @@ await stageModule(ssPath);
 
 const { StructuredResponse } = await import(pathToFileURL(resolve(temp, "src/chat/StructuredResponse.mjs")).href);
 const { SpecialistSelectorCard } = await import(pathToFileURL(resolve(temp, "src/chat/SpecialistSelectorCard.mjs")).href);
+const { specialistRetryOffer } = await import(pathToFileURL(resolve(temp, "src/chat/agent-recommendations.mjs")).href);
 
 function setupDom() {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "https://jd.test/" });
@@ -298,6 +299,47 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     assert.match(notice.textContent, /couldn't prepare this quote/);
     assert.doesNotMatch(document.body.textContent, /discovery/i, "no discovery-service wording in a quote");
     assert.ok(button("Get exact quote"), "the user can retry the quote");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("a failed approved specialist run offers the same specialist, task and time again with a fresh quote", async () => {
+  const task = "Architecture, data model and a staged build plan for: An attendance SaaS for Nigerian schools.";
+  const approved = (extra = "") => "[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n" + extra + "\nApproved task:\n" + task;
+  const offer = specialistRetryOffer(approved());
+  assert.equal(offer.id, "software_engineer");
+  assert.equal(offer.exactTask, task);
+  assert.equal(offer.seconds, 1800);
+  assert.equal(offer.retry, true);
+  assert.equal(specialistRetryOffer(approved("Standing assignment: round 3\n")), null, "a standing hire retries on its own schedule");
+  assert.equal(specialistRetryOffer("Research the EV market in Nigeria"), null, "ordinary prompts have their own Retry button");
+  assert.equal(specialistRetryOffer(approved().replace("software_engineer", "astrologer")), null, "unknown specialists are not offered");
+
+  const { root, cleanup } = setupDom();
+  const quotes = [];
+  try {
+    const render = (item) => act(async () => {
+      root.render(React.createElement(SpecialistSelectorCard, {
+        item, recommendation: offer, duration: offer.seconds,
+        onRequestQuote: (target) => quotes.push(target), onDismiss: () => {},
+      }));
+    });
+    const button = (label) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
+
+    await render({ id: "msg-failed", toolEvents: [] });
+    const text = document.body.textContent;
+    assert.match(text, /Try the Frontend Developer Agent again/);
+    assert.match(text, /stopped before the specialist started, so no specialist time was used/);
+    assert.doesNotMatch(text, /Go deeper|second pass/);
+    assert.equal(document.querySelector("section").getAttribute("aria-label"), "Try the specialist again");
+    await act(async () => button("Get a new quote").click());
+    assert.deepEqual(quotes, [{ id: "software_engineer", name: "Software Engineer", task, seconds: 1800 }], "the exact approved task and time, re-quoted");
+
+    // If the specialist had started, the card doesn't claim no time was used.
+    await render({ id: "msg-failed-later", toolEvents: [{ name: "delegate_to_specialist_agent", status: "failed" }] });
+    assert.match(document.body.textContent, /stopped before it finished/);
+    assert.doesNotMatch(document.body.textContent, /no specialist time was used/);
   } finally {
     await cleanup();
   }

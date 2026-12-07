@@ -151,6 +151,15 @@ test("renders current organisation, blueprints and server businesses; pins persi
     assert.match(env.container.textContent, /NaijaHaul/);
     assert.match(env.container.textContent, /Nexus Technologies Nigeria/);
     assert.match(env.container.textContent, /James Beats Records/);
+    // The workspace row reads as the workspace, never as a "current" business
+    // (December 2026: a workspace named like the product looked like a stray
+    // business with a CURRENT badge above the real ones).
+    const workspaceRow = env.container.querySelector(".jd-business-row");
+    assert.equal(workspaceRow.querySelector(".jd-business-name").textContent, "Personal");
+    assert.equal(workspaceRow.querySelector(".jd-business-tag").textContent, "Workspace");
+    assert.equal(workspaceRow.querySelector(".jd-business-meta").textContent, "Your workspace · Ada Lovelace");
+    assert.doesNotMatch(env.container.textContent, /\bCurrent\b|current workspace/);
+    assert.match(env.container.querySelector(".jd-businesses-foot").textContent, /^\d+ business(es)? in this workspace/);
     assert.deepEqual(new Set(actionsOf(invokeCalls)), new Set(["organisation.blueprints.list", "businesses.list"]));
     assert.ok([...env.container.querySelectorAll("button")].some((b) => /New business/.test(b.textContent)));
     const menuButtons = [...env.container.querySelectorAll("button")].filter((b) => /More options for NaijaHaul/.test(b.getAttribute("aria-label") || ""));

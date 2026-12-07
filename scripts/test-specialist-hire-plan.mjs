@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   HIRE_ROSTER, CADENCE_OPTIONS, DEFAULTS, hireMaximum, roundOptions, dailyCapOptions, hireRequest, validateBrief,
   formatWhen, formatDuration, formatNaira, scheduleSummary, hireStatus, usageSummary, hireActions, isWorking, rosterEntry,
+  hiringUnavailableNotice,
 } from '../src/specialists/hire-plan.mjs';
 import {describeControlPrompt} from '../src/chat/agent-recommendations.mjs';
 
@@ -105,4 +106,16 @@ test('a scheduled round shows its round number in the chat chip', () => {
   assert.equal(chip.round, 3);
   const manual = describeControlPrompt('[JD APPROVED SPECIALIST RUN] Execute.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n\nApproved task:\nPlan the build.');
   assert.equal(manual.label, 'Approved: Frontend Developer Agent · up to 30 min', 'one-off chat hires are unchanged');
+});
+
+test('the unavailable notice names the half of the release that is missing', () => {
+  // The server's own sentences (supabase/functions/_shared/jd-specialist-hires.mjs).
+  const database = hiringUnavailableNotice("Specialist hiring needs a database update that hasn't been applied yet. Nothing was changed.");
+  assert.match(database, /waiting for its database update/);
+  assert.doesNotMatch(database, /server update/);
+  assert.match(hiringUnavailableNotice("Specialist hiring isn't switched on for this workspace yet."), /isn't switched on for this workspace yet/);
+  assert.match(hiringUnavailableNotice('Unsupported action'), /needs the latest server update/);
+  assert.equal(hiringUnavailableNotice('Hiring is paused for maintenance'), 'Hiring is paused for maintenance. You can still ask for a specialist in any chat.');
+  assert.equal(hiringUnavailableNotice(''), "Hiring specialists directly isn't available right now. You can still ask for a specialist in any chat.");
+  for (const notice of [database, hiringUnavailableNotice('Unsupported action')]) assert.match(notice, /You can still ask for a specialist in any chat\.$/);
 });

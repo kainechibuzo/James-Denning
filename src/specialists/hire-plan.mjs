@@ -233,3 +233,17 @@ export function hireActions(hire) {
 export function isWorking(hire) {
   return Boolean(hire?.last_round && WORKING.has(hire.last_round.run_status));
 }
+
+// Why direct hiring is switched off, in the server's own terms. Hiring ships
+// in two halves (the server functions and a database update) and the server
+// names the missing half; an older server doesn't know the action at all.
+// Each case gets its own sentence, so the page never blames a half that is
+// already live (it once said "server update" while the database was missing).
+const STILL_IN_CHAT = " You can still ask for a specialist in any chat.";
+export function hiringUnavailableNotice(message = "") {
+  const text = String(message || "").trim();
+  if (/unsupported action/i.test(text)) return `Hiring specialists directly needs the latest server update, which isn't running yet.${STILL_IN_CHAT}`;
+  if (/database update/i.test(text)) return `Hiring specialists directly is waiting for its database update, which hasn't been applied yet.${STILL_IN_CHAT}`;
+  if (/switched on|not enabled/i.test(text)) return `Hiring specialists directly isn't switched on for this workspace yet.${STILL_IN_CHAT}`;
+  return `${text ? (/[.!?]$/.test(text) ? text : `${text}.`) : "Hiring specialists directly isn't available right now."}${STILL_IN_CHAT}`;
+}

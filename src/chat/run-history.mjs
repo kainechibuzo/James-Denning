@@ -31,3 +31,16 @@ export async function readRunHistory(client){
  }))throw Error('Run history returned incomplete records. No current execution state has been confirmed.');
  return rows;
 }
+
+// Today's wording for a failed run, by the worker's error code. The sentence
+// is stored on the message when a run fails, so a run that failed before a
+// wording change, or before the fix for its cause, would keep its old sentence
+// forever (one told people to "review the provider configuration"). These
+// strings match supabase/functions/jd-execution-worker/index.ts exactly; a test
+// keeps the two in step.
+export const RUN_FAILURE_COPY = Object.freeze({
+  provider_request_rejected: "JD\u2019s AI service turned this request down, so nothing was done. Please send it again; if it keeps happening, an admin should check the AI model settings.",
+  invalid_model_response: "JD got an unreadable reply from its AI service and stopped instead of guessing. Nothing was changed. Please send your request again.",
+});
+export const friendlyRunFailure = (errorCode, storedContent = "") =>
+  (typeof errorCode === "string" && Object.hasOwn(RUN_FAILURE_COPY, errorCode) ? RUN_FAILURE_COPY[errorCode] : storedContent);

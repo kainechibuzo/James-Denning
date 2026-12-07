@@ -500,9 +500,9 @@ export function BusinessesHub({
 
         {filterOpen && (
           <div className="jd-filter-chips" role="group" aria-label="Filter businesses">
+            {/* The workspace row is not a business status, so it gets no filter chip. */}
             {[{ id: "all", label: "All" }, { id: "pinned", label: "Pinned" }].concat(
-              statuses.filter((status) => status !== "current").map((status) => ({ id: status, label: String(status).charAt(0).toUpperCase() + String(status).slice(1) })),
-              statuses.includes("current") ? [{ id: "current", label: "Current" }] : []
+              statuses.filter((status) => status !== "current").map((status) => ({ id: status, label: String(status).charAt(0).toUpperCase() + String(status).slice(1) }))
             ).map((chip) => (
               <button key={chip.id} type="button" className={`jd-chip${filter === chip.id ? " is-active" : ""}`}
                 aria-pressed={filter === chip.id} onClick={() => setFilter(chip.id)}>
@@ -549,7 +549,11 @@ export function BusinessesHub({
             {filtered.map((row) => {
               const pinned = pins.has(row.id);
               const date = formatBusinessDate(row.date);
-              const meta = [row.owner, date, row.industry].filter(Boolean).join(" · ");
+              // The first row is the workspace you're signed in to, not one of
+              // your businesses; it says so instead of reading as a "current" one.
+              const meta = row.kind === "current"
+                ? ["Your workspace", row.owner].filter(Boolean).join(" · ")
+                : [row.owner, date, row.industry].filter(Boolean).join(" · ");
               const menuOpen = menuFor === row.id;
               const openLabel = row.kind === "current" || row.kind === "business" ? "Open workspace" : onAdoptBlueprint ? "Open business" : "View blueprint";
               const settingUp = adoptingRowId === row.id;
@@ -563,7 +567,7 @@ export function BusinessesHub({
                     <span className="jd-business-name-row">
                       <span className="jd-business-name">{row.name}</span>
                       {pinned && <Pin size={12} strokeWidth={2.5} className="jd-business-pin" aria-label="Pinned" fill="currentColor" />}
-                      {row.kind === "current" && <span className="jd-business-tag">Current</span>}
+                      {row.kind === "current" && <span className="jd-business-tag">Workspace</span>}
                       {row.kind === "business" && row.status === "archived" && <span className="jd-business-tag">Archived</span>}
                       {row.kind === "blueprint" && <span className="jd-business-tag">{settingUp ? "Setting up…" : row.status}</span>}
                     </span>
@@ -616,10 +620,10 @@ export function BusinessesHub({
 
         <p className="jd-businesses-foot">
           {serverCount > 0
-            ? `${serverCount} registered ${serverCount === 1 ? "business" : "businesses"}${blueprintCount > 0 ? ` · ${blueprintCount} planned from Operations blueprints` : ""} · plus your current workspace.`
+            ? `${serverCount} ${serverCount === 1 ? "business" : "businesses"} in this workspace${blueprintCount > 0 ? ` · ${blueprintCount} planned from Operations blueprints` : ""}.`
             : blueprintCount > 0
-              ? `${blueprintCount} planned ${blueprintCount === 1 ? "business" : "businesses"} from Operations blueprints plus your current workspace.`
-              : "Your current workspace. Registered businesses and Operations blueprints appear here."}
+              ? `${blueprintCount} planned ${blueprintCount === 1 ? "business" : "businesses"} from Operations blueprints.`
+              : "Businesses you register and Operations blueprints appear here."}
           {blueprintCount > 0 && onAdoptBlueprint ? " Tap a planned business to set it up for chats." : ""}
         </p>
       </div>

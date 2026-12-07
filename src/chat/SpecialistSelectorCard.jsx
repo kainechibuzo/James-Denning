@@ -50,6 +50,10 @@ export function SpecialistSelectorCard({
     ? recommendSpecialistTeams(recommendation?.task || "", recommendation?.id).find((entry) => entry.recommended)
     : null;
   const blockedAttempt = item?.toolEvents?.some((event) => event.name === "delegate_to_specialist_agent");
+  // Trying a failed approved run again: same specialist, task and time, with
+  // a fresh quote (the old approval was used up by the run that failed).
+  const retry = recommendation?.retry === true;
+  const specialistStarted = item?.toolEvents?.some((event) => event.name === "delegate_to_specialist_agent" && ["started", "running", "completed", "failed"].includes(event.status));
   const optionsId = `jd-specialist-options-${item?.id || "offer"}`;
   const chargingNote = BILLING_RELEASE.agenticTimeChargingEnabled
     ? "You're only charged for the time used, up to this cap."
@@ -57,10 +61,12 @@ export function SpecialistSelectorCard({
 
   // The brief names what the selected specialist adds plus the user's
   // objective and context, so switching specialist re-aims the same request.
+  // A retry with the same specialist reuses the exact task it was approved for.
   const requestQuote = () => onRequestQuote?.({
     id: agent.id,
     name: agent.name,
-    task: specialistQuoteTask(agent.id, recommendation),
+    task: retry && recommendation?.exactTask && agent.id === recommendation.id ? recommendation.exactTask : specialistQuoteTask(agent.id, recommendation),
+    seconds: duration,
   });
 
   if (proposal?.proposal_id) {
@@ -123,15 +129,29 @@ export function SpecialistSelectorCard({
   }
 
   return (
-    <section className="jd-specialist-hub jd-specialist-offer" aria-label="Optional specialist deep-dive">
+    <section className="jd-specialist-hub jd-specialist-offer" aria-label={retry ? "Try the specialist again" : "Optional specialist deep-dive"}>
       <div className="jd-specialist-offer-head">
         <span className="jd-specialist-offer-badge" aria-hidden="true">{agent.shortCode}</span>
         <div className="jd-specialist-offer-copy">
-          <h3>Go deeper with a {agent.displayLabel}</h3>
-          <p>
-            {blockedAttempt ? "JD needs your OK before a specialist starts. " : ""}
-            An independent second pass on this request: {SPECIALIST_OFFER_SUMMARY[agent.id] || agent.whenToCall.toLowerCase()}
-          </p>
+          {retry ? (
+            <>
+              <h3>Try the {agent.displayLabel} again</h3>
+              <p>
+                {specialistStarted
+                  ? "The last run stopped before it finished. "
+                  : "The last run stopped before the specialist started, so no specialist time was used. "}
+                Get a new quote to run the same task again.
+              </p>
+            </>
+          ) : (
+            <>
+              <h3>Go deeper with a {agent.displayLabel}</h3>
+              <p>
+                {blockedAttempt ? "JD needs your OK before a specialist starts. " : ""}
+                An independent second pass on this request: {SPECIALIST_OFFER_SUMMARY[agent.id] || agent.whenToCall.toLowerCase()}
+              </p>
+            </>
+          )}
         </div>
       </div>
       <div className="jd-specialist-offer-meta">
@@ -144,7 +164,7 @@ export function SpecialistSelectorCard({
 
       <div className="jd-agent-recommendation-actions jd-specialist-actions">
         <button type="button" className="jd-specialist-primary-btn" disabled={disabled || proposal?.loading} onClick={requestQuote}>
-          Get exact quote
+          {retry ? "Get a new quote" : "Get exact quote"}
         </button>
         <button type="button" className="jd-specialist-ghost-btn" disabled={disabled} onClick={onDismiss}>
           No thanks
