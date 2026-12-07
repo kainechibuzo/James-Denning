@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { Capacitor } from '@capacitor/core'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import './styles/app.css'
-import './styles/true-black-theme.css'
 import App from './App.jsx'
 
 // ── Native platform bootstrap ─────────────────────────────────────────────────
@@ -11,10 +10,10 @@ import App from './App.jsx'
 // Android (or iOS) WebView.  SplashScreen auto-hides via capacitor.config.ts
 // (launchAutoHide: true, launchShowDuration: 2000ms).
 if (Capacitor.isNativePlatform()) {
-  // Navy status bar, light (white) icons, does NOT overlay the WebView
+  // Navy status bar (the dark theme's night canvas), light icons, does NOT overlay the WebView
   // setOverlaysWebView(false) is the key fix — pushes app content below the bar
   StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
-  StatusBar.setBackgroundColor({ color: '#000000' }).catch(() => {})
+  StatusBar.setBackgroundColor({ color: '#131c2b' }).catch(() => {})
   StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {})
 }
 

@@ -6,8 +6,8 @@
    "no decorative frames" rule stays satisfied), and a single soft ambient
    shadow per surface.
 
-   Imported last from app.css, before true-black-theme.css in main.jsx, so
-   the true-black tokens and its background-image reset keep precedence.
+   Imported from app.css just before dark-theme.css, so the dark theme's
+   night palette and its background-image reset keep precedence.
 
    Test invariants respected:
      • palette audit (button,input,select,textarea,h1-h3,section,article):
@@ -77,8 +77,8 @@
     --qg-glass-deep:rgba(255,255,255,.97);
   }
   [data-theme="dark"]{
-    --qg-glass:rgba(9,9,9,.94);
-    --qg-glass-deep:rgba(7,7,7,.97);
+    --qg-glass:var(--jd-night-glass);
+    --qg-glass-deep:var(--jd-night-glass-deep);
   }
 }
 

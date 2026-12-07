@@ -11,14 +11,15 @@ export const LIGHT={
  ...statusLight,shadow:"0 2px 4px rgba(0,0,0,.035)",shadowMd:"0 5px 18px rgba(0,0,0,.055)",shadowLg:"0 14px 36px rgba(0,0,0,.08)",shadowXl:"0 24px 56px rgba(0,0,0,.12)"
 };
 export const DARK={
- // True-black canvas with restrained near-black layers for readable depth.
- orange:"#f5f5f5",orangeDark:"#ffffff",orangePale:"#111111",orangeLight:"#a3a3a3",
- blue:"#f5f5f5",bluePale:"#111111",blueDark:"#ffffff",blueLight:"#a3a3a3",
- white:"#000000",offWhite:"#000000",card:"#090909",filter:"#111111",
- border:"#262626",borderLight:"#1b1b1b",text:"#f5f5f5",textSoft:"#d4d4d4",muted:"#a3a3a3",light:"#858585",
- green:"#d4d4d4",greenPale:"#111111",greenLight:"#262626",red:"#d4d4d4",redPale:"#111111",redLight:"#262626",
- amber:"#d4d4d4",amberPale:"#111111",purple:"#d4d4d4",purplePale:"#111111",teal:"#d4d4d4",tealPale:"#111111",
- shadow:"0 2px 4px rgba(0,0,0,.45)",shadowMd:"0 8px 24px rgba(0,0,0,.5)",shadowLg:"0 20px 45px rgba(0,0,0,.58)",shadowXl:"0 32px 64px rgba(0,0,0,.65)"
+ // Night palette: navy paper with ivory type. Mirrors the --jd-night-* tokens in
+ // styles/dark-theme.css (exact sRGB values) for components that use inline styles.
+ orange:"#f2eee6",orangeDark:"#fbf8f2",orangePale:"#222b3c",orangeLight:"#c1bdb5",
+ blue:"#f2eee6",bluePale:"#222b3c",blueDark:"#fbf8f2",blueLight:"#c1bdb5",
+ white:"#131c2b",offWhite:"#131c2b",card:"#1a2333",filter:"#222b3c",
+ border:"rgba(242,238,230,.14)",borderLight:"rgba(242,238,230,.08)",text:"#f2eee6",textSoft:"#d4d1c8",muted:"#c1bdb5",light:"#a29e96",
+ green:"#d4d1c8",greenPale:"#222b3c",greenLight:"#2b3446",red:"#d4d1c8",redPale:"#222b3c",redLight:"#2b3446",
+ amber:"#d4d1c8",amberPale:"#222b3c",purple:"#d4d1c8",purplePale:"#222b3c",teal:"#d4d1c8",tealPale:"#222b3c",
+ shadow:"0 2px 4px rgba(0,0,0,.3)",shadowMd:"0 8px 24px rgba(0,0,0,.34)",shadowLg:"0 20px 45px rgba(0,0,0,.4)",shadowXl:"0 32px 64px rgba(0,0,0,.46)"
 };
 export let C=LIGHT;
 export const setTheme=dark=>{C=dark?DARK:LIGHT};

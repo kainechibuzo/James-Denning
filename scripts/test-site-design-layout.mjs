@@ -43,7 +43,7 @@ try{for(const width of [320,393,1280]){
    const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const context=canvas.getContext('2d',{willReadFrequently:true});
    const approved=new Set();const approve=value=>{probe.style.color=value;const color=getComputedStyle(probe).color;approved.add(color);context.clearRect(0,0,1,1);context.fillStyle=color;context.fillRect(0,0,1,1);const pixel=context.getImageData(0,0,1,1).data;approved.add(`rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`);};
    ['#2b3447','#313c52','#1e2a42','#8d2f26'].forEach(approve);
-   for(const token of ['--jd-paper','--jd-paper-raised','--jd-paper-sunk','--jd-paper-deep','--jd-ink','--jd-ink-heading','--jd-ink-soft','--jd-ink-muted','--jd-rule-navy'])approve(`var(${token})`);
+   for(const token of ['--jd-paper','--jd-paper-raised','--jd-paper-sunk','--jd-paper-deep','--jd-ink','--jd-ink-heading','--jd-ink-soft','--jd-ink-muted','--jd-rule-navy','--jd-night-sunk','--jd-night-0','--jd-night-1','--jd-night-2','--jd-night-3','--jd-night-4','--jd-night-accent'])approve(`var(${token})`);
    probe.remove();
    for(const e of document.querySelectorAll('button,input,select,textarea,h1,h2,h3,section,article')){
     if(!e.getClientRects().length)continue;

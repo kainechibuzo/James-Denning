@@ -148,4 +148,4 @@
 }
 
 :root[data-theme='dark'] .jd-specialist-avatar { background: var(--jd-navy-deep, #1e2a52); }
-:root[data-theme='dark'] .jd-hire-sheet .jd-sheet-field { background: var(--jd-paper-sunk, #101010); }
+:root[data-theme='dark'] .jd-hire-sheet .jd-sheet-field { background: var(--jd-paper-sunk); }

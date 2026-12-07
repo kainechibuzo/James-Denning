@@ -50,7 +50,7 @@
     "test:site-layout": "node scripts/test-site-design-layout.mjs",
     "test:dependency-security": "node --test scripts/test-picomatch-security.mjs scripts/test-ws-security.mjs",
     "test:conversation-layout": "node scripts/test-conversation-layout.mjs",
-    "test:theme-layout": "JD_THEME_AUDIT=1 node scripts/test-site-design-layout.mjs && node --test scripts/test-true-black-theme.mjs",
+    "test:theme-layout": "JD_THEME_AUDIT=1 node scripts/test-site-design-layout.mjs && node --test scripts/test-dark-theme.mjs",
     "test:connectors": "node --test scripts/test-composer-connectors.mjs && node scripts/test-composer-focus-layout.mjs && node scripts/test-composer-connectors-layout.mjs",
     "test:work-apps": "node --experimental-strip-types --test scripts/test-workspace-apps.mjs scripts/test-workspace-apps-database.mjs scripts/test-workspace-oauth-endpoint.mjs scripts/test-workspace-refresh.mjs",
     "test:connector-oauth": "node --experimental-strip-types --test scripts/test-connector-oauth.mjs scripts/test-connector-oauth-database.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-errors.mjs",
