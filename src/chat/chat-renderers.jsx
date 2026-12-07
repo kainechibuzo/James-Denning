@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useEffect, useLayoutEffect, useRef, useState} from "react";
 import { Check } from "lucide-react";
 import hljs from "highlight.js/lib/core";
 import javascript from "highlight.js/lib/languages/javascript";
@@ -53,6 +53,37 @@ export function taskListItem(item) {
   return match ? { done: match[1] !== " ", text: match[2] } : null;
 }
 
+// A message table. It offers "swipe for more columns" (and becomes a focusable
+// scroll region for the arrow keys) only while the table is actually wider
+// than the message, so a two-column table that fits reads as a plain table.
+function MessageTable({ headers, rows, keyPrefix }) {
+  const wrap = useRef(null);
+  const [overflowing, setOverflowing] = useState(false);
+  useLayoutEffect(() => {
+    const element = wrap.current;
+    if (!element) return undefined;
+    const measure = () => setOverflowing(element.scrollWidth - element.clientWidth > 1);
+    measure();
+    if (typeof ResizeObserver !== "function") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+  const region = overflowing ? { role: "region", "aria-label": "Message table — scroll horizontally for more columns", tabIndex: 0 } : {};
+  return (
+    <div className="jd-table-block">
+      {overflowing && <p className="jd-table-hint">More columns are off-screen. Swipe the table sideways, or focus it and use the arrow keys.</p>}
+      <div ref={wrap} className="jd-table-wrap" {...region}>
+        <table className="jd-table">
+          <thead><tr>{headers.map((cell, i) => <th scope="col" key={i}>{renderInlineMarkdown(cell, `th-${keyPrefix}-${i}`)}</th>)}</tr></thead>
+          <tbody>{rows.map((row, ri) => <tr key={ri}>{headers.map((_, ci) => <td key={ci}>{renderInlineMarkdown(row[ci] || "", `td-${keyPrefix}-${ri}-${ci}`)}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function splitTableRow(line) {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
 }
@@ -104,7 +135,7 @@ export function renderMessageContent(content) {
       index += 2;
       while (index < lines.length && lines[index].trim().includes("|") && lines[index].trim()) rows.push(splitTableRow(lines[index++]));
       index -= 1;
-      nodes.push(<div className="jd-table-block" key={"table-" + index}><p className="jd-table-hint">More columns may be off-screen. Swipe the table sideways, or focus it and use the arrow keys.</p><div className="jd-table-wrap" role="region" aria-label="Message table — scroll horizontally for more columns" tabIndex={0}><table className="jd-table"><thead><tr>{headers.map((cell, i) => <th scope="col" key={i}>{renderInlineMarkdown(cell, "th-" + index + "-" + i)}</th>)}</tr></thead><tbody>{rows.map((row, ri) => <tr key={ri}>{headers.map((_, ci) => <td key={ci}>{renderInlineMarkdown(row[ci] || "", "td-" + index + "-" + ri + "-" + ci)}</td>)}</tr>)}</tbody></table></div></div>);
+      nodes.push(<MessageTable key={"table-" + index} headers={headers} rows={rows} keyPrefix={index}/>);
       continue;
     }
     const bullet = trimmed.match(/^[-*+•]\s+(.+)$/);

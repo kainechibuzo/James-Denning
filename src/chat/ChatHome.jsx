@@ -1,6 +1,6 @@
 import {newRequestId} from "./conversation-state.mjs";
-import {formatMinorAsNaira} from "../lib/currency-display.mjs";
-import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer,specialistRetryOffer,specialistQuoteTask,friendlyQuoteError,SPECIALIST_TASK_MIN} from "./agent-recommendations.mjs";
+import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer,specialistRetryOffer,specialistQuoteTask,friendlyQuoteError,SPECIALIST_TASK_MIN,toolEventsFromSteps,needsSpecialistReport,specialistLiveLine,specialistSpendText} from "./agent-recommendations.mjs";
+import { SpecialistReport } from "./SpecialistReport.jsx";
 import {friendlyRunFailure} from "./run-history.mjs";
 import { SpecialistSelectorCard } from "./SpecialistSelectorCard.jsx";
 import { StructuredResponse } from "./StructuredResponse.jsx";
@@ -223,8 +223,30 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onPointer, true); };
   }, [businessPickerOpen]);
 
+  // A specialist's full report is saved with its run, not on the chat
+  // message, so reopening a chat fetches it back for each finished specialist
+  // run. Without this the report vanished on reload, leaving only JD's reply.
+  const restoreSpecialistReports = async (pending, version) => {
+    await Promise.all(pending.slice(-6).map(async (message) => {
+      try {
+        const { data, error: statusError } = await supabase.functions.invoke("jd-automation", { body: { action: "execution.job.status", jobId: message.jobId } });
+        if (statusError || data?.error || !Array.isArray(data?.steps)) return;
+        if (!historyAlive.current || conversationSequence.current !== version) return;
+        const toolEvents = toolEventsFromSteps(data.steps);
+        if (!extractAgentDeliverables(toolEvents).length) return;
+        setMessages((current) => current.map((item) => (item.jobId === message.jobId
+          ? { ...item, toolEvents, specialistUsage: data.specialistUsage || item.specialistUsage || null }
+          : item)));
+      } catch { /* JD's reply still reads without the full report */ }
+    }));
+  };
+
   const loadConversation = async (id, before = null) => {
-    if (!id || sending) return;
+    // While a message is still being sent, opening a *different* chat goes
+    // ahead (the send finishes in the background and only updates the chat it
+    // came from); reloading the same chat or paging back waits for the send.
+    // Before, any tap on another chat during a send was silently ignored.
+    if (!id || (sending && (before || id === (conversationIdRef.current || conversationId)))) return;
     setError("");
     const version=before?conversationSequence.current:++conversationSequence.current;
     if(before)setEarlierLoading(true);
@@ -257,6 +279,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
       job: item.content_json?.job || null
     })).filter((item) => item.role === "user" || item.role === "assistant");
     setMessages(current=>before?[...loadedMessages.filter(m=>!current.some(existing=>existing.id===m.id)),...current]:loadedMessages);
+    void restoreSpecialistReports(loadedMessages.filter(needsSpecialistReport), version);
     setHistoryOpen(false);
     setShowReview(false);
     onReturnHome?.();
@@ -314,7 +337,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
             content: (finalMessage?.content ? friendlyRunFailure(finalMessage?.content_json?.error_code, finalMessage.content) : "") || (terminal ? fallback : message.content),
             errorCode: finalMessage?.content_json?.error_code || message.errorCode || null,
             streaming: !terminal && finalMessage?.content_json?.streaming === true,
-            toolEvents: update.steps?.length ? update.steps.map((step) => ({ name: step.tool_key, status: step.status, risk: step.risk_level, error: step.error_message, toolOutput: step.output_json?.tool_output || null })) : (finalMessage?.content_json?.toolEvents || message.toolEvents || []),
+            toolEvents: update.steps?.length ? toolEventsFromSteps(update.steps) : (finalMessage?.content_json?.toolEvents || message.toolEvents || []),
             id: finalMessage?.id || message.id,
             response: validateResponse(finalMessage?.content_json?.response),
             visualWorkspace: contextualWorkspace(finalMessage?.content_json?.visual_workspace || finalMessage?.content_json?.ui),
@@ -634,12 +657,9 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
           </div> : <div className="jd-thread">
             {messages.map((item,index)=>{const controlPrompt=item.role==="user"?describeControlPrompt(item.content):null;return <div className={`jd-message ${item.role}${controlPrompt?" is-control":""}`} key={item.id||item.jobId||index}>
               {item.role==="assistant"&&<div className="jd-message-head"><span className="jd-mini-mark">JD</span> <span className="jd-message-sender">James-Denning</span> {item.pollUnavailable?<span className="jd-job-state is-unavailable">Status unavailable</span>:waitingForAnswer(item)?<span className="jd-job-state is-awaiting">Waiting for your answer</span>:item.jobId&&<span className={"jd-job-state "+String(item.jobStatus||item.run?.status||"queued")}>{({queued:"Queued",planning:"Preparing",running:"Running",retry_wait:"Retrying",completed:"Run complete",partially_completed:"Run complete with notes",failed:"Failed",cancelled:"Cancelled"})[item.jobStatus||item.run?.status]||"Queued"}</span>}</div>}
+              {/* The specialist's report first; JD's take on it follows and ends with JD's question. */}
+              {item.role==="assistant" && extractAgentDeliverables(item.toolEvents).map((agent,agentIndex)=><SpecialistReport key={agent.id+"-"+agentIndex} agent={agent} usage={item.specialistUsage} onOpenPreview={onOpenPreview}/>)}
               {item.role==="assistant" && item.streaming ? <div className="jd-stream-text">{streamText(item.content)}</div> : item.role==="assistant"&&validateResponse(item.response) ? <StructuredResponse response={item.response} messageId={item.id} scope={taskScope} role={user?.role} answers={messages.filter(m=>m.role==="user"&&m.interaction).map(m=>m.interaction)} disabled={sending||queuePaused} renderMarkdown={renderMessageContent} onReview={()=>setShowReview(true)} onConnectService={entry=>{setSelectedConnectorId(entry?.id||null);setShowConnectors(true);}} onAnswer={(interaction,requestId)=>{const block=item.response.blocks.find(b=>b.id===interaction.blockId);return send(answerText(block,interaction.values),conversationId,interaction,requestId);}}/> : controlPrompt ? <div className="jd-control-chip" role="note" title={controlPrompt.detail||undefined}><Check size={13} aria-hidden="true"/><span>{controlPrompt.label}</span></div> : item.content ? renderMessageContent(item.role==="assistant"?decodeResponse(item.content).content:item.content) : null}
-              {item.role==="assistant" && extractAgentDeliverables(item.toolEvents).map((agent,agentIndex)=><section className="jd-agent-deliverable" key={agent.id+"-"+agentIndex} aria-label={"Result from "+agent.role}>
-                <div className="jd-agent-deliverable-head"><span className="jd-agent-avatar">AI</span><span><strong>{agent.role.replace(/\b\w/g,letter=>letter.toUpperCase())}</strong><small>Specialist agent · {agent.status.replaceAll("_"," ")}</small></span>{onOpenPreview&&<button type="button" className="jd-chip" style={{marginLeft:"auto"}} onClick={()=>onOpenPreview()}>Preview</button>}</div>
-                <div className="jd-agent-deliverable-body">{renderMessageContent(agent.report)}</div>
-                <div className="jd-agent-deliverable-foot">Agent output · {agent.scope==="reasoning_only_no_tools"?"Reasoning only; no external research or actions performed":"Execution scope recorded by JD"}{item.specialistUsage&&<> · {Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)}</>}</div>
-              </section>)}
               {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const userTexts=messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content);const recommendation=resolveSpecialistOffer(userTexts)||((item.jobStatus||item.run?.status)==="failed"&&!item.streaming?specialistRetryOffer(userTexts[userTexts.length-1]):null);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||recommendation.seconds||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
               {item.role === "assistant" && !item.streaming && item.toolEvents?.length > 0 && !contextualWorkspace(item.visualWorkspace)?.blocks?.some(b=>b.type==="timeline") && (
                 <div className="jd-execution-drawers">
@@ -654,7 +674,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                       <summary><span>Execution records</span><span className="jd-execution-drawer-meta">{String(item.jobStatus||item.run?.status||"recorded").replaceAll("_"," ")}</span></summary>
                       <div className="jd-execution-drawer-body">
                         <div className="jd-execution-drawer-row"><strong>Run status</strong><span>{String(item.jobStatus||item.run?.status||"recorded").replaceAll("_"," ")}</span></div>
-                        {item.specialistUsage && <div className="jd-execution-drawer-row"><strong>Specialist time</strong><span>{Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)}</span></div>}
+                        {item.specialistUsage && <div className="jd-execution-drawer-row"><strong>Specialist time</strong><span>{specialistSpendText({seconds:item.specialistUsage.elapsed_seconds,amountMinor:item.specialistUsage.actual_amount_minor,currency:item.specialistUsage.currency,...(typeof item.specialistUsage.charging_enabled==="boolean"?{chargingEnabled:item.specialistUsage.charging_enabled}:{})})}</span></div>}
                         <button type="button" className="jd-execution-drawer-link" onClick={()=>setShowRuns(true)}>Inspect full execution monitor</button>
                       </div>
                     </details>
@@ -665,14 +685,14 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
               {item.role === "assistant" && !item.pollUnavailable && !item.content && (item.submitting || ["queued", "planning", "running", "retry_wait"].includes(item.run?.status)) && (
                 <div className="jd-activity" role="status" aria-live="polite">
                   <div className="jd-activity-title"><span className="jd-activity-dot"/>{item.run?.status === "queued" ? "Getting things ready" : item.run?.status === "retry_wait" ? "Picking up where I left off" : item.toolEvents?.length ? "Working through the details" : "Thinking through your request"}</div>
-                  {item.specialistUsage&&<div className="jd-agent-live-usage">Agent time: {Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s / {Math.floor(item.specialistUsage.allocated_seconds/60)}m · current estimate {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)} · {item.specialistUsage.status.replaceAll("_"," ")}</div>}
+                  {item.specialistUsage&&<div className="jd-agent-live-usage">{specialistLiveLine(item.specialistUsage)}</div>}
                   {item.toolEvents?.length ? <div className="jd-activity-steps">{[...new Map(item.toolEvents.map((event,i) => [String(event.name||"step")+"-"+String(event.status||"running"),{...event,_key:String(event.name||"step")+"-"+String(event.status||"running")+"-"+i}])).values()].slice(-5).map((event) => {
                     const status = String(event.status || "running");
                     const failed = ["failed","outcome_unknown"].includes(status);
                     const done = status === "completed";
                     const detail = failed && event.error ? String(event.error).slice(0,180) : null;
                     return <div className={"jd-activity-step" + (done ? " done" : "") + (failed ? " failed" : "")} key={event._key}><span>{done ? "✓" : failed ? "!" : "·"}</span><span><strong>{friendlyActivityLabel(event.name)}</strong>{detail && <small className="jd-activity-error">{detail}</small>}</span></div>;
-                  })}</div> : <div className="jd-activity-detail">{item.run?.status === "queued" ? "Your original request is saved and waiting for a worker." : item.run?.status === "retry_wait" ? "The worker is retrying this saved request. Your original prompt remains attached." : "JD has accepted your original request. Waiting for a confirmed execution event."}</div>}
+                  })}</div> : <div className="jd-activity-detail">{item.run?.status === "queued" ? "Your original request is saved and waiting for a worker." : item.run?.status === "retry_wait" ? "The worker is retrying this saved request. Your original prompt remains attached." : item.specialistUsage ? "Specialist reports usually arrive within a couple of minutes. You can leave this chat; the report will be here." : "JD is working on your request. The answer will appear here."}</div>}
                 </div>
               )}
               {item.pollUnavailable&&<div className="jd-response-result" role="status">Live status could not be refreshed. The job may still be running; no new execution was requested.<button type="button" onClick={()=>loadConversation(conversationId)}>Refresh conversation</button><button type="button" onClick={()=>setShowRuns(true)}>View execution runs</button></div>}

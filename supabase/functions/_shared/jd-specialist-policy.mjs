@@ -284,13 +284,19 @@ export const SPECIALIST_DECISION_POLICY = [
 ].join("\n");
 
 /**
+ * The user sees the specialist's whole report next to JD's reply, so JD's
+ * reply adds its own view instead of restating the report a second time.
+ */
+export const SPECIALIST_REPORT_REPLY_RULE = "The user sees the specialist's full report in the chat next to your reply, so do not restate, summarise section by section or reformat it. Reply in at most about 120 words: what you would act on first, anything in the report you disagree with or that needs checking, and one question about the next step.";
+
+/**
  * Per-turn triage hint injected into JD's runtime instructions based on the
  * current prompt and whether a linked specialist approval exists on this run.
  */
 export function buildTurnSpecialistGuidance(prompt, options = {}) {
   const assessment = assessSpecialistNeed(prompt, options);
   if (assessment.decision === "execute_approved_specialist" && assessment.primary) {
-    return `Current turn specialist triage: APPROVED SPECIALIST RUN (${assessment.primary.id} — ${assessment.primary.name}). Invoke delegate_to_specialist_agent for "${assessment.primary.id}" on the resolved user objective, then independently verify and synthesise its report.`;
+    return `Current turn specialist triage: APPROVED SPECIALIST RUN (${assessment.primary.id} — ${assessment.primary.name}). Invoke delegate_to_specialist_agent for "${assessment.primary.id}" on the resolved user objective, then independently verify its report. ${SPECIALIST_REPORT_REPLY_RULE}`;
   }
   if (assessment.decision === "capability_question") {
     return `Current turn specialist triage: CAPABILITY QUESTION. ${assessment.reason} Do not call delegate_to_specialist_agent, do not present a quote, and do not ask the user for a brief.`;

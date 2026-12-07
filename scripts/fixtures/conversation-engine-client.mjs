@@ -38,6 +38,8 @@ export const supabase={functions:{invoke:async(name,{body})=>{
  if(body.action==='agent.proposal.approve')return{data:{receipt:{status:'approved',proposal_id:body.proposalId}}};
  if(body.action==='agent.proposal.decline')return{data:{receipt:{status:'declined',proposal_id:body.proposalId}}};
  if(body.action==='submit'){
+  // Optionally hold one submit open, to test what the user can do meanwhile.
+  if(window.__holdSubmit){window.__holdSubmit=false;await new Promise(r=>{window.__releaseSubmit=r;});}
   await new Promise(r=>setTimeout(r,80));db=read();
   if(window.__failAnswer){window.__failAnswer=false;return{error:{message:'Synthetic transport failure'}};}
   if(db.receipts[body.idempotencyKey])return{data:db.receipts[body.idempotencyKey]};

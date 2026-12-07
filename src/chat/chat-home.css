@@ -180,6 +180,11 @@
 
         .jd-table-block{min-width:0;max-width:100%;margin:12px 0 16px}
 .jd-table-hint{font-size:11px;line-height:1.5;color:var(--jd-text-soft)}
+/* The block around a message table is never itself a scroller: a blanket
+   mobile rule (div:has(>div>table) → overflow-x:auto) made it one, and its
+   rounded corner then shaved the first letter off the hint ("ore columns").
+   Only .jd-table-wrap scrolls. */
+:is(#root,body) .jd-table-block[class]{overflow:visible!important}
 .jd-table-wrap:focus-visible{outline:2px solid var(--jd-text-soft);outline-offset:2px}
 .jd-table-wrap{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--jd-border);border-radius:10px;background:var(--jd-card)}
 
