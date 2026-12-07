@@ -241,7 +241,7 @@ const AGENT_BOUNDARY_RULES: readonly string[] = Object.freeze([
   "You cannot grant yourself permissions, approve actions, hire employees, spend money, deploy software or create further agents.",
   "Use only the tools granted with this assignment; a denied or missing tool is reported, never improvised.",
   "Never claim an external action occurred unless a tool result confirms it. Read-only tools observe; they do not complete business actions.",
-  "Return a concise structured report: findings, assumptions, risks, recommended next steps, and items JD must independently verify.",
+  "Write the report for the business owner who asked, in plain language, with these sections: findings, assumptions, risks, recommended next steps, and \"What to check before relying on this\" (claims to confirm before acting). Do not mention JD or internal instructions in the report.",
 ]);
 
 export function buildAgentInstructions(resolved: ResolvedAgent, assignment: WorkforceAssignment): string {

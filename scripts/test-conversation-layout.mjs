@@ -51,6 +51,16 @@ try{for(const width of [320,393,708,1280]){
  await navigate('Conversation history');await page.getByRole('button',{name:'Saved operations conversation'}).click();
  await page.locator('.jd-task-disclosure summary').getByText('19 of 30 tasks complete').waitFor();
  const details=page.locator('.jd-task-disclosure');
+ // The swipe hint above a message table shows only when the table is wider
+ // than the message, and is never clipped. A blanket mobile rule once made the
+ // table's outer block a rounded scroller that shaved its first letter off.
+ {
+  const table=await page.locator('.jd-table-block').first().evaluate(block=>{const wrap=block.querySelector('.jd-table-wrap'),hint=block.querySelector('.jd-table-hint'),style=getComputedStyle(block);return{overflowing:wrap.scrollWidth-wrap.clientWidth>1,hint:Boolean(hint),region:wrap.getAttribute('role'),blockOverflow:[style.overflowX,style.overflowY],hintInside:hint?hint.getBoundingClientRect().left>=block.getBoundingClientRect().left-0.5:true};});
+  assert.deepEqual(table.blockOverflow,['visible','visible'],`table block is not a clipping scroller at ${width}`);
+  assert.equal(table.hint,table.overflowing,`swipe hint only when the table overflows at ${width}`);
+  assert.equal(table.region,table.overflowing?'region':null,`table is a scroll region only when it overflows at ${width}`);
+  assert.ok(table.hintInside,`hint starts inside its block at ${width}`);
+ }
  for(const theme of ['light','dark']){
   if(theme==='dark')await page.getByRole('button',{name:'Switch to dark mode',exact:true}).click();
   assert.equal(await details.getAttribute('open'),null);

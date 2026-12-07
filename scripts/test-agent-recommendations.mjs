@@ -16,6 +16,13 @@ import {
   SPECIALIST_TASK_MIN,
   SPECIALIST_TASK_MAX,
   SPECIALISTS,
+  specialistIdentity,
+  toolEventsFromSteps,
+  needsSpecialistReport,
+  specialistLiveLine,
+  specialistSpendText,
+  specialistCostText,
+  formatSpecialistTime,
 } from "../src/chat/agent-recommendations.mjs";
 
 test("recommends a research analyst for explicit market research requests",()=>{
@@ -90,6 +97,61 @@ test("attributes only completed specialist reports with readable report content"
   assert.equal(reports[0].scope,"reasoning_only_no_tools");
 });
 
+// The 2026-12-07 screenshots: the report card said "Software Engineer" with an
+// "AI" badge under an approval for the "Frontend Developer Agent", showed the
+// raw ledger state "linked" while running, and lost the report on reload.
+test("a specialist report uses the roster name and badge from the quote",()=>{
+  const output=JSON.stringify({ok:true,result:{agent_id:"jd-specialist-software_engineer",agent_role:"software_engineer",status:"report_returned",execution_scope:"reasoning_only_no_tools",allocated_seconds:1800,actual_seconds:4,actual_amount_minor:167,currency:"NGN",report:"## Findings\nUse a PWA."}});
+  const [agent]=extractAgentDeliverables([{name:"delegate_to_specialist_agent",status:"completed",toolOutput:output}]);
+  assert.equal(agent.label,"Frontend Developer Agent");
+  assert.equal(agent.shortCode,"</>");
+  assert.equal(agent.roleId,"software_engineer");
+  assert.equal(agent.seconds,4);
+  assert.equal(agent.amountMinor,167);
+  assert.deepEqual(specialistIdentity("growth_marketer").label,SPECIALISTS.find(s=>s.id==="growth_marketer")?.displayLabel??"Growth Marketer");
+  assert.deepEqual(specialistIdentity("made_up_role"),{id:"made_up_role",label:"Made Up Role",shortCode:"AI"});
+  assert.deepEqual(specialistIdentity(""),{id:"specialist",label:"Specialist",shortCode:"AI"});
+});
+
+test("a reopened chat knows which finished specialist runs need their report fetched back",()=>{
+  const stored={role:"assistant",jobId:"job-1",toolEvents:[{name:"delegate_to_specialist_agent",status:"started"},{name:"delegate_to_specialist_agent",status:"completed"}]};
+  assert.equal(needsSpecialistReport(stored),true,"stored messages keep only name and status");
+  assert.equal(needsSpecialistReport({...stored,jobId:null}),false,"no run to ask");
+  assert.equal(needsSpecialistReport({...stored,role:"user"}),false);
+  assert.equal(needsSpecialistReport({...stored,toolEvents:[{name:"delegate_to_specialist_agent",status:"failed"}]}),false,"a failed run has no report");
+  const steps=[{tool_key:"delegate_to_specialist_agent",status:"completed",risk_level:"low",error_message:null,output_json:{tool_output:"{\"ok\":true}"}}];
+  const events=toolEventsFromSteps(steps);
+  assert.deepEqual(events,[{name:"delegate_to_specialist_agent",status:"completed",risk:"low",error:null,toolOutput:"{\"ok\":true}"}]);
+  assert.equal(needsSpecialistReport({...stored,toolEvents:events}),false,"restored once");
+  assert.deepEqual(toolEventsFromSteps(null),[]);
+});
+
+test("the running and finished specialist lines are plain words with honest money",()=>{
+  const usage={role:"software_engineer",status:"linked",elapsed_seconds:0,allocated_seconds:1800,actual_amount_minor:0,currency:"NGN",charging_enabled:false};
+  assert.equal(specialistLiveLine(usage),"Frontend Developer Agent · getting ready · 0s of up to 30m");
+  assert.doesNotMatch(specialistLiveLine(usage),/linked|estimate|₦/);
+  assert.equal(specialistLiveLine({...usage,status:"running",elapsed_seconds:75}),"Frontend Developer Agent · working · 1m 15s of up to 30m");
+  assert.equal(specialistLiveLine(null),"");
+  assert.equal(formatSpecialistTime(4),"4s");
+  assert.equal(formatSpecialistTime(120),"2m");
+  assert.equal(specialistSpendText({seconds:4,amountMinor:167,currency:"NGN",chargingEnabled:false}),"4s · about ₦2 (not charged yet)");
+  assert.equal(specialistSpendText({seconds:4,amountMinor:167,currency:"NGN",chargingEnabled:true}),"4s · about ₦2");
+  assert.equal(specialistSpendText({}),"");
+  assert.equal(specialistCostText({amountMinor:167,chargingEnabled:false}),"about ₦2 (not charged yet)");
+  assert.equal(specialistCostText({amountMinor:null}),"");
+});
+
+test("JD adds its view of an approved specialist report instead of restating it",()=>{
+  const guidance=buildTurnSpecialistGuidance("Analyse market demand",{approvedSpecialistRole:"software_engineer"});
+  assert.match(guidance,/APPROVED SPECIALIST RUN/);
+  assert.match(guidance,/do not restate/);
+  assert.match(guidance,/one question about the next step/);
+  assert.doesNotMatch(guidance,/synthesise/);
+  const runtime=readFileSync(new URL("../supabase/functions/_shared/jd-agent-runtime.ts",import.meta.url),"utf8");
+  assert.match(runtime,/What to check before relying on this/);
+  assert.doesNotMatch(runtime,/items JD must independently verify/,"no internal heading in reports people read");
+});
+
 test("does not mislabel empty or malformed tool results as agent deliverables",()=>{
   assert.deepEqual(extractAgentDeliverables([{name:"delegate_to_specialist_agent",status:"completed",toolOutput:JSON.stringify({ok:true,result:{agent_role:"research_analyst"}})}]),[]);
 });
@@ -130,7 +192,9 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","thanks"]),null);
   assert.match(chat,/value=\{900\}/);
   assert.match(chat,/specialistUsage/);
-  assert.match(chat,/formatMinorAsNaira\(item\.specialistUsage\.actual_amount_minor,item\.specialistUsage\.currency\)/);
+  // Measured specialist time and its naira amount, via the shared helper (which says when it isn't charged).
+  assert.match(chat,/specialistSpendText\(\{seconds:item\.specialistUsage\.elapsed_seconds,amountMinor:item\.specialistUsage\.actual_amount_minor,currency:item\.specialistUsage\.currency/);
+  assert.match(readFileSync(new URL("../src/chat/agent-recommendations.mjs",import.meta.url),"utf8"),/formatMinorAsNaira\(Number\(amountMinor\), currency \|\| "NGN"\)/);
   assert.match(nairaMigration,/agentic_rate_minor_per_hour,150000/);
   assert.match(nairaMigration,/currency=\x27NGN\x27/);
   assert.doesNotMatch(chat,/!item\.toolEvents\?\.some\(event=>event\.name==="delegate_to_specialist_agent"\)/);

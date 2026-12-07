@@ -1,4 +1,5 @@
-import { AGENTIC_TIME_PRICE } from "../config/billing.mjs";
+import { AGENTIC_TIME_PRICE, BILLING_RELEASE } from "../config/billing.mjs";
+import { formatMinorAsNaira } from "../lib/currency-display.mjs";
 import {
   SPECIALIST_ROLES,
   SPECIALIST_DECISION_POLICY,
@@ -150,15 +151,92 @@ export function extractAgentDeliverables(events = []) {
     try { payload = typeof event.toolOutput === "string" ? JSON.parse(event.toolOutput) : event.toolOutput; } catch { continue; }
     const result = payload?.result || payload?.data?.result;
     if (!result || typeof result.report !== "string" || !result.report.trim()) continue;
+    const identity = specialistIdentity(result.agent_role);
+    const measured = (value) => (value == null || value === "" || !Number.isFinite(Number(value)) || Number(value) < 0 ? null : Number(value));
     found.push({
       id: String(result.agent_id || result.agent_role || "specialist"),
       role: String(result.agent_role || "specialist").replaceAll("_", " "),
+      roleId: identity.id,
+      label: identity.label,
+      shortCode: identity.shortCode,
       status: String(result.status || "report_returned"),
       scope: String(result.execution_scope || "unknown"),
       report: result.report.trim(),
+      seconds: measured(result.actual_seconds),
+      amountMinor: measured(result.actual_amount_minor),
+      currency: typeof result.currency === "string" && result.currency ? result.currency : "NGN",
     });
   }
   return found;
+}
+
+// How every surface names a specialist role id such as "software_engineer":
+// the roster label and badge ("Frontend Developer Agent", "</>"), so the chat
+// never calls the same specialist by a second name.
+export function specialistIdentity(role) {
+  const id = String(role || "").trim();
+  const spec = SPECIALISTS.find((entry) => entry.id === id);
+  if (spec) return { id: spec.id, label: spec.displayLabel, shortCode: spec.shortCode };
+  const words = id.replaceAll("_", " ").trim();
+  return { id: id || "specialist", label: words ? words.replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Specialist", shortCode: "AI" };
+}
+
+// Run steps (from execution.job.status) as chat tool events. A finished
+// specialist step carries the full report in output_json.tool_output.
+export function toolEventsFromSteps(steps = []) {
+  return (Array.isArray(steps) ? steps : []).map((step) => ({
+    name: step?.tool_key, status: step?.status, risk: step?.risk_level, error: step?.error_message,
+    toolOutput: step?.output_json?.tool_output || null,
+  }));
+}
+
+// A reopened chat stores only each step's name and status on the message, so
+// a finished specialist run needs its report fetched back from its run.
+export function needsSpecialistReport(message) {
+  return message?.role === "assistant" && Boolean(message.jobId) && (message.toolEvents || []).some((event) =>
+    event?.name === "delegate_to_specialist_agent" && event?.status === "completed" && !event?.toolOutput);
+}
+
+export function formatSpecialistTime(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  if (total < 60) return `${total}s`;
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
+}
+
+// The live specialist line names its state in plain words, not ledger states
+// such as "linked".
+const SPECIALIST_USAGE_STATUS = Object.freeze({
+  awaiting_approval: "waiting for your approval", approved: "getting ready", linked: "getting ready",
+  running: "working", completed: "finished", timed_out: "stopped at its time limit", failed: "stopped",
+  declined: "declined", expired: "approval expired",
+});
+export const specialistUsageStatus = (status) => (typeof status === "string" && Object.hasOwn(SPECIALIST_USAGE_STATUS, status)
+  ? SPECIALIST_USAGE_STATUS[status]
+  : String(status || "").replaceAll("_", " "));
+
+const knownNumber = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+
+// While a specialist works: who, what it is doing and the time used against
+// the approved cap. No running price: it reads "₦0" for most of a run.
+export function specialistLiveLine(usage) {
+  if (!usage) return "";
+  const { label } = specialistIdentity(usage.role);
+  const state = specialistUsageStatus(usage.status);
+  const cap = Number(usage.allocated_seconds) > 0 ? ` of up to ${formatSpecialistTime(usage.allocated_seconds)}` : "";
+  return [label, state, `${formatSpecialistTime(usage.elapsed_seconds)}${cap}`].filter(Boolean).join(" · ");
+}
+
+// What specialist time comes to, saying so when it isn't being charged.
+export function specialistCostText({ amountMinor, currency = "NGN", chargingEnabled = BILLING_RELEASE.agenticTimeChargingEnabled } = {}) {
+  if (!knownNumber(amountMinor)) return "";
+  return `about ${formatMinorAsNaira(Number(amountMinor), currency || "NGN")}${chargingEnabled ? "" : " (not charged yet)"}`;
+}
+
+// Time used and what it comes to.
+export function specialistSpendText({ seconds, ...cost } = {}) {
+  return [knownNumber(seconds) ? formatSpecialistTime(seconds) : "", specialistCostText(cost)].filter(Boolean).join(" · ");
 }
 
 /** One-line "what the deeper pass adds" copy for the compact specialist offer. */

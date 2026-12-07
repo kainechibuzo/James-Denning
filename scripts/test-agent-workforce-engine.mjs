@@ -94,7 +94,9 @@ test('assignment instructions carry the governance boundary and granted tools', 
   assert.match(instructions, /create further agents/);
   assert.match(instructions, /Granted read-only tools/);
   assert.match(instructions, /get_billing_snapshot/);
-  assert.match(instructions, /items JD must independently verify/);
+  // Reports are read by the business owner: plain sections, no internal "items JD must verify" heading.
+  assert.match(instructions, /What to check before relying on this/);
+  assert.doesNotMatch(instructions, /items JD must independently verify/);
   const reasoning = buildAgentInstructions({ ...resolved, name: 'Product Designer' }, { ...assignment, requestedTools: [] });
   assert.match(reasoning, /No tools are granted/);
   const userContent = buildAssignmentUserContent(assignment);
