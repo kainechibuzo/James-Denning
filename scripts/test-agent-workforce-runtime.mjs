@@ -92,9 +92,12 @@ test('the agent factory saves reviewed drafts only and never execution authority
 });
 
 test('sub-agent model calls stay silent and metered on the run usage ledger', () => {
-  assert.match(runtime, /options\?\.silent \? undefined : \(delta\) => \{/, 'requestModel supports silent sub-agent calls');
-  assert.match(runtime, /requestModel\([\s\S]{0,1800}\}, \{ silent: true, signal: specialistAbort\.signal, maxAttempts: 1 \}\)/, 'workforce specialist calls disable visible text streaming and use one bounded provider attempt');
-  assert.match(runtime, /options\?\.silent \? undefined : \(delta\) => \{[\s\S]{0,240}input\.onTextDelta\?\.\(delta\)/, 'silent calls suppress the user-visible text callback while ordinary calls retain it');
+  // A silent call never reaches the user's visible stream; its text only goes
+  // to the caller's own collector (the specialist keeps a deadline-cut report).
+  assert.match(runtime, /options\?\.silent \? options\?\.onSilentDelta : \(delta\) => \{/, 'requestModel supports silent sub-agent calls');
+  assert.match(runtime, /requestModel\([\s\S]{0,1800}\}, \{ silent: true, signal: specialistAbort\.signal, maxAttempts: 1, onSilentDelta: /, 'workforce specialist calls disable visible text streaming and use one bounded provider attempt');
+  assert.match(runtime, /\}, \{ silent: true, signal: gapAbort\.signal, maxAttempts: 1 \}\)/, 'the follow-up for skipped brief items is silent and single-attempt too');
+  assert.match(runtime, /options\?\.silent \? options\?\.onSilentDelta : \(delta\) => \{[\s\S]{0,240}input\.onTextDelta\?\.\(delta\)/, 'silent calls suppress the user-visible text callback while ordinary calls retain it');
   assert.match(runtime, /usage_note: "For employee-bound assignments, JD attempts to record observed execution time at the owner-configured hourly shadow rate\./, 'employee usage is recorded only at the configured shadow rate');
   assert.match(runtime, /charged:false,billing_mode:"shadow_only"/, 'shadow usage never creates a charge or invoice');
   assert.match(engine, /workforce planning contracts/i, 'engine module documents its scope');

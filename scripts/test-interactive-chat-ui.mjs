@@ -203,7 +203,7 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
             item: { id: "msg-spec", toolEvents: [] },
             recommendation: {
               id: "software_engineer",
-              name: "Software Engineer",
+              name: "Frontend Developer",
               mode: "team",
               task: "Build and launch our SaaS dashboard",
             },
@@ -225,7 +225,8 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     await render();
     const text = document.body.textContent;
     assert.match(text, /Go deeper with a Frontend Developer Agent/);
-    assert.match(text, /architecture, data model and a staged build plan/);
+    assert.match(text, /the app's screens, components, states, offline support and starter code/);
+    assert.doesNotMatch(text, /architecture|data model/, "the frontend offer promises frontend work, not backend design");
     assert.match(text, /About .*\(estimate\)/);
     // The heavy team roster and legal-sounding disclaimers are gone.
     assert.doesNotMatch(text, /Recommended Specialist Teams|Server-verified|indicative default|planning previews only/);
@@ -245,8 +246,9 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     await act(async () => button("Get exact quote").click());
     assert.equal(quotes.length, 1);
     assert.equal(quotes[0].id, "finance_analyst");
-    // The quote carries a complete brief aimed at the chosen specialist.
-    assert.equal(quotes[0].task, "A cash-flow forecast, unit economics and break-even point for: Build and launch our SaaS dashboard.");
+    // The quote carries a complete brief aimed at the chosen specialist,
+    // ending with the numbered deliverables its report is checked against.
+    assert.equal(quotes[0].task, "A cash-flow forecast, unit economics and break-even point for: Build and launch our SaaS dashboard. Deliver: 1) Assumptions; 2) Unit economics; 3) 12-month cash-flow forecast; 4) Break-even point; 5) Sensitivity; 6) Funding need and runway.");
 
     // A team is only ever a planning prompt, never an approval.
     await act(async () => button("Bigger job? Plan it with the").click());
@@ -334,7 +336,7 @@ test("a failed approved specialist run offers the same specialist, task and time
     assert.doesNotMatch(text, /Go deeper|second pass/);
     assert.equal(document.querySelector("section").getAttribute("aria-label"), "Try the specialist again");
     await act(async () => button("Get a new quote").click());
-    assert.deepEqual(quotes, [{ id: "software_engineer", name: "Software Engineer", task, seconds: 1800 }], "the exact approved task and time, re-quoted");
+    assert.deepEqual(quotes, [{ id: "software_engineer", name: "Frontend Developer", task, seconds: 1800 }], "the exact approved task and time, re-quoted");
 
     // If the specialist had started, the card doesn't claim no time was used.
     await render({ id: "msg-failed-later", toolEvents: [{ name: "delegate_to_specialist_agent", status: "failed" }] });

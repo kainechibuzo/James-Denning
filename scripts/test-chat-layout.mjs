@@ -25,7 +25,7 @@ const failedSpecialist=[
 // A finished specialist run, reopened. The stored message keeps only each
 // step's name and status; the report comes back from the run's steps.
 const specialistReport=['## 1. Findings','Build an offline-first register that syncs when the network returns.','','## 7. What to check before relying on this','- SMS delivery prices in Nigeria.'].join('\n');
-const specialistToolOutput=JSON.stringify({ok:true,result:{agent_id:'jd-specialist-software_engineer',agent_role:'software_engineer',status:'report_returned',execution_scope:'reasoning_only_no_tools',allocated_seconds:1800,actual_seconds:4,actual_amount_minor:167,currency:'NGN',report:specialistReport}});
+const specialistToolOutput=JSON.stringify({ok:true,result:{agent_id:'jd-specialist-software_engineer',agent_role:'software_engineer',status:'report_returned',execution_scope:'reasoning_only_no_tools',allocated_seconds:1800,actual_seconds:4,actual_amount_minor:167,currency:'NGN',report:specialistReport,coverage:{requested:10,covered:[1,2,3,4,5,6,7,8,9,10],missing:[],filled:[]}}});
 const finishedSpecialist=[
  {id:'f1',role:'user',content:'An attendance saas'},
  {id:'f2',role:'user',content:failedSpecialist[2].content},
@@ -162,7 +162,7 @@ try{
   const cardText=await card.innerText();
   assert.match(cardText,/Frontend Developer Agent[\s\S]*Specialist report/);
   assert.match(cardText,/What to check before relying on this/);
-  assert.match(cardText,/Reasoning only: no outside research and no actions taken · 4s of specialist time · about ₦2 \(not charged yet\)/);
+  assert.match(cardText,/Covers all 10 points in the brief · Reasoning only: no outside research and no actions taken · 4s of specialist time · about ₦2 \(not charged yet\)/);
   assert.equal(await card.locator('.jd-agent-avatar').innerText(),'</>');
   const thread=await page.locator('.jd-thread').innerText();
   assert.doesNotMatch(thread,/Software Engineer|report returned|Agent output|linked/,'no internal names or states');

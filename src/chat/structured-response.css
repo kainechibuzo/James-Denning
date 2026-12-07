@@ -143,7 +143,7 @@
 :root[data-theme='dark'] .jd-response-option:has(input:checked),
 :root[data-theme='dark'] .jd-response-option.is-selected,
 :root[data-theme='dark'] .jd-specialist-team-card.is-selected,
-:root[data-theme='dark'] .jd-specialist-single-card.is-selected{background:var(--jd-paper-raised);box-shadow:0 0 0 1px rgba(242,239,233,.28)}
+:root[data-theme='dark'] .jd-specialist-single-card.is-selected{background:var(--jd-paper-raised);box-shadow:0 0 0 1px var(--jd-night-line-strong)}
 :root[data-theme='dark'] :is(.jd-conversation .jd-response-interaction button,.jd-conversation .jd-response-result button,.jd-inline-connector-primary,.jd-specialist-primary-btn){background:var(--jd-ink)!important;color:var(--jd-paper)!important}
 :root[data-theme='dark'] :is(.jd-response-option:has(input:checked) .jd-response-option-badge,.jd-response-option.is-selected .jd-response-option-badge,.jd-specialist-team-card.is-selected .jd-specialist-letter-badge,.jd-specialist-team-card.is-selected .jd-specialist-radio-dot,.jd-specialist-single-card.is-selected .jd-specialist-radio-dot){background:var(--jd-ink);color:var(--jd-paper)}
 :root[data-theme='dark'] :is(.jd-specialist-team-card.is-selected .jd-specialist-radio-dot:after,.jd-specialist-single-card.is-selected .jd-specialist-radio-dot:after){background:var(--jd-paper)}

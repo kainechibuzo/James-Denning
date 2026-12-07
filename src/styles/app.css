@@ -12,3 +12,5 @@
 @import '../shell/lovable-shell.css';
 @import './quiet-glass.css';
 @import './soft-geometry.css';
+/* Last, so dark mode's night palette wins everywhere. */
+@import './dark-theme.css';

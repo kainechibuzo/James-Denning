@@ -118,15 +118,15 @@
 @media(max-height:650px){.reference-command .jd-welcome{transform:none;padding:14px 0}.reference-command .jd-compose-wrap{margin-bottom:8px}.reference-command .jd-spark{width:38px;height:38px;margin-bottom:9px}.jd-welcome-divider{margin:10px auto}.reference-command .jd-disclaimer{margin-top:4px}}
 @media(prefers-reduced-motion:reduce){.reference-landing{scroll-behavior:auto}}
 /* Dark mode is retained as a functional option; the supplied reference is light. */
-[data-theme='dark'] .reference-workspace-header{border-bottom-color:#41444a!important}
-[data-theme='dark'] .reference-workspace-header .reference-brand{color:#f3f4f5}
+[data-theme='dark'] .reference-workspace-header{border-bottom-color:var(--jd-night-line)!important}
+[data-theme='dark'] .reference-workspace-header .reference-brand{color:var(--jd-night-ink)}
 [data-theme='dark'] .reference-workspace-header .reference-brand img{filter:invert(1)}
-[data-theme='dark'] .reference-workspace-header .reference-header-controls>button,[data-theme='dark'] .reference-workspace-header .reference-header-controls>div>button,[data-theme='dark'] .reference-workspace-header button[data-tour='workspace-menu']{background:#252729!important;color:#f3f4f5!important}
-[data-theme='dark'] .jd-command.reference-command{background-color:#151719;background-blend-mode:soft-light}
-[data-theme='dark'] .reference-command .jd-heading,[data-theme='dark'] .reference-command .jd-subtitle,[data-theme='dark'] .reference-command .jd-welcome-description,[data-theme='dark'] .reference-command .jd-queue-note{color:#e8e9eb}
-[data-theme='dark'] .reference-command .jd-utility-status{color:#eee;background:#252729;border-color:#41444a}
-[data-theme='dark'] .reference-command .jd-compose{background:#202326;border-color:#41444a}
-[data-theme='dark'] .reference-command .jd-compose textarea{color:#f3f4f5}
-[data-theme='dark'] .reference-command .jd-compose textarea::placeholder,[data-theme='dark'] .reference-command .jd-compose-hint{color:#b3b5bd}
-[data-theme='dark'] .reference-command .jd-welcome-divider{color:#eee}
-[data-theme='dark'] .reference-command .jd-welcome-divider:before,[data-theme='dark'] .reference-command .jd-welcome-divider:after{background:linear-gradient(90deg,transparent,#ddd)}
+[data-theme='dark'] .reference-workspace-header .reference-header-controls>button,[data-theme='dark'] .reference-workspace-header .reference-header-controls>div>button,[data-theme='dark'] .reference-workspace-header button[data-tour='workspace-menu']{background:var(--jd-night-2)!important;color:var(--jd-night-ink)!important}
+[data-theme='dark'] .jd-command.reference-command{background-color:var(--jd-night-0);background-blend-mode:soft-light}
+[data-theme='dark'] .reference-command .jd-heading,[data-theme='dark'] .reference-command .jd-subtitle,[data-theme='dark'] .reference-command .jd-welcome-description,[data-theme='dark'] .reference-command .jd-queue-note{color:var(--jd-night-ink)}
+[data-theme='dark'] .reference-command .jd-utility-status{color:var(--jd-night-ink);background:var(--jd-night-2);border-color:var(--jd-night-line)}
+[data-theme='dark'] .reference-command .jd-compose{background:var(--jd-night-2);border-color:var(--jd-night-line)}
+[data-theme='dark'] .reference-command .jd-compose textarea{color:var(--jd-night-ink)}
+[data-theme='dark'] .reference-command .jd-compose textarea::placeholder,[data-theme='dark'] .reference-command .jd-compose-hint{color:var(--jd-night-ink-muted)}
+[data-theme='dark'] .reference-command .jd-welcome-divider{color:var(--jd-night-ink)}
+[data-theme='dark'] .reference-command .jd-welcome-divider:before,[data-theme='dark'] .reference-command .jd-welcome-divider:after{background:linear-gradient(90deg,transparent,var(--jd-night-ink-soft))}

@@ -215,15 +215,15 @@
 
 /* 10 · Dark theme: the same glass, cut from smoke instead of cream. */
 [data-theme="dark"] .reference-landing{
-  --glass:rgba(20,24,32,.5);
-  --glass-deep:rgba(28,33,44,.66);
+  --glass:color-mix(in oklch,var(--jd-night-1) 50%,transparent);
+  --glass-deep:color-mix(in oklch,var(--jd-night-2) 66%,transparent);
   --glass-edge:rgba(255,255,255,.16);
   --glass-lift:0 18px 44px rgba(0,0,0,.5);
   --glass-inner:inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.06);
   --glass-sheen:linear-gradient(140deg,rgba(255,255,255,.12),transparent 42%);
 }
 [data-theme="dark"] .reference-landing::before{filter:blur(46px) saturate(1.05);opacity:.5}
-[data-theme="dark"] .reference-landing .reference-site-header{background:rgba(12,14,18,.55)}
+[data-theme="dark"] .reference-landing .reference-site-header{background:color-mix(in oklch,var(--jd-night-0) 55%,transparent)}
 [data-theme="dark"] .reference-landing .reference-site-menu,
 [data-theme="dark"] .reference-landing .landing-faq details[open]{background:var(--glass-deep)}
 [data-theme="dark"] .reference-landing .landing-signin,
@@ -232,13 +232,13 @@
 [data-theme="dark"] .reference-landing .landing-preview-card,
 [data-theme="dark"] .reference-landing .landing-preview-single select,
 [data-theme="dark"] .reference-landing .landing-faq details{background:var(--glass)}
-[data-theme="dark"] .reference-landing .landing-scenario-tabs{background:rgba(20,24,32,.42)}
+[data-theme="dark"] .reference-landing .landing-scenario-tabs{background:color-mix(in oklch,var(--jd-night-1) 42%,transparent)}
 [data-theme="dark"] .reference-landing .landing-scenario-tabs button[aria-pressed="true"]{
   background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,.1));
   border:1px solid rgba(255,255,255,.28);
   box-shadow:0 6px 16px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.2);
 }
-[data-theme="dark"] .reference-landing .landing-footer{background:rgba(12,14,18,.5)}
+[data-theme="dark"] .reference-landing .landing-footer{background:color-mix(in oklch,var(--jd-night-0) 50%,transparent)}
 
 /* 11 · Graceful degradation + motion consent. */
 @supports not ((backdrop-filter:blur(4px)) or (-webkit-backdrop-filter:blur(4px))){

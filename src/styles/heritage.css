@@ -82,26 +82,5 @@
   --jd-muted:var(--jd-ink-muted);
 }
 
-/* Dark remains a working preference, not a second brand. */
-:root[data-theme='dark']{
-  --jd-paper:oklch(0.19 0.008 254.34);
-  --jd-paper-deep:oklch(0.14 0.008 254.34);
-  --jd-paper-raised:oklch(0.225 0.01 254.34);
-  --jd-paper-sunk:oklch(0.165 0.008 254.34);
-  --jd-ink:oklch(0.94 0.008 82.4);
-  --jd-ink-heading:oklch(0.975 0.006 82.4);
-  --jd-ink-soft:oklch(0.84 0.012 82.4);
-  --jd-ink-muted:oklch(0.72 0.012 82.4);
-  --jd-ink-faint:oklch(0.72 0.012 82.4);
-  --jd-rule-navy:oklch(0.78 0.06 254.34);
-  --jd-rule-red:var(--jd-brass-300);
-  --jd-rule-white:oklch(0.28 0.01 254.34);
-  --jd-hairline:oklch(0.94 0.008 82.4 / .18);
-  --jd-hairline-soft:oklch(0.94 0.008 82.4 / .10);
-  --jd-hairline-strong:oklch(0.94 0.008 82.4 / .34);
-  --jd-shadow-paper:0 1px 2px rgb(0 0 0 / .45),0 16px 44px rgb(0 0 0 / .32);
-  --jd-glass-surface:linear-gradient(135deg,oklch(0.30 0.012 255 / .88),oklch(0.225 0.01 255 / .72));
-  --jd-glass-edge:oklch(0.94 0.008 82.4 / .18);
-  --jd-glass-line:oklch(0.94 0.008 82.4 / .18);
-  --jd-shadow-glass:0 1px 1px rgb(0 0 0 / .35),0 18px 50px rgb(0 0 0 / .30);
-}
+/* Dark remains a working preference, not a second brand. Its colours (the
+   night palette) live in dark-theme.css, imported last from app.css. */

@@ -1,0 +1,103 @@
+/* Dark theme: the night palette.
+   The light theme is ivory paper with navy ink. Dark turns that around:
+   ink-coloured paper with ivory type. Every dark-mode colour in the app comes
+   from the --jd-night-* tokens below, so changing them changes everything
+   together. Edges stay inset hairline rings (never borders) and hover tints
+   stay neutral. Imported last from app.css, so web, native and the test
+   fixtures all get the same dark theme. */
+:root[data-theme='dark']{
+  color-scheme:dark;
+
+  /* Night ramp, darkest to lightest. */
+  --jd-night-sunk:oklch(0.19 0.03 262);    /* wells: fields, table headers, code */
+  --jd-night-0:oklch(0.225 0.033 262);     /* page canvas */
+  --jd-night-1:oklch(0.255 0.034 262);     /* bars, cards, sheets */
+  --jd-night-2:oklch(0.29 0.034 262);      /* controls: composer, pills */
+  --jd-night-3:oklch(0.325 0.034 262);     /* secondary controls, hover */
+  --jd-night-4:oklch(0.36 0.034 262);      /* pressed or selected segment */
+
+  /* Ivory type. */
+  --jd-night-ink:oklch(0.95 0.012 85);
+  --jd-night-ink-strong:oklch(0.98 0.008 85);
+  --jd-night-ink-soft:oklch(0.86 0.012 85);
+  --jd-night-ink-muted:oklch(0.80 0.012 85);  /* AA on stacked glass */
+
+  /* Selection, focus and links. */
+  --jd-night-accent:oklch(0.80 0.06 258);
+
+  /* Hairlines and quiet glass. */
+  --jd-night-line:oklch(0.95 0.012 85 / .14);
+  --jd-night-line-soft:oklch(0.95 0.012 85 / .08);
+  --jd-night-line-strong:oklch(0.95 0.012 85 / .28);
+  --jd-night-glass:color-mix(in oklch,var(--jd-night-1) 94%,transparent);
+  --jd-night-glass-deep:color-mix(in oklch,var(--jd-night-0) 97%,transparent);
+
+  /* Semantic tokens used across the app. */
+  --jd-canvas:var(--jd-night-0);
+  --jd-surface:var(--jd-night-0);
+  --jd-card:var(--jd-night-1);
+  --jd-soft:var(--jd-night-2);
+  --jd-input:var(--jd-night-sunk);
+  --jd-border:var(--jd-night-line);
+  --jd-text:var(--jd-night-ink);
+  --jd-text-soft:var(--jd-night-ink-soft);
+  --jd-muted:var(--jd-night-ink-muted);
+  --jd-action:var(--jd-night-ink);
+  --jd-on-action:var(--jd-night-0);
+  --jd-accent:var(--jd-night-accent);
+
+  /* Heritage tokens (paper, ink, rules, glass). */
+  --jd-paper:var(--jd-night-0);
+  --jd-paper-raised:var(--jd-night-1);
+  --jd-paper-sunk:var(--jd-night-sunk);
+  --jd-paper-deep:var(--jd-night-sunk);   /* deepest: text on ivory, hover wells */
+  --jd-ink:var(--jd-night-ink);
+  --jd-ink-heading:var(--jd-night-ink-strong);
+  --jd-ink-soft:var(--jd-night-ink-soft);
+  --jd-ink-muted:var(--jd-night-ink-muted);
+  --jd-ink-faint:var(--jd-night-ink-muted);
+  --jd-rule-navy:var(--jd-night-accent);
+  --jd-rule-red:var(--jd-night-accent);
+  --jd-rule-white:var(--jd-night-3);
+  --jd-navy-deep:var(--jd-night-4);
+  --jd-on-navy:var(--jd-night-ink-strong);
+  --jd-hairline:var(--jd-night-line);
+  --jd-hairline-soft:var(--jd-night-line-soft);
+  --jd-hairline-strong:var(--jd-night-line-strong);
+  --jd-shadow-paper:0 1px 2px rgb(0 0 0 / .35),0 16px 44px rgb(0 0 0 / .28);
+  --jd-glass-surface:linear-gradient(135deg,color-mix(in oklch,var(--jd-night-3) 88%,transparent),color-mix(in oklch,var(--jd-night-1) 72%,transparent));
+  --jd-glass-edge:var(--jd-night-line);
+  --jd-glass-line:var(--jd-night-line);
+  --jd-shadow-glass:0 1px 1px rgb(0 0 0 / .3),0 18px 50px rgb(0 0 0 / .26);
+
+  background:var(--jd-night-0);
+}
+
+:root[data-theme='dark'] body,
+:root[data-theme='dark'] #root,
+:root[data-theme='dark'] .jd-workspace-shell,
+:root[data-theme='dark'] .jd-workspace-page,
+:root[data-theme='dark'] .jd-command,
+:root[data-theme='dark'] .jd-usage,
+:root[data-theme='dark'] .jd-departments,
+:root[data-theme='dark'] .jd-runs{
+  background-color:var(--jd-night-0)!important;
+  color:var(--jd-text)!important;
+}
+:root[data-theme='dark'] .jd-workspace-page{
+  background-image:none!important;
+}
+:root[data-theme='dark'] :is(.jd-ui-card,.jd-ui-modal,.jd-confirm-card,.jd-auth-card,.jd-consent-card,.jd-review,.jd-rail,.jd-utility){
+  background-color:var(--jd-card)!important;
+  color:var(--jd-text)!important;
+  border-color:transparent!important;
+}
+:root[data-theme='dark'] :is(input,select,textarea){
+  color-scheme:dark;
+  background-color:var(--jd-input)!important;
+  color:var(--jd-text)!important;
+}
+:root[data-theme='dark'] ::selection{
+  background:color-mix(in oklch,var(--jd-night-accent) 34%,transparent);
+  color:var(--jd-night-ink-strong);
+}
