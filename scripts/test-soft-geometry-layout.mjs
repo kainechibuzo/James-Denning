@@ -20,6 +20,7 @@ import {existsSync,readFileSync,mkdirSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {build} from 'vite';
 import {chromium} from 'playwright-core';
+import {contrastAudit} from './fixtures/contrast-audit.mjs';
 
 const executablePath=process.env.CHROMIUM_EXECUTABLE_PATH||['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync);
 assert.ok(executablePath,'Set CHROMIUM_EXECUTABLE_PATH; no browser download occurs.');
@@ -243,6 +244,54 @@ try{for(const width of [360,393,1280]){
   const hireButtons=await page.locator('.jd-specialist-hire').evaluateAll(buttons=>buttons.map(b=>({name:b.getAttribute('aria-label'),height:b.getBoundingClientRect().height})));
   assert.ok(hireButtons.every(b=>/^Hire .+/.test(b.name)&&b.height>=44),`hire buttons are named and touch-sized: ${JSON.stringify(hireButtons)}`);
   await audit('specialists');
+  // Every specialist and team run sits between the hires and the roster: work
+  // in progress first, five at a time, each with its status, when it ran and
+  // its chat. The status never collides with the name, at any width.
+  const runFeed=page.locator('section[aria-labelledby="jd-run-feed-title"]');
+  await runFeed.locator('.jd-run-card').first().waitFor();
+  assert.deepEqual(await page.locator('h2.jd-specialists-heading').evaluateAll(hs=>hs.map(h=>h.textContent)),['Working for you','Specialist and team runs','Hire another specialist'],'runs sit between the hires and the roster');
+  assert.equal(await runFeed.locator('.jd-run-feed-summary').innerText(),'7 runs · 1 working now');
+  assert.deepEqual(await runFeed.locator('.jd-run-status').allInnerTexts(),['Working now','Finished',"Didn't finish",'Finished',"Didn't finish"],'five runs show at first, work in progress on top');
+  const runCards=async()=>runFeed.locator('.jd-run-card').evaluateAll(cards=>cards.map(card=>{
+    const r=card.getBoundingClientRect(),status=card.querySelector('.jd-run-status').getBoundingClientRect(),title=card.querySelector('h3').getBoundingClientRect(),button=card.querySelector('.jd-run-actions button');
+    const task=card.querySelector('.jd-run-task');
+    return{left:Math.round(r.left),right:Math.round(r.right),statusInside:status.left>=r.left&&status.right<=r.right-8,
+      overlap:!(status.left>=title.right-1||status.top>=title.bottom-1||status.bottom<=title.top+1||status.right<=title.left+1),
+      button:button?Math.round(button.getBoundingClientRect().height):null,taskLines:task?Math.round(task.getBoundingClientRect().height/parseFloat(getComputedStyle(task).lineHeight)):0};
+  }));
+  const firstFive=await runCards();
+  assert.ok(firstFive.every(c=>c.left>=0&&c.right<=width&&c.statusInside&&!c.overlap),`${width}px run cards fit and the status never overlaps the name: ${JSON.stringify(firstFive)}`);
+  assert.ok(firstFive.every(c=>c.button===null||c.button>=44),`${width}px Open chat is touch-sized: ${JSON.stringify(firstFive)}`);
+  assert.ok(firstFive.every(c=>c.taskLines<=2),`${width}px a long task is clamped to two lines: ${JSON.stringify(firstFive)}`);
+  const runFilter=runFeed.getByRole('group',{name:'Show runs'});
+  assert.deepEqual((await runFilter.getByRole('button').allInnerTexts()).map(t=>t.replace(/\s+/g,' ').trim()),['All 7','Specialists 4','Teams 3']);
+  const filterTops=await runFilter.getByRole('button').evaluateAll(buttons=>buttons.map(b=>Math.round(b.getBoundingClientRect().top)));
+  assert.equal(new Set(filterTops).size,1,`${width}px the run filters sit in one row: ${filterTops}`);
+  const glyphs=await runFeed.locator('.jd-run-card').evaluateAll(cards=>cards.map(card=>card.querySelector('.jd-run-status svg')?.getAttribute('class')?.match(/lucide-([a-z-]+)/)?.[1]||'dot'));
+  assert.deepEqual(glyphs,['dot','circle-check','circle-alert','circle-check','circle-alert'],'each status has its own shape, not just its own colour');
+  await runFeed.getByRole('button',{name:'Show all 7 runs'}).click();
+  assert.equal(await runFeed.locator('.jd-run-card').count(),7);
+  assert.equal(await runFeed.locator('.jd-run-card').last().locator('.jd-run-actions').count(),0,'a run whose chat is gone has no Open chat button');
+  await audit('specialists-runs');
+  // Both themes keep every line of the runs at AA contrast.
+  const setTheme=async theme=>{
+    const toggle=page.locator('.reference-workspace-header').getByRole('button',{name:theme==='dark'?'Switch to dark mode':'Switch to light mode',exact:true});
+    if(await toggle.count())await toggle.evaluate(el=>el.click());
+    else await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;document.body.dataset.theme=theme;},theme);
+    await settle();
+  };
+  for(const theme of ['light','dark']){
+    await setTheme(theme);
+    if(theme==='dark')await runFilter.getByRole('button',{name:/^Teams/}).click();
+    const contrast=await contrastAudit(page,'.jd-run-feed');
+    assert.deepEqual(contrast.findings,[],`${width}px ${theme} runs contrast`);
+    assert.ok(contrast.checked>10,`${width}px ${theme}: the audit read the runs (${contrast.checked} checked)`);
+    if(dir)await page.screenshot({path:resolve(dir,`specialists-runs-${theme}-${width}.png`),fullPage:false});
+  }
+  await setTheme('light');
+  await runFilter.getByRole('button',{name:/^All/}).click();
+  await runFeed.getByRole('button',{name:'Show fewer'}).click();
+  assert.equal(await runFeed.locator('.jd-run-card').count(),5);
   await page.getByRole('button',{name:'Hire Market Research Analyst'}).click();
   const sheet=page.getByRole('dialog',{name:'Market Research Analyst'});
   await sheet.waitFor();
