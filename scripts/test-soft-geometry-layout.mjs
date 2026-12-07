@@ -214,7 +214,7 @@ try{for(const width of [360,393,1280]){
   // Specialists (December 2026): customers hire a specialist directly with a
   // brief, once or on a schedule approved once with hard caps. Phones reach it
   // from the dock, whose four tabs keep their labels inside the screen.
-  await page.evaluate(()=>{window.__hireFixture=true;});
+  await page.evaluate(()=>{window.__hireFixture=true;window.__hireDatabasePending=true;});
   if(width<=760){
     const tabs=await page.locator('.jd-dock .jd-dock-btn').evaluateAll(buttons=>buttons.map(b=>{const r=b.getBoundingClientRect();return{text:b.textContent.trim(),left:r.left,right:r.right};}));
     assert.deepEqual(tabs.map(t=>t.text),['Home','Businesses','Specialists','Chats'],`${width}px dock tabs`);
@@ -222,6 +222,20 @@ try{for(const width of [360,393,1280]){
     await page.locator('.jd-dock').getByRole('button',{name:'Specialists'}).click();
   }else await navigate('Specialists');
   await page.getByRole('heading',{name:'Hire a specialist',level:1}).waitFor();
+  // Before its database update is applied, the page names that half of the
+  // release (it once blamed the server update, which was already live) and
+  // Check again picks the fix up without a reload.
+  const unavailable=page.locator('.jd-specialists-notice[role="status"]');
+  await unavailable.waitFor();
+  assert.match(await unavailable.innerText(),/waiting for its database update, which hasn't been applied yet/);
+  assert.doesNotMatch(await unavailable.innerText(),/server update/);
+  assert.ok(await page.locator('.jd-specialist-hire').evaluateAll(buttons=>buttons.length===8&&buttons.every(b=>b.disabled)),'Hire waits for the update');
+  const recheck=await unavailable.getByRole('button',{name:'Check again'}).evaluate(b=>{const r=b.getBoundingClientRect();return{height:r.height,right:r.right};});
+  assert.ok(recheck.height>=36&&recheck.right<=width,`${width}px Check again is on screen and tappable: ${JSON.stringify(recheck)}`);
+  await audit('specialists-unavailable');
+  await page.evaluate(()=>{window.__hireDatabasePending=false;});
+  await unavailable.getByRole('button',{name:'Check again'}).click();
+  await unavailable.waitFor({state:'detached'});
   await page.locator('.jd-hire-card').nth(2).waitFor();
   assert.equal(await page.locator('.jd-specialist-card').count(),8,'all eight specialists can be hired');
   assert.deepEqual(await page.locator('.jd-hire-status').allInnerTexts(),['Working now','Daily cap reached','Paused'],'each hire says what it is doing');

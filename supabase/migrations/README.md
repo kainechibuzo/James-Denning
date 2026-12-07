@@ -22,6 +22,10 @@ Reconciled against the live `supabase_migrations.schema_migrations` history on 2
 - Pending/unapplied migration SQL files in `supabase/migrations_pending/`: 0
 - Remote records without a standalone local forward SQL file: 11 (9 inline hardening/backfill records plus 2 skill-import pause records; each is listed below)
 
+## Applied after the 2026-12-01 reconciliation
+
+- `20261206200000_jd_specialist_hires.sql` (standing specialist hires, PR #216): applied to production on 2026-12-07 at 01:16 UTC and recorded under the same version. The database fetched the reviewed file from merge commit `fa7f341` and checked its MD5 (`830f19354df5a33fd923c00ed7d18160`) before running it. The SQL and its migration-history row went in as one transaction, and the full SQL is stored in the history row. Before applying, the 9 live functions it depends on were compared against the rehearsed definitions; all matched except the `jd_dispatch_tick` test stub, which differs on purpose. The migration was rehearsed in PGlite (`npm run test:specialist-hires`): forward, rollback and re-apply. Rollback: `supabase/migration_rollbacks/20261206200000_jd_specialist_hires.rollback.sql`.
+
 ## Filename corrections (`e248518`)
 
 The following SQL files were already represented in production history under a different version prefix. Their SQL bytes were preserved; only their filenames were changed to the exact recorded production version:

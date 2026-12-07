@@ -1,6 +1,6 @@
 // Standing specialist hires (December 2026): a customer hires a specialist
 // directly with a brief and approves its schedule once with hard caps. This
-// rehearses the pending migration in isolated PGlite on top of the real
+// rehearses the migration (applied to production on 7 December 2026) in isolated PGlite on top of the real
 // specialist billing chain (quote -> approve -> chat run -> link -> durable
 // job), forward, rollback and re-apply. Only pgmq, pg_cron and the worker
 // wake-up (jd_dispatch_tick, which posts over pg_net) are stubbed.
@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
 
 const read = (path) => readFileSync(path, 'utf8');
-const MIGRATION = 'supabase/migrations_pending/20261206200000_jd_specialist_hires.sql';
+const MIGRATION = 'supabase/migrations/20261206200000_jd_specialist_hires.sql';
 const ROLLBACK = 'supabase/migration_rollbacks/20261206200000_jd_specialist_hires.rollback.sql';
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const owner = id(1), admin = id(2), manager = id(3), outsider = id(4), tenant = id(10), otherTenant = id(11);

@@ -121,7 +121,9 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.match(chat,/proposal\.task\|\|""/);
   // Control prompts never trigger a fresh specialist offer; the follow-up
   // resolver carries the earlier objective forward instead.
-  assert.match(chat,/resolveSpecialistOffer\(messages\.slice\(0,index\)/);
+  assert.match(chat,/const userTexts=messages\.slice\(0,index\)\.filter\(m=>m\.role==="user"\)\.map\(m=>m\.content\);const recommendation=resolveSpecialistOffer\(userTexts\)/);
+  // A failed approved run (and only a failed one) offers a fresh quote for the same specialist and task.
+  assert.match(chat,/\(item\.jobStatus\|\|item\.run\?\.status\)==="failed"&&!item\.streaming\?specialistRetryOffer\(userTexts\[userTexts\.length-1\]\)/);
   assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","[JD APPROVED SPECIALIST RUN] Execute the exact approved task below."]),null);
   assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above."]),null);
   assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","Start using the specialist"])?.id,"research_analyst");

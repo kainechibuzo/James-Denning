@@ -78,7 +78,9 @@ export const supabase={
   // Specialist hires fixture: a stateful agent.hire.* backend seeded with
   // hires in the states the list must read plainly (working, waiting for the
   // daily cap, paused). window.__hireFailure makes approval fail the way the
-  // server does when a round is longer than the workspace limit.
+  // server does when a round is longer than the workspace limit, and
+  // window.__hireDatabasePending answers the list the way the server does
+  // before hiring's database update is applied.
   if(name==='jd-automation'&&window.__hireFixture&&String(body.action||'').startsWith('agent.hire.')){
    const at=minutes=>new Date(Date.now()+minutes*60000).toISOString();
    const midnight=()=>{const d=new Date();d.setUTCHours(24,0,0,0);return d.toISOString();};
@@ -88,6 +90,8 @@ export const supabase={
     {hire_id:'hire-3',status:'paused',status_reason:'paused_by_user',waiting_reason:null,specialist_role:'software_engineer',brief:'Plan the architecture and a staged build for our attendance SaaS MVP.',business_id:null,business_name:null,conversation_id:'synthetic-conversation',cadence:'weekly',round_seconds:3600,daily_cap_seconds:3600,timezone:'UTC',ends_at:at(30*1440),rate_minor_per_hour:150000,currency:'NGN',max_daily_amount_minor:150000,max_total_amount_minor:750000,next_run_at:at(5*1440),rounds_dispatched:2,used_today_seconds:0,last_round:{round_number:2,run_status:'completed',proposal_status:'completed',actual_seconds:71,allocated_seconds:3600,created_at:at(-3000)},created_at:at(-9000),updated_at:at(-3000),charging_enabled:false},
    ];
    const hires=window.__fixtureHires;
+   // The server's answer while hiring's database update is not applied yet.
+   if(window.__hireDatabasePending&&body.action==='agent.hire.list')return{data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({error:"Specialist hiring needs a database update that hasn't been applied yet. Nothing was changed.",releaseEnabled:false})}}};
    if(body.action==='agent.hire.list')return{data:{hiring:{hires:structuredClone(hires),can_hire:window.__hireFixture!=='viewer',rate_minor_per_hour:150000,currency:'NGN',spend_ceiling_seconds:3600,subscription_status:'active',charging_enabled:false}}};
    if(body.action==='agent.hire.create'){
     if(window.__hireFailure)return{data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({error:"Time per round is above this workspace's agent-time limit. Choose a shorter round or raise the limit in Settings."})}}};

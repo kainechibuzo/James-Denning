@@ -5,7 +5,7 @@ import { useConfirm } from "../contexts/confirm.jsx";
 import {
   CADENCE_OPTIONS, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, dailyCapOptions, deviceTimezone,
   formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRequest, hireStatus,
-  isWorking, rosterEntry, roundOptions, scheduleSummary, usageSummary, validateBrief,
+  hiringUnavailableNotice, isWorking, rosterEntry, roundOptions, scheduleSummary, usageSummary, validateBrief,
 } from "./hire-plan.mjs";
 import "./specialists.css";
 
@@ -26,9 +26,10 @@ async function invokeFailure(error, data) {
     } catch { /* keep the generic message */ }
   }
   const message = typeof body?.error === "string" ? body.error : error?.message || "Specialist hiring is unavailable right now.";
-  // An older server answers "Unsupported action": hiring ships with the next server update.
+  // Hiring is switched off (releaseEnabled: false) until both halves of its
+  // release are live; an older server answers "Unsupported action" instead.
   const unavailable = body?.releaseEnabled === false || /unsupported action/i.test(message);
-  return { message, unavailable };
+  return { message, unavailable, notice: unavailable ? hiringUnavailableNotice(message) : "" };
 }
 
 async function callHires(body) {
@@ -245,7 +246,7 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
 
 export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpenChat, notify }) {
   const confirmAction = useConfirm();
-  const [state, setState] = useState({ loading: true, error: "", unavailable: false, hiring: null });
+  const [state, setState] = useState({ loading: true, error: "", unavailable: false, notice: "", hiring: null });
   const [sheet, setSheet] = useState(null);
   const [busyHire, setBusyHire] = useState(null);
   const changeRequests = useRef(new Map());
@@ -255,9 +256,10 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
     if (!quiet) setState((current) => ({ ...current, loading: true, error: "" }));
     try {
       const data = await callHires({ action: "agent.hire.list" });
-      setState({ loading: false, error: "", unavailable: false, hiring: data.hiring || { hires: [] } });
+      setState({ loading: false, error: "", unavailable: false, notice: "", hiring: data.hiring || { hires: [] } });
     } catch (failure) {
-      setState((current) => ({ ...current, loading: false, error: failure?.message || "Your specialists couldn't be loaded.", unavailable: Boolean(failure?.unavailable) }));
+      setState((current) => ({ ...current, loading: false, error: failure?.message || "Your specialists couldn't be loaded.",
+        unavailable: Boolean(failure?.unavailable), notice: failure?.notice || "" }));
     }
   }, []);
 
@@ -318,7 +320,12 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
         </header>
 
         {state.unavailable && (
-          <p className="jd-specialists-notice" role="status">Hiring specialists directly needs the latest server update, which hasn't been switched on yet. You can still ask for a specialist in any chat.</p>
+          <div className="jd-specialists-notice" role="status">
+            <span>{state.notice || hiringUnavailableNotice(state.error)}</span>
+            <button type="button" className="jd-hire-btn" disabled={state.loading} onClick={() => void load()}>
+              {state.loading ? "Checking…" : "Check again"}
+            </button>
+          </div>
         )}
         {!state.unavailable && state.error && (
           <div className="jd-specialists-notice is-error" role="alert">

@@ -200,6 +200,26 @@ export function describeControlPrompt(content) {
 
 export const isControlPrompt = (content) => describeControlPrompt(content) !== null;
 
+// A failed approved run can be tried again with a fresh quote for the same
+// specialist, task and time. Its approval was used up by the run that failed,
+// so nothing starts again without a new approval. Rounds of a standing hire
+// retry on their own schedule and get no one-off offer.
+const RETRY_ALLOCATIONS = [900, 1800, 3600, 7200];
+export function specialistRetryOffer(content) {
+  const control = describeControlPrompt(content);
+  if (!control || control.kind !== "approved_specialist" || control.round) return null;
+  const text = String(content || "");
+  const spec = SPECIALISTS.find((entry) => entry.id === (text.match(/\nSpecialist:\s*([a-z_]+)/) || [])[1]);
+  const task = String(control.detail || "").trim();
+  // The server quotes briefs of 20 to 5,000 characters; it quoted this one before.
+  if (!spec || task.length < 20 || task.length > 5000) return null;
+  const seconds = Number((text.match(/\nApproved allocation:\s*(\d+)\s*minutes/) || [])[1] || 0) * 60;
+  return {
+    id: spec.id, name: spec.name, displayLabel: spec.displayLabel, mode: "single",
+    task, exactTask: task, objective: task, seconds: RETRY_ALLOCATIONS.includes(seconds) ? seconds : 1800, retry: true,
+  };
+}
+
 // "Use the specialist", "start the agent", "get the analyst on it"... These name
 // a specialist without restating the work, so the offer carries the objective
 // forward from the user's most recent substantive request.

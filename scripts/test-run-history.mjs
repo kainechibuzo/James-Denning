@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {friendlyTool,friendlyStatus,readRunHistory} from '../src/chat/run-history.mjs';
+import {friendlyTool,friendlyStatus,readRunHistory,friendlyRunFailure,RUN_FAILURE_COPY} from '../src/chat/run-history.mjs';
+import {readFileSync} from 'node:fs';
 const id='00000000-0000-4000-8000-000000000001';
 const run=()=>({id,status:'queued',request_preview:'Synthetic request',steps:[]});
 const client=result=>({functions:{invoke:async(name,{body})=>{assert.equal(name,'jd-automation');assert.deepEqual(body,{action:'runs.list'});return result;}}});
@@ -36,4 +37,20 @@ test('workforce skill references must be an exact name/version pair or absent',a
   await assert.rejects(readRunHistory(client({data:{runs:[{...run(),steps:[deployStep(bad)]}]}})),/incomplete records/);
  }
  assert.deepEqual(await readRunHistory(client({data:{runs:[{...run(),steps:[deployStep(null)]}]}})),[{...run(),steps:[deployStep(null)]}]);
+});
+
+test('failed runs read with the worker\'s current sentence, even if they were stored before it changed',()=>{
+ // Stored on 6 December 2026 by the worker that was live before the fix.
+ const stale='The model provider rejected JD\u2019s request. The run was stopped without retrying; review the provider configuration and start a new request after the issue is fixed.';
+ assert.equal(friendlyRunFailure('provider_request_rejected',stale),RUN_FAILURE_COPY.provider_request_rejected);
+ assert.doesNotMatch(friendlyRunFailure('provider_request_rejected',stale),/provider configuration/);
+ assert.equal(friendlyRunFailure('worker_execution_failed','Kept as stored.'),'Kept as stored.');
+ assert.equal(friendlyRunFailure(null,'Normal reply.'),'Normal reply.');
+ assert.equal(friendlyRunFailure('toString','Normal reply.'),'Normal reply.','only own keys are copy');
+ // The client must never override a newer worker sentence with an older one.
+ const worker=readFileSync('supabase/functions/jd-execution-worker/index.ts','utf8');
+ for(const [code,copy] of Object.entries(RUN_FAILURE_COPY)){
+  assert.ok(worker.includes(JSON.stringify(copy)),`${code}: the worker writes exactly this sentence`);
+  assert.ok(worker.includes(`"${code}"`),`${code}: the worker still uses this error code`);
+ }
 });

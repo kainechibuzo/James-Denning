@@ -1,6 +1,7 @@
 import {newRequestId} from "./conversation-state.mjs";
 import {formatMinorAsNaira} from "../lib/currency-display.mjs";
-import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer,specialistQuoteTask,friendlyQuoteError,SPECIALIST_TASK_MIN} from "./agent-recommendations.mjs";
+import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer,specialistRetryOffer,specialistQuoteTask,friendlyQuoteError,SPECIALIST_TASK_MIN} from "./agent-recommendations.mjs";
+import {friendlyRunFailure} from "./run-history.mjs";
 import { SpecialistSelectorCard } from "./SpecialistSelectorCard.jsx";
 import { StructuredResponse } from "./StructuredResponse.jsx";
 import { validateResponse, contextualWorkspace, streamText, answerText, decodeResponse } from "../../supabase/functions/_shared/jd-response.mjs";
@@ -243,7 +244,8 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     setConversationId(id);rememberConversation(id);
     conversationIdRef.current = id;
     const loadedMessages=(data.messages || []).map((item) => ({
-      id:item.id, role: item.role, content: item.content || "",
+      id:item.id, role: item.role, content: friendlyRunFailure(item.content_json?.error_code, item.content || ""),
+      errorCode: item.content_json?.error_code || null,
       response:validateResponse(item.content_json?.response),
       interaction:item.content_json?.interaction||null,
       streaming:item.content_json?.streaming===true && !["completed","partially_completed","failed","cancelled"].includes(item.content_json?.job_status||item.content_json?.status),
@@ -309,7 +311,8 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
             : status === "cancelled" ? "This request was cancelled." : message.content;
           return {
             ...message,
-            content: finalMessage?.content || (terminal ? fallback : message.content),
+            content: (finalMessage?.content ? friendlyRunFailure(finalMessage?.content_json?.error_code, finalMessage.content) : "") || (terminal ? fallback : message.content),
+            errorCode: finalMessage?.content_json?.error_code || message.errorCode || null,
             streaming: !terminal && finalMessage?.content_json?.streaming === true,
             toolEvents: update.steps?.length ? update.steps.map((step) => ({ name: step.tool_key, status: step.status, risk: step.risk_level, error: step.error_message, toolOutput: step.output_json?.tool_output || null })) : (finalMessage?.content_json?.toolEvents || message.toolEvents || []),
             id: finalMessage?.id || message.id,
@@ -393,7 +396,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
 
 
   const prepareAgentProposal = async (item,target) => {
-    const seconds=Number(agentDurations[item.id]||1800);
+    const seconds=Number(agentDurations[item.id]||target?.seconds||1800);
     // The server only quotes a brief of 20+ characters; anything shorter is
     // turned into a full brief instead of being sent to fail.
     const givenTask=String(target.task||"").trim();
@@ -637,7 +640,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                 <div className="jd-agent-deliverable-body">{renderMessageContent(agent.report)}</div>
                 <div className="jd-agent-deliverable-foot">Agent output · {agent.scope==="reasoning_only_no_tools"?"Reasoning only; no external research or actions performed":"Execution scope recorded by JD"}{item.specialistUsage&&<> · {Math.floor(item.specialistUsage.elapsed_seconds/60)}m {item.specialistUsage.elapsed_seconds%60}s · {formatMinorAsNaira(item.specialistUsage.actual_amount_minor,item.specialistUsage.currency)}</>}</div>
               </section>)}
-              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const recommendation=resolveSpecialistOffer(messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content));return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
+              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const userTexts=messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content);const recommendation=resolveSpecialistOffer(userTexts)||((item.jobStatus||item.run?.status)==="failed"&&!item.streaming?specialistRetryOffer(userTexts[userTexts.length-1]):null);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||recommendation.seconds||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
               {item.role === "assistant" && !item.streaming && item.toolEvents?.length > 0 && !contextualWorkspace(item.visualWorkspace)?.blocks?.some(b=>b.type==="timeline") && (
                 <div className="jd-execution-drawers">
                   <details className="jd-execution-drawer">
