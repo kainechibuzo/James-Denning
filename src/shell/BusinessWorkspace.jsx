@@ -4,7 +4,7 @@
 // right, a business memory panel and per-business settings — all honest when
 // the business backend (jd-automation businesses.*) or the portfolio migration
 // is not applied: the workspace says so instead of fabricating state.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Briefcase,
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { ChatHome } from "../chat/ChatHome.jsx";
 import { useConfirm } from "../contexts/confirm.jsx";
+import { invokeWithRetry } from "../lib/edge-invoke.mjs";
 import { supabase } from "../supabaseClient.js";
 
 const BACKEND_NOTE =
@@ -29,6 +30,17 @@ const BACKEND_NOTE =
 // Chats and initiatives show the most recent few; the rest are one tap away,
 // so the panel never becomes a box that scrolls inside the page on phones.
 const LIST_PREVIEW = 5;
+
+// A list that ran out of time says so (and offers Retry) instead of loading
+// for good. The wording is shared so each panel reads the same.
+const RETRY_LINK = { marginLeft: 8, background: "none", border: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" };
+const slowNote = (what) => `${what} are taking too long to load. Check your connection, then retry.`;
+
+// Reads one of this business's lists. It never waits for good: a stalled or
+// dropped request is retried once quietly, then reported (timedOut marks a
+// request that ran out of time).
+const readList = (action, businessId, extra = {}) =>
+  invokeWithRetry(supabase, "jd-automation", { action, businessId, ...extra });
 
 // "active" -> "Active" for the header's meta line.
 const statusLabel = (status) => (status ? String(status).charAt(0).toUpperCase() + String(status).slice(1) : "");
@@ -81,6 +93,7 @@ export function BusinessWorkspace({
   const [memories, setMemories] = useState([]);
   const [memoriesLoading, setMemoriesLoading] = useState(false);
   const [memoriesError, setMemoriesError] = useState("");
+  const [memoriesLoadFailed, setMemoriesLoadFailed] = useState(false);
   const [factDraft, setFactDraft] = useState("");
   const [factSaving, setFactSaving] = useState(false);
 
@@ -88,6 +101,17 @@ export function BusinessWorkspace({
   const [settingsDraft, setSettingsDraft] = useState(() => effectiveSettings(business?.settings));
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState("");
+
+  // Each list keeps only its newest answer: a slow reply to an earlier
+  // request can neither overwrite a newer list nor end its loading early.
+  const mounted = useRef(true);
+  const threadsRun = useRef(0);
+  const projectsRun = useRef(0);
+  const memoriesRun = useRef(0);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const isReadyError = (data, error) => {
     const code = data?.code;
@@ -100,72 +124,65 @@ export function BusinessWorkspace({
     setBackendNotice(BACKEND_NOTE);
   }, []);
 
+  // A failed refresh keeps whatever list is already on screen.
   const refreshThreads = useCallback(async () => {
+    const run = ++threadsRun.current;
     setThreadsLoading(true);
     setThreadsError("");
-    try {
-      const { data, error } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "history.list", businessId: business.id },
-      });
-      if (error || data?.error) {
-        if (isReadyError(data, error)) { noteBackendGap(); setThreads([]); return; }
-        setThreadsError(data?.error || "Chats could not be loaded");
-        setThreads([]);
-        return;
-      }
-      setThreads(Array.isArray(data?.conversations) ? data.conversations : []);
-    } catch {
-      setThreadsError("Chats could not be loaded");
-      setThreads([]);
-    } finally {
-      setThreadsLoading(false);
+    const { data, error } = await readList("history.list", business.id);
+    if (!mounted.current || run !== threadsRun.current) return;
+    setThreadsLoading(false);
+    if (error || data?.error) {
+      if (isReadyError(data, error)) { noteBackendGap(); setThreads([]); return; }
+      setThreadsError(error?.timedOut ? slowNote("Chats") : data?.error || "Chats could not be loaded");
+      return;
     }
+    setThreads(Array.isArray(data?.conversations) ? data.conversations : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 
+  // The chat beside the list reads the same chats (and reads them again after
+  // each message), so its list is taken as the newest: starting a chat shows
+  // it here at once, and the panel is filled even if its own request stalls.
+  const takeThreads = useCallback((list) => {
+    if (!Array.isArray(list)) return;
+    threadsRun.current += 1;
+    setThreads(list.filter((thread) => thread && typeof thread.id === "string"));
+    setThreadsLoading(false);
+    setThreadsError("");
+  }, []);
+
   const refreshProjects = useCallback(async () => {
+    const run = ++projectsRun.current;
     setProjectsLoading(true);
     setProjectsError("");
-    try {
-      const { data, error } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "projects.list", businessId: business.id, filter: "active" },
-      });
-      if (error || data?.error) {
-        if (isReadyError(data, error)) { noteBackendGap(); setProjects([]); return; }
-        setProjectsError(data?.error || "Initiatives could not be loaded");
-        setProjects([]);
-        return;
-      }
-      setProjects(Array.isArray(data?.projects) ? data.projects : []);
-    } catch {
-      setProjectsError("Initiatives could not be loaded");
-      setProjects([]);
-    } finally {
-      setProjectsLoading(false);
+    const { data, error } = await readList("projects.list", business.id, { filter: "active" });
+    if (!mounted.current || run !== projectsRun.current) return;
+    setProjectsLoading(false);
+    if (error || data?.error) {
+      if (isReadyError(data, error)) { noteBackendGap(); setProjects([]); return; }
+      setProjectsError(error?.timedOut ? slowNote("Initiatives") : data?.error || "Initiatives could not be loaded");
+      return;
     }
+    setProjects(Array.isArray(data?.projects) ? data.projects : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 
   const loadMemories = useCallback(async () => {
+    const run = ++memoriesRun.current;
     setMemoriesLoading(true);
     setMemoriesError("");
-    try {
-      const { data, error } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "businesses.memory.list", businessId: business.id },
-      });
-      if (error || data?.error) {
-        if (isReadyError(data, error)) { noteBackendGap(); setMemories([]); return; }
-        setMemoriesError(data?.error || "Memory could not be loaded");
-        setMemories([]);
-        return;
-      }
-      setMemories(Array.isArray(data?.memories) ? data.memories : []);
-    } catch {
-      setMemoriesError("Memory could not be loaded");
-      setMemories([]);
-    } finally {
-      setMemoriesLoading(false);
+    setMemoriesLoadFailed(false);
+    const { data, error } = await readList("businesses.memory.list", business.id);
+    if (!mounted.current || run !== memoriesRun.current) return;
+    setMemoriesLoading(false);
+    if (error || data?.error) {
+      if (isReadyError(data, error)) { noteBackendGap(); setMemories([]); return; }
+      setMemoriesError(error?.timedOut ? "Memory is taking too long to load. Check your connection, then retry." : data?.error || "Memory could not be loaded");
+      setMemoriesLoadFailed(true);
+      return;
     }
+    setMemories(Array.isArray(data?.memories) ? data.memories : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 
@@ -299,7 +316,7 @@ export function BusinessWorkspace({
             {threadsError && (
               <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: "8px 0 0" }}>
                 {threadsError}
-                <button type="button" onClick={() => void refreshThreads()} style={{ marginLeft: 8, background: "none", border: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Retry</button>
+                <button type="button" onClick={() => void refreshThreads()} style={RETRY_LINK}>Retry</button>
               </p>
             )}
             {!backendReady ? (
@@ -347,7 +364,7 @@ export function BusinessWorkspace({
             {projectsError && (
               <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: "8px 0 0" }}>
                 {projectsError}
-                <button type="button" onClick={() => void refreshProjects()} style={{ marginLeft: 8, background: "none", border: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Retry</button>
+                <button type="button" onClick={() => void refreshProjects()} style={RETRY_LINK}>Retry</button>
               </p>
             )}
             {projectsLoading && !projects.length ? (
@@ -388,6 +405,7 @@ export function BusinessWorkspace({
                 initialExecutionMode={settings.defaultMode}
                 initialResponseStyle={settings.responseStyle}
                 onCreateProject={onCreateProject ? () => onCreateProject(current.id) : null}
+                onConversationsChange={takeThreads}
               />
             ) : (
               <div className="jd-hub-empty" style={{ margin: "auto" }}>
@@ -420,7 +438,12 @@ export function BusinessWorkspace({
               Every chat in this business sees these facts. JD also learns them as you work — forget anything that is
               wrong or stale.
             </p>
-            {memoriesError && <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: 0 }}>{memoriesError}</p>}
+            {memoriesError && (
+              <p role="alert" style={{ fontSize: 12, color: "var(--jd-red, #8d2f26)", margin: 0 }}>
+                {memoriesError}
+                {memoriesLoadFailed && <button type="button" onClick={() => void loadMemories()} style={RETRY_LINK}>Retry</button>}
+              </p>
+            )}
             {memoriesLoading && !memories.length ? (
               <p style={{ fontSize: 12, color: "var(--jd-muted)", margin: 0 }}>Loading memory…</p>
             ) : memories.length === 0 && !memoriesError ? (

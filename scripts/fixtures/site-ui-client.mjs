@@ -160,6 +160,8 @@ export const supabase={
   }
   if(window.__historyFailure&&['history','history.list'].includes(body.action))return{error:{message:'Synthetic history unavailable'}};
   if(window.__holdHistory&&body.action==='history')await new Promise(resolve=>{window.__releaseHistory=resolve;});
+  // A chat-list read that never answers (a stalled phone connection).
+  if(window.__stallHistoryList&&body.action==='history.list')return new Promise(()=>{});
   if(window.__pendingReview&&body.action==='approvals.list')return{data:{approvals:populatedAutomation['approvals.list'].approvals.map(a=>({...a,status:'pending'}))}};
   if(window.__populatedThemeFixture){
    const populated=name==='jd-automation'?populatedAutomation:name==='jd-business-platform'?populatedBusiness:{};

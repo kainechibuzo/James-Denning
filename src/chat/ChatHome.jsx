@@ -15,6 +15,7 @@ import { ModeSheet } from "../shell/ModeSheet.jsx";
 import "../styles/reference-design.css";
 import "./chat-home.css";
 import { supabase } from "../supabaseClient.js";
+import { invokeWithRetry } from "../lib/edge-invoke.mjs";
 import { JDVisualWorkspace } from "./JDVisualWorkspace.jsx";
 import {savedTaskKey} from "./operational-task-records.mjs";
 import {useOperationalTaskRecords} from "./use-operational-task-records.jsx";
@@ -29,7 +30,7 @@ const WorkforceControlCentre = lazyChatModule(() => import("./WorkforceControlCe
 const JDDepartments = lazyChatModule(() => import("./JDDepartments.jsx"), "JDDepartments");
 
 
-export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, businessBlueprints = null, onAdoptBlueprint = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null, compactWelcome = false}) {
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, businessBlueprints = null, onAdoptBlueprint = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null, compactWelcome = false, onConversationsChange = null}) {
   const [draft, setDraft] = useState(initialDraft || "");
   const [responseStyle, setResponseStyle] = useState(["concise","balanced","detailed"].includes(initialResponseStyle) ? initialResponseStyle : "balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
@@ -183,13 +184,20 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     if (target) void loadConversation(target.id);
   };
 
+  // The chat list, for the history drawer and for a page that lists the same
+  // chats beside this one (a business). It never waits for good: a stalled
+  // read is retried once, then reported.
+  const conversationsListener = useRef(onConversationsChange);
+  conversationsListener.current = onConversationsChange;
+  const readConversations = () => invokeWithRetry(supabase,"jd-automation",{action:"history.list",...(project?.id?{projectId:project.id}:{}),...(businessId?{businessId}:{})});
+  const showConversations = (list) => { const chats=list.filter(chat=>chat&&typeof chat.id==="string"); setConversations(chats); conversationsListener.current?.(chats); };
   const loadHistory = useCallback(async () => {
     const version=++historySequence.current;
     setHistoryLoading(true);setHistoryError("");
     try {
-      const {data,error}=await supabase.functions.invoke("jd-automation",{body:{action:"history.list",...(project?.id?{projectId:project.id}:{}),...(businessId?{businessId}:{})}});
+      const {data,error}=await readConversations();
       if(error||data?.error||!Array.isArray(data?.conversations))throw Error("history unavailable");
-      if(historyAlive.current&&historySequence.current===version)setConversations(data.conversations.filter(chat=>chat&&typeof chat.id==="string"));
+      if(historyAlive.current&&historySequence.current===version)showConversations(data.conversations);
     } catch {
       if(historyAlive.current&&historySequence.current===version){setConversations([]);setHistoryError("Conversation history could not be loaded. Please refresh to try again.");}
     } finally {if(historyAlive.current&&historySequence.current===version)setHistoryLoading(false);}
@@ -395,8 +403,9 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
       setAttachments([]);
       if (data.conversationId) { conversationIdRef.current = data.conversationId; setConversationId(data.conversationId);rememberConversation(data.conversationId); }
       if (conversationCreationRef.current?.unlock) { conversationCreationRef.current.unlock(); conversationCreationRef.current = null; }
-      const { data: historyData } = await supabase.functions.invoke("jd-automation", { body: { action: "history.list", ...(project?.id ? { projectId: project.id } : {}), ...(businessId ? { businessId } : {}) } });
-      if (historyData?.conversations) setConversations(historyData.conversations);
+      // The chat list is read again (a new chat, title or order) without
+      // holding up the reply: it used to wait for that read first.
+      void readConversations().then(({ data: historyData }) => { if (historyAlive.current && Array.isArray(historyData?.conversations)) showConversations(historyData.conversations); });
       const queued = data.queued === true && Boolean(data.job?.id);
       if(!visible())return true;
       setMessages((current) => current.map(m=>m.clientRequestId!==idempotencyKey?m:m.role==="user"?{...m,id:data.userMessageId||m.id,interaction}: { ...m, submitting:false,id:data.assistantMessage?.id||m.id, role: "assistant", content: queued ? "" : data.reply || data.message || "The request was recorded.", run: data.run, jobId: data.job?.id || null, jobStatus: data.job?.status || (queued ? "queued" : null), job: data.job || null, toolEvents: data.toolEvents || [], response:validateResponse(data.response||data.assistantMessage?.content_json?.response), visualWorkspace: contextualWorkspace(data.visual_workspace || data.ui || data.assistantMessage?.content_json?.visual_workspace) }));

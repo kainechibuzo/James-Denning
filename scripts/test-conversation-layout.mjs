@@ -91,10 +91,14 @@ try{for(const width of [320,393,708,1280]){
  assert.equal(calls.some(a=>/transition|submit|execute|approve|decide/.test(a)),false,'monitoring is read-only');
  results.push({name:'read-only-status-poll',width,result:'PASS'});
  await page.clock.resume();
- await page.evaluate(()=>{window.__allowTaskRequest=true;});
+ // The chat list is read again after a message, but the reply never waits
+ // for it: here that read stalls and the reply still shows (December 2026).
+ await page.evaluate(()=>{window.__allowTaskRequest=true;window.__stallHistoryList=true;window.__listReadsBefore=window.__siteCalls.filter(c=>c.kind==='edge'&&c.args.action==='history.list').length;});
  await page.locator('.jd-task-disclosure summary').click();
  await page.getByRole('button',{name:'Ask JD to work on this',exact:true}).first().click();
  await page.getByText('Synthetic work request received. No real job was executed.',{exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='edge'&&c.args.action==='history.list').length>window.__listReadsBefore),'the chat list is still read again after the message');
+ await page.evaluate(()=>{window.__stallHistoryList=false;});
  const submissions=await page.evaluate(()=>window.__siteCalls.filter(c=>c.kind==='edge'&&c.args.action==='submit'));
  assert.equal(submissions.length,1);assert.match(submissions[0].args.message,/Do not treat changing a checklist status as executing/);
  assert.equal((await page.evaluate(()=>window.__siteCalls)).some(c=>c.args?.action==='operations.task.transition'),false);

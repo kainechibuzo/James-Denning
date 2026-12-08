@@ -4,6 +4,7 @@ import React, { lazy, Suspense, useId, useState, useEffect, useLayoutEffect, use
 import { ArrowLeft, ArrowRight, ChevronRight, ChevronsUpDown, FolderKanban, BriefcaseBusiness, UsersRound, Landmark, Layers3, MessageSquare, PlayCircle, Sparkles, ChevronDown, Moon, Sun, LayoutDashboard, Users, TrendingUp, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, User, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, MapPin, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, Link, Copy, Share2, Printer, Save, HelpCircle, BookMarked, Award, ClipboardList, UserCircle, UserCheck, UserX, Banknote, TrendingDown, Calculator, Flag, Target, Navigation, Package, Type, Sidebar, AlertCircle, WifiOff, Wifi } from "lucide-react";
 import ReactDOM from "react-dom";
 import { db, supabase } from "./supabaseClient.js";
+import { invokeWithRetry } from "./lib/edge-invoke.mjs";
 import { useInactivityTimeout } from "./useInactivityTimeout.js";
 // -- SHARED CONTEXT IMPORTS (src/contexts/ -- shared with pages/) ---------------
 import { DarkCtx, useDark } from './contexts/dark.jsx';
@@ -1199,6 +1200,7 @@ function AppInner(){
   const [rootChatsFilter,setRootChatsFilter] = useState("all");
   const [rootChatsLoading,setRootChatsLoading] = useState(false);
   const [rootChatsError,setRootChatsError] = useState("");
+  const rootChatsRun = useRef(0);
   const [showWorkspaceSheet,setShowWorkspaceSheet] = useState(false);
   const [showAccountSheet,setShowAccountSheet] = useState(false);
   const [showProjectInspector,setShowProjectInspector] = useState(false);
@@ -1468,20 +1470,22 @@ function AppInner(){
     }
   };
 
+  // Never loads for good (a stalled read is retried once, then reported), and
+  // only the newest filter's answer is shown.
   const loadRootChats = async (filter = rootChatsFilter) => {
     if (!user || !selectedSchool) return;
+    const run = ++rootChatsRun.current;
     setRootChatsLoading(true);
     setRootChatsError("");
-    try {
-      const { data, error } = await supabase.functions.invoke("jd-automation", { body: { action: "history.list", filter } });
-      if (error || data?.error) throw new Error(data?.error || "Chats unavailable");
-      setRootChats(Array.isArray(data?.conversations) ? data.conversations : []);
-      setRootScheduled(Array.isArray(data?.scheduled) ? data.scheduled : []);
-    } catch {
-      setRootChatsError("Conversations could not be loaded right now.");
-    } finally {
-      setRootChatsLoading(false);
+    const { data, error } = await invokeWithRetry(supabase, "jd-automation", { action: "history.list", filter });
+    if (run !== rootChatsRun.current) return;
+    setRootChatsLoading(false);
+    if (error || data?.error) {
+      setRootChatsError(error?.timedOut ? "Conversations are taking too long to load. Check your connection, then retry." : "Conversations could not be loaded right now.");
+      return;
     }
+    setRootChats(Array.isArray(data?.conversations) ? data.conversations : []);
+    setRootScheduled(Array.isArray(data?.scheduled) ? data.scheduled : []);
   };
 
   useEffect(() => {
