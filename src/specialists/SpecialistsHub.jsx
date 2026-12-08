@@ -3,9 +3,9 @@ import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, Message
 import { supabase } from "../supabaseClient.js";
 import { useConfirm } from "../contexts/confirm.jsx";
 import {
-  CADENCE_OPTIONS, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, dailyCapOptions, deviceTimezone,
+  CADENCE_OPTIONS, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, ROUND_CAP_NOTE, SPECIALIST_WORK_SECONDS_MAX, dailyCapOptions, deviceTimezone,
   formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRequest, hireStatus,
-  hiringUnavailableNotice, isWorking, rosterEntry, roundOptions, scheduleSummary, usageSummary, validateBrief,
+  hiringUnavailableNotice, isWorking, limitsSummary, rosterEntry, roundOptions, scheduleSummary, validateBrief,
 } from "./hire-plan.mjs";
 import {
   RUNS_COLLAPSED, RUN_FILTERS, filterRuns, formatPast, isActiveRun, isTeamRun, normaliseRuns, runCounts, runMembers,
@@ -50,7 +50,7 @@ function Avatar({ entry }) {
 function HireCard({ hire, onOpenChat, onChange, busy }) {
   const entry = rosterEntry(hire.specialist_role);
   const status = hireStatus(hire);
-  const usage = usageSummary(hire);
+  const limits = limitsSummary(hire);
   const actions = hireActions(hire);
   const label = entry?.label || hire.specialist_role;
   return (
@@ -65,7 +65,7 @@ function HireCard({ hire, onOpenChat, onChange, busy }) {
       <p className="jd-hire-brief">{hire.brief}</p>
       <p className="jd-hire-meta">{scheduleSummary(hire)}{hire.business_name ? ` · ${hire.business_name}` : ""}</p>
       {status.detail && <p className="jd-hire-detail">{status.detail}</p>}
-      {usage && <p className="jd-hire-detail">{usage}</p>}
+      {limits && <p className="jd-hire-detail">{limits}</p>}
       {(hire.conversation_id || actions.length > 0) && (
         <div className="jd-hire-actions">
           {hire.conversation_id && (
@@ -309,10 +309,10 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
 
         <ChoiceGroup legend="How often" name="jd-hire-cadence" value={cadence} onChange={setCadence}
           options={CADENCE_OPTIONS.map((option) => ({ value: option.id, label: option.label }))} />
-        <ChoiceGroup legend="Time per round" name="jd-hire-round" value={roundSeconds}
+        <ChoiceGroup legend="Cap per round" name="jd-hire-round" value={roundSeconds}
           onChange={(value) => { setRoundSeconds(value); if (dailyCapSeconds < value) setDailyCapSeconds(dailyCapOptions(value)[0]); }}
           options={rounds.map((seconds) => ({ value: seconds, label: formatDuration(seconds) }))}
-          describe="A cap, not a promise of work: a round usually takes a minute or two and you only use what it takes." />
+          describe={ROUND_CAP_NOTE} />
         {repeating && (
           <>
             <ChoiceGroup legend="Daily cap" name="jd-hire-cap" value={cap} onChange={setDailyCapSeconds}
@@ -477,8 +477,8 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
         </section>
 
         <p className="jd-specialists-foot">
-          Each round is a focused piece of analysis from your brief and the specialist's last report. Specialists don't browse the web,
-          contact anyone or change anything outside JD{state.hiring ? `; time is priced at ${formatNaira(state.hiring.rate_minor_per_hour)} an hour, within the caps you approve` : ""}.
+          Each round is a focused piece of analysis from your brief and the specialist's last report, and its work stops after about {SPECIALIST_WORK_SECONDS_MAX} seconds.
+          Specialists don't browse the web, contact anyone or change anything outside JD{state.hiring ? `; time is priced at ${formatNaira(state.hiring.rate_minor_per_hour)} an hour for the seconds a round uses, within the caps you approve` : ""}.
         </p>
       </div>
 

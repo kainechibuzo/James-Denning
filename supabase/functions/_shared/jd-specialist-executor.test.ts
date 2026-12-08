@@ -3,6 +3,7 @@
 // report that skips part of its brief is completed, and what the run records.
 import { runAgent } from "./jd-agent-runtime.ts";
 import { specialistDeliverablesLine } from "./jd-specialist-policy.mjs";
+import { STANDING_HIRE_SECTIONS_NOTE } from "./jd-specialist-briefs.mjs";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -66,7 +67,7 @@ const streamResponse = (body: string) => new Response(new ReadableStream({
   start(controller) { controller.enqueue(new TextEncoder().encode(body)); controller.close(); },
 }), { headers: { "Content-Type": "text/event-stream" } });
 
-function syntheticAdmin(options: { task: string; earlierRuns?: boolean }) {
+function syntheticAdmin(options: { task: string; earlierRuns?: boolean; hireRound?: boolean }) {
   const calls: Array<{ table: string; filters: Array<[string, string, unknown]> }> = [];
   const rpcs: Array<{ name: string; args: Record<string, unknown> }> = [];
   const rows = (table: string): unknown[] => {
@@ -94,6 +95,7 @@ function syntheticAdmin(options: { task: string; earlierRuns?: boolean }) {
             if (table === "jd_specialist_run_proposals") {
               return Promise.resolve({ data: { specialist_role: "software_engineer", status: "linked", task: options.task, allocated_seconds: 1800, spend_cap_seconds: 1800, rate_minor_per_hour: 150000, estimated_amount_minor: 75000, currency: "NGN" }, error: null });
             }
+            if (table === "jd_specialist_hire_rounds" && options.hireRound) return Promise.resolve({ data: { hire_id: "hire-1" }, error: null });
             return Promise.resolve({ data: null, error: null });
           },
         };
@@ -109,10 +111,10 @@ function syntheticAdmin(options: { task: string; earlierRuns?: boolean }) {
   };
 }
 
-async function runApproved(options: { task: string; specialistReply: (body: Body) => string; earlierRuns?: boolean }) {
+async function runApproved(options: { task: string; specialistReply: (body: Body) => string; earlierRuns?: boolean; standingRound?: number }) {
   const original = globalThis.fetch;
   const requests: Body[] = [];
-  const db = syntheticAdmin({ task: options.task, earlierRuns: options.earlierRuns });
+  const db = syntheticAdmin({ task: options.task, earlierRuns: options.earlierRuns, hireRound: Boolean(options.standingRound) });
   const toolEvents: Array<Record<string, unknown>> = [];
   let visible = "";
   globalThis.fetch = async (_url, init) => {
@@ -127,7 +129,9 @@ async function runApproved(options: { task: string; specialistReply: (body: Body
   };
   try {
     const result = await runAgent({
-      message: "[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n\nApproved task:\n" + options.task,
+      // A standing hire's round is dispatched by the database with the same
+      // control message plus its round number.
+      message: "[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n" + (options.standingRound ? `Standing assignment: round ${options.standingRound}\n` : "") + "\nApproved task:\n" + options.task,
       history: HISTORY,
       businessContext: "Nexus Technologies Nigeria · software · Lagos",
       context: { admin: db.admin, schoolId: "school-1", userId: "owner-1", role: "owner", conversationId: "conversation-1", runId: "run-approved-1" },
@@ -211,6 +215,50 @@ Deno.test("a brief without numbered items gets no coverage check and no follow-u
   equal(result.coverage, undefined, "no checklist, no coverage claim");
   equal(result.context_supplied.earlier_reports, 0, "no earlier reports in a new chat");
   equal(result.brief, task, "the exact brief is recorded");
+});
+
+// 7 December: a standing hire's round got the owner's one-line brief, no
+// checklist and a 3-second report. A round whose brief numbers nothing now
+// works to the role's sections and gets the same check and follow-up.
+Deno.test("a standing hire's round without numbered items works to the role's sections", async () => {
+  const task = "Turn our attendance app Idea into screens";
+  const { requests, db, toolEvents } = await runApproved({
+    task,
+    earlierRuns: false,
+    standingRound: 1,
+    specialistReply: (body) => lastUserText(body).includes("leaves out these numbered items") ? GAP_SECTIONS : REPORT_WITH_GAPS,
+  });
+  const specialistCalls = requests.filter((body) => systemText(body).startsWith("You are the Frontend Developer specialist"));
+  equal(specialistCalls.length, 2, "one report call and one call for the skipped sections");
+  const pack = lastUserText(specialistCalls[0]);
+  assert(pack.startsWith(`Approved brief (your job for this run):\n${task}\n\n${STANDING_HIRE_SECTIONS_NOTE}\n${specialistDeliverablesLine("software_engineer")}`), "the owner's brief, then the role's numbered sections");
+  assert(lastUserText(specialistCalls[1]).includes("6) Data each screen needs; 9) Starter code"), "the follow-up names the skipped sections");
+  const lookup = db.calls.find((call) => call.table === "jd_specialist_hire_rounds");
+  assert(lookup, "the round is recognised from its hire record");
+  assert(lookup.filters.some(([op, column, value]) => op === "eq" && column === "run_id" && value === "run-approved-1"), "looked up by this run");
+  assert(lookup.filters.some(([op, column, value]) => op === "eq" && column === "school_id" && value === "school-1"), "tenant-scoped");
+
+  const completed = toolEvents.find((event) => event.name === "delegate_to_specialist_agent" && event.status === "completed");
+  assert(completed, "the specialist step completed");
+  const result = JSON.parse(String(completed.toolOutput)).result;
+  equal(result.coverage, { requested: 10, covered: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], missing: [], filled: [6, 9], basis: "role" }, "checked against the role's sections, and says so");
+  equal(result.brief, task, "the audit trail keeps the owner's brief as approved");
+  equal(db.rpcs.map((call) => call.name), ["jd_specialist_run_start", "jd_specialist_run_settle"], "authorised once and settled once");
+});
+
+Deno.test("a standing hire's brief that numbers its own items keeps them as the checklist", async () => {
+  const task = "Each round, cover:\n1. Screens and routes\n2. Starter code";
+  const { requests, toolEvents } = await runApproved({
+    task,
+    earlierRuns: false,
+    standingRound: 2,
+    specialistReply: () => "## Brief and assumptions\nTwo items.\n\n## 1. Screens and routes\n| Route |\n\n## 2. Starter code\n```tsx\nexport {};\n```",
+  });
+  const specialistCalls = requests.filter((body) => systemText(body).startsWith("You are the Frontend Developer specialist"));
+  equal(specialistCalls.length, 1, "nothing skipped, no follow-up");
+  assert(!lastUserText(specialistCalls[0]).includes(STANDING_HIRE_SECTIONS_NOTE), "the owner's own list is not padded with the role's sections");
+  const result = JSON.parse(String(toolEvents.find((event) => event.name === "delegate_to_specialist_agent" && event.status === "completed")?.toolOutput)).result;
+  equal(result.coverage, { requested: 2, covered: [1, 2], missing: [], filled: [] }, "checked against the owner's two items");
 });
 
 Deno.test("a report cut off by the deadline is kept and marked, not thrown away", async () => {

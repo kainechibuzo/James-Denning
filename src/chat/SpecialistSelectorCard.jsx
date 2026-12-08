@@ -5,6 +5,7 @@ import { BILLING_RELEASE } from "../config/billing.mjs";
 import {
   SPECIALISTS,
   SPECIALIST_OFFER_SUMMARY,
+  SPECIALIST_WORK_SECONDS_MAX,
   formatSingleAgentEstimate,
   recommendSpecialistTeams,
   specialistQuoteTask,
@@ -55,9 +56,12 @@ export function SpecialistSelectorCard({
   const retry = recommendation?.retry === true;
   const specialistStarted = item?.toolEvents?.some((event) => event.name === "delegate_to_specialist_agent" && ["started", "running", "completed", "failed"].includes(event.status));
   const optionsId = `jd-specialist-options-${item?.id || "offer"}`;
-  const chargingNote = BILLING_RELEASE.agenticTimeChargingEnabled
-    ? "You're only charged for the time used, up to this cap."
-    : "Estimate only. Specialist time isn't charged yet.";
+  // The time chosen is a spending cap, not how long the specialist works: its
+  // work stops after about 75 seconds (specialistWorkLimitSeconds). The quote
+  // once read "Up to 15 min" beside runs that took seconds.
+  const capNote = `This is a cap, not working time: the specialist's work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds, and ${BILLING_RELEASE.agenticTimeChargingEnabled
+    ? "you're charged only for the time it uses."
+    : "only the time it uses counts. Specialist time isn't charged yet."}`;
 
   // The brief names what the selected specialist adds plus the user's
   // objective and context, so switching specialist re-aims the same request.
@@ -70,8 +74,8 @@ export function SpecialistSelectorCard({
   });
 
   if (proposal?.proposal_id) {
+    // Settlement bills at most the allocated time, so that is the cap shown.
     const minutes = Math.round(Number(proposal.allocated_seconds || 0) / 60);
-    const capMinutes = Math.round(Number(proposal.spend_cap_seconds || proposal.allocated_seconds || 0) / 60);
     const label = roleLabel(proposal.role || agent.id);
     return (
       <section className="jd-specialist-hub jd-specialist-offer" aria-label={`${label} quote`}>
@@ -79,10 +83,10 @@ export function SpecialistSelectorCard({
           <strong>{label}: your quote</strong>
           <div className="jd-agent-quote-figures">
             <span>{formatMinorAsNaira(proposal.rate_minor_per_hour, proposal.currency)} / hour</span>
-            <span>Up to {minutes} min</span>
-            <span>About {formatMinorAsNaira(proposal.estimated_amount_minor, proposal.currency)}</span>
+            <span>{minutes} min cap</span>
+            <span>At most {formatMinorAsNaira(proposal.estimated_amount_minor, proposal.currency)}</span>
           </div>
-          <p className="jd-agent-quote-note">It stops automatically at {capMinutes} minutes. {chargingNote}</p>
+          <p className="jd-agent-quote-note">{capNote}</p>
           {proposal.status === "quote_only" && (
             <p className="jd-agent-quote-blocked" role="status">
               This can't run yet: {BLOCK_REASONS[proposal.authorization_block_reason] || "the workspace isn't set up to run specialists yet"}.
@@ -155,8 +159,8 @@ export function SpecialistSelectorCard({
         </div>
       </div>
       <div className="jd-specialist-offer-meta">
-        <span><Clock3 size={13} aria-hidden="true" /> Up to {estimate.estTimeLabel}</span>
-        <span><Box size={13} aria-hidden="true" /> About {estimate.estCostLabel.replace(" (indicative only)", "")} (estimate)</span>
+        <span><Clock3 size={13} aria-hidden="true" /> {estimate.estTimeLabel} cap</span>
+        <span><Box size={13} aria-hidden="true" /> At most {estimate.estCostLabel.replace(" (indicative only)", "")} (estimate)</span>
       </div>
 
       {proposal?.loading && <p className="jd-specialist-status" role="status">Checking the exact price…</p>}
@@ -197,9 +201,9 @@ export function SpecialistSelectorCard({
             </select>
           </label>
           <label className="jd-specialist-offer-field">
-            <span>Time allocation</span>
+            <span>Time cap</span>
             <select
-              aria-label="Time allocation"
+              aria-label="Time cap"
               value={duration}
               disabled={disabled}
               onChange={(event) => onDurationChange?.(Number(event.target.value))}

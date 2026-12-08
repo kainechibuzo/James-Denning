@@ -1,6 +1,6 @@
 import { RESPONSE_INSTRUCTIONS } from "./jd-response.mjs";
 import { upsertJdBusinessMemory } from "./jd-memory-upsert.mjs";
-import { DELIVER_FIRST_POLICY, SPECIALIST_DECISION_POLICY, buildTurnSpecialistGuidance } from "./jd-specialist-policy.mjs";
+import { DELIVER_FIRST_POLICY, SPECIALIST_DECISION_POLICY, buildTurnSpecialistGuidance, specialistWorkLimitSeconds } from "./jd-specialist-policy.mjs";
 import {
   SPECIALIST_GAP_OUTPUT_TOKENS,
   SPECIALIST_MAX_OUTPUT_TOKENS,
@@ -14,6 +14,7 @@ import {
   mergeCoverageSections,
   reportCoverage,
   specialistContract,
+  standingHireBrief,
 } from "./jd-specialist-briefs.mjs";
 import {workspaceCatalog,readWorkspaceApp} from "./jd-workspace-service.ts";
 import { readFoundationContext } from "./jd-foundation-service.ts";
@@ -111,6 +112,25 @@ async function loadEarlierSpecialistReports(ctx: AgentContext, limit = 2): Promi
     return reports;
   } catch {
     return [];
+  }
+}
+
+/**
+ * Whether this run is a round of a standing hire from the Specialists page.
+ * Best effort: a failed read treats it as a one-off run, which keeps its
+ * brief exactly as approved.
+ */
+async function isStandingHireRound(ctx: AgentContext): Promise<boolean> {
+  if (!ctx.runId) return false;
+  try {
+    const { data } = await ctx.admin.from("jd_specialist_hire_rounds")
+      .select("hire_id")
+      .eq("school_id", ctx.schoolId)
+      .eq("run_id", ctx.runId)
+      .maybeSingle();
+    return Boolean(data);
+  } catch {
+    return false;
   }
 }
 
@@ -2580,9 +2600,17 @@ export async function runAgent(input: {
           // the chat's business, saved business facts, the conversation and
           // earlier specialist reports in this chat, plus any notes JD added.
           // (It used to receive the one-line brief and whatever JD chose to pass.)
-          const earlierReports = await loadEarlierSpecialistReports(input.context);
+          // A standing hire's round (Specialists page) works to the role's
+          // full set of sections unless the owner's brief numbers its own:
+          // the brief is the owner's own words and seldom a checklist.
+          const [earlierReports, standingHire] = await Promise.all([
+            loadEarlierSpecialistReports(input.context),
+            isStandingHireRound(input.context),
+          ]);
+          const brief = standingHire ? standingHireBrief(task, specialist) : task;
+          const sectionsFromRole = brief !== task;
           const assignment = buildSpecialistAssignment({
-            task,
+            task: brief,
             businessContext: typeof input.businessContext === "string" ? input.businessContext : "",
             memory: sharedBusinessMemory,
             conversation: input.history,
@@ -2590,16 +2618,18 @@ export async function runAgent(input: {
             notes: contextText,
           });
           const specialistInstructions = buildSpecialistInstructions(specialist);
-          const checklist = briefChecklist(task);
+          const checklist = briefChecklist(brief);
           let specialistResponse: any = null;
           let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
           const specialistAbort = new AbortController();
           // The parent Edge worker has a 105-second execution budget. A 30-minute
           // approval is a spend ceiling, not permission to keep one HTTP worker alive
           // for 30 minutes. Bound this reasoning-only work (the report and, time
-          // permitting, one pass for skipped brief items) to 75 seconds and one
-          // provider attempt per call so its parent can persist the result and settle safely.
-          const specialistDeadlineMs = Math.min(75_000, Math.max(20_000, Number(authorization.allocated_seconds) * 1000));
+          // permitting, one pass for skipped brief items) to 20-75 seconds
+          // (specialistWorkLimitSeconds, which the chat and Specialists page
+          // also quote) and one provider attempt per call so its parent can
+          // persist the result and settle safely.
+          const specialistDeadlineMs = specialistWorkLimitSeconds(authorization.allocated_seconds) * 1000;
           const specialistStartedAt = Date.now();
           let partialReport = "";
           try {
@@ -2682,12 +2712,13 @@ export async function runAgent(input: {
               agent_id:"jd-specialist-"+specialist,agent_role:specialist,status:"report_returned",execution_scope:"reasoning_only_no_tools",
               allocated_seconds:authorization.allocated_seconds,actual_seconds:settlement.actual_seconds,actual_amount_minor:settlement.actual_amount_minor,currency:settlement.currency,
               report: boundSpecialistReport(report),
-              // The run's audit trail: the brief the specialist was given, what
+              // The run's audit trail: the brief the owner approved, what
               // context came with it, and whether the report answers every
-              // numbered item in the brief.
+              // numbered item in the brief (or, for a standing hire whose
+              // brief has none, every one of the role's sections: basis "role").
               brief: task,
               context_supplied: assignment.sources,
-              ...(checklist.length ? { coverage: { requested: coverage.requested, covered: coverage.covered, missing: coverage.missing, filled } } : {}),
+              ...(checklist.length ? { coverage: { requested: coverage.requested, covered: coverage.covered, missing: coverage.missing, filled, ...(sectionsFromRole ? { basis: "role" } : {}) } } : {}),
               ...(stoppedAtTimeLimit ? { stopped_at_time_limit: true } : {}),
             };
           } catch (error) {

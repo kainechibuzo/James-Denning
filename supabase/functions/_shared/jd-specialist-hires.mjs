@@ -38,7 +38,7 @@ export function hireErrorResponse(error) {
   if (code === "40001" && /^(Only an? |This hire has already ended)/.test(message)) return { status: 409, error: `${message.replace(/\.$/, "")}.` };
   if (code === "40001") return { status: 409, error: "This hire changed since you last looked. Reload and review it again." };
   if (code === "54000") {
-    return { status: 402, error: "Time per round is above this workspace's agent-time limit. Choose a shorter round or raise the limit in Settings." };
+    return { status: 402, error: "The cap per round is above this workspace's agent-time limit. Choose a lower cap or raise the limit in Settings." };
   }
   if (code === "P0002") return { status: 404, error: "That hire or business isn't available in this workspace." };
   if (code === "42883" || /could not find the function|jd_specialist_hire/i.test(message)) {
@@ -56,7 +56,7 @@ export function hireCreateArguments(payload, actorId) {
   if (brief.length < HIRE_BRIEF_MIN || brief.length > HIRE_BRIEF_MAX) return { error: `Write a brief of ${HIRE_BRIEF_MIN} to ${HIRE_BRIEF_MAX.toLocaleString("en-GB")} characters.` };
   if (!HIRE_CADENCES.includes(payload.cadence)) return { error: "Choose how often the specialist works." };
   const round = payload.roundSeconds;
-  if (!Number.isInteger(round) || round < HIRE_ROUND_MIN_SECONDS || round > HIRE_ROUND_MAX_SECONDS) return { error: "Choose how long each round may take." };
+  if (!Number.isInteger(round) || round < HIRE_ROUND_MIN_SECONDS || round > HIRE_ROUND_MAX_SECONDS) return { error: "Choose a cap for each round." };
   const repeating = payload.cadence !== "once";
   const daily = payload.dailyCapSeconds;
   if (repeating && (!Number.isInteger(daily) || daily < round || daily > 86400)) return { error: "Choose a daily cap of at least one round." };

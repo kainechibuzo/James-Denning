@@ -5,7 +5,7 @@
 // jd-agent-runtime.ts and the workforce engine in jd-agent-workforce.ts both
 // use this module; the chat client never loads it (only the short offers in
 // jd-specialist-policy.mjs, which name the same deliverables).
-import { SPECIALIST_OFFERS } from "./jd-specialist-policy.mjs";
+import { SPECIALIST_OFFERS, specialistDeliverablesLine } from "./jd-specialist-policy.mjs";
 
 // Each role's charter, what each numbered deliverable must contain, and what
 // is outside the role. Keys must match the deliverable names in
@@ -367,6 +367,32 @@ export function briefChecklist(task) {
     .filter(Boolean)
     .map((match) => ({ n: Number(match[1]), name: match[2].replace(/\s+/g, " ").replace(/[.;:]$/, "").trim() }));
   return consecutive(lines) ? lines.slice(0, 15) : [];
+}
+
+// A standing hire's brief is the owner's own words, typed on the Specialists
+// page, and seldom numbered: the 7 December Frontend Developer round got a
+// one-line brief, no checklist and a short report. Each round is therefore
+// held to the role's full set of sections (the "Deliver:" list a quote brief
+// ends with), placed after the brief and before any quote of the previous
+// round, unless the owner numbered their own items.
+export const STANDING_HIRE_SECTIONS_NOTE = "Every round answers each section below under its own numbered heading. If a section does not apply to this brief, or has nothing new since your last report, say so in one line under its heading.";
+
+/**
+ * The brief a standing hire's round works to: the approved task with the
+ * role's numbered sections added, so briefChecklist() finds them. Returned
+ * unchanged when the brief already numbers its own items or the role is
+ * unknown.
+ * @param {string} task
+ * @param {string} role
+ */
+export function standingHireBrief(task, role) {
+  const text = String(task || "").trim();
+  const line = specialistDeliverablesLine(role);
+  if (!text || !line || briefChecklist(text).length) return text;
+  const at = text.search(CONTINUITY_MARKER);
+  const head = (at < 0 ? text : text.slice(0, at)).trimEnd();
+  const rest = at < 0 ? "" : `\n\n${text.slice(at).trimStart()}`;
+  return `${head}\n\n${STANDING_HIRE_SECTIONS_NOTE}\n${line}${rest}`;
 }
 
 const STOP_WORDS = new Set(["with", "from", "that", "this", "each", "your", "into", "their", "they", "what", "when", "which", "where", "will", "would", "should", "could", "about", "plus", "them", "only"]);

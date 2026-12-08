@@ -7,12 +7,14 @@ import {
   assessSpecialistNeed,
   buildTurnSpecialistGuidance,
   specialistDeliverablesLine,
+  SPECIALIST_WORK_SECONDS_MAX,
+  specialistWorkLimitSeconds,
 } from "../../supabase/functions/_shared/jd-specialist-policy.mjs";
 
 const DEFAULT_AGENTIC_HOURLY_NGN = Number(AGENTIC_TIME_PRICE?.defaultRateMinorPerHour ?? 150_000) / 100;
 const formatNaira = (amount) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(amount);
 
-export { SPECIALIST_DECISION_POLICY, assessSpecialistNeed, buildTurnSpecialistGuidance };
+export { SPECIALIST_DECISION_POLICY, SPECIALIST_WORK_SECONDS_MAX, assessSpecialistNeed, buildTurnSpecialistGuidance, specialistWorkLimitSeconds };
 
 export const SPECIALISTS = SPECIALIST_ROLES.map((role) => ({
   id: role.id,
@@ -174,22 +176,29 @@ export function extractAgentDeliverables(events = []) {
 }
 
 // The server checks each report against the numbered items in its approved
-// brief. Older reports carry no check, so they show none.
+// brief, or, for a standing hire whose brief has none, against the role's
+// standard sections (basis "role"). Older reports carry no check, so they
+// show none.
 function reportCoverageSummary(coverage) {
   const requested = Number(coverage?.requested);
   if (!coverage || !Number.isInteger(requested) || requested < 1) return null;
   const missing = (Array.isArray(coverage.missing) ? coverage.missing : [])
     .map((item) => String(item?.name || "").trim()).filter(Boolean).slice(0, requested);
-  return { requested, missing };
+  return { requested, missing, ...(coverage.basis === "role" ? { basis: "role" } : {}) };
 }
 
-/** "Covers all 10 points in the brief" or "Covers 9 of 10 points in the brief (not covered: Starter code)". */
+/**
+ * "Covers all 10 points in the brief", "Covers 9 of 10 points in the brief
+ * (not covered: Starter code)", or for a standing hire's round "Covers all 10
+ * standard sections".
+ */
 export function specialistCoverageText(coverage) {
   if (!coverage || !Number.isInteger(coverage.requested) || coverage.requested < 1) return "";
   const missing = Array.isArray(coverage.missing) ? coverage.missing : [];
-  if (!missing.length) return `Covers all ${coverage.requested} points in the brief`;
+  const what = coverage.basis === "role" ? "standard sections" : "points in the brief";
+  if (!missing.length) return `Covers all ${coverage.requested} ${what}`;
   const covered = Math.max(0, coverage.requested - missing.length);
-  return `Covers ${covered} of ${coverage.requested} points in the brief (not covered: ${missing.join(", ")})`;
+  return `Covers ${covered} of ${coverage.requested} ${what} (not covered: ${missing.join(", ")})`;
 }
 
 // How every surface names a specialist role id such as "software_engineer":
@@ -241,13 +250,18 @@ export const specialistUsageStatus = (status) => (typeof status === "string" && 
 const knownNumber = (value) => value != null && value !== "" && Number.isFinite(Number(value));
 
 // While a specialist works: who, what it is doing and the time used against
-// the approved cap. No running price: it reads "₦0" for most of a run.
+// the most it can work (20-75 seconds, whatever was approved: the approved
+// minutes are a spending cap, not working time). No running price: it reads
+// "₦0" for most of a run.
 export function specialistLiveLine(usage) {
   if (!usage) return "";
   const { label } = specialistIdentity(usage.role);
   const state = specialistUsageStatus(usage.status);
-  const cap = Number(usage.allocated_seconds) > 0 ? ` of up to ${formatSpecialistTime(usage.allocated_seconds)}` : "";
-  return [label, state, `${formatSpecialistTime(usage.elapsed_seconds)}${cap}`].filter(Boolean).join(" · ");
+  const limit = Number(usage.allocated_seconds) > 0 ? specialistWorkLimitSeconds(usage.allocated_seconds) : 0;
+  const elapsed = Math.max(0, Number(usage.elapsed_seconds) || 0);
+  // Settling can add a second or two past the limit; never show "80s of up to 1m 15s".
+  const cap = limit && elapsed <= limit ? ` of up to ${formatSpecialistTime(limit)}` : "";
+  return [label, state, `${formatSpecialistTime(elapsed)}${cap}`].filter(Boolean).join(" · ");
 }
 
 // What specialist time comes to, saying so when it isn't being charged.
@@ -288,7 +302,8 @@ export function describeControlPrompt(content) {
     const task = (text.split(/\nApproved task:\n/)[1] || "").trim();
     const spec = SPECIALISTS.find((entry) => entry.id === role);
     const label = spec ? spec.displayLabel : role ? role.replaceAll("_", " ") : "Specialist";
-    return { kind: match.kind, label: `Approved: ${label}${round ? ` · round ${round}` : ""}${minutes ? ` · up to ${minutes} min` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
+    // The approved minutes are a spending cap, not how long it works.
+    return { kind: match.kind, label: `Approved: ${label}${round ? ` · round ${round}` : ""}${minutes ? ` · ${minutes} min cap` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
   }
   const team = (text.match(/for the (.+?) \(\d+ proposed specialists/) || [])[1] || "specialist team";
   return { kind: match.kind, label: `Team plan requested: ${team}`, detail: "" };

@@ -5,7 +5,9 @@
 // Kinds: a specialist approved once in a chat ("specialist"), a round of a
 // hire ("hire_round"), team work ("team": a team card's lead specialist or a
 // multi-agent deployment) and a team plan JD wrote ("team_plan").
-import { rosterEntry } from "./hire-plan.mjs";
+import { formatElapsed, rosterEntry } from "./hire-plan.mjs";
+
+export { formatElapsed };
 
 export const RUN_KINDS = Object.freeze(["specialist", "hire_round", "team", "team_plan"]);
 export const RUN_STATUSES = Object.freeze(["queued", "running", "finishing", "finished", "time_limit", "partial", "failed", "cancelled"]);
@@ -145,18 +147,6 @@ export function formatPast(iso, now = new Date()) {
   if (sameDay(at, new Date(now.getTime() - 86400000))) return `yesterday at ${time}`;
   if (at.getFullYear() !== now.getFullYear()) return at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   return `${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} at ${time}`;
-}
-
-/** Seconds as "3 s", "1 min 34 s", "12 min", "1 h 5 min". */
-export function formatElapsed(seconds) {
-  const value = Math.max(0, Math.round(Number(seconds) || 0));
-  if (value < 60) return `${value} s`;
-  if (value < 3600) {
-    const minutes = Math.floor(value / 60), rest = value % 60;
-    return minutes < 10 && rest ? `${minutes} min ${rest} s` : `${Math.round(value / 60)} min`;
-  }
-  const hours = Math.floor(value / 3600), minutes = Math.round((value % 3600) / 60);
-  return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
 }
 
 const capitalise = (value) => (value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : "");

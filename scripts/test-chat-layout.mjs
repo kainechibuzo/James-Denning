@@ -132,7 +132,7 @@ try{
   const text=await page.locator('.jd-thread').innerText();
   assert.doesNotMatch(text,/provider configuration/,'the stale stored sentence is not shown');
   assert.match(text,/JD\u2019s AI service turned this request down, so nothing was done/);
-  assert.match(text,/Approved: Frontend Developer Agent · up to 30 min/);
+  assert.match(text,/Approved: Frontend Developer Agent · 30 min cap/);
   assert.match(await retry.innerText(),/Try the Frontend Developer Agent again[\s\S]*no specialist time was used/);
   const fits=await retry.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth;});
   assert.ok(fits,`retry card fits at ${width}px`);

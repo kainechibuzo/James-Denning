@@ -227,7 +227,10 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     assert.match(text, /Go deeper with a Frontend Developer Agent/);
     assert.match(text, /the app's screens, components, states, offline support and starter code/);
     assert.doesNotMatch(text, /architecture|data model/, "the frontend offer promises frontend work, not backend design");
-    assert.match(text, /About .*\(estimate\)/);
+    // The time is a cap, and the figure the most it can cost, not a forecast.
+    assert.match(text, /30 mins cap/);
+    assert.match(text, /At most ₦[\d,]+ \(estimate\)/);
+    assert.doesNotMatch(text, /Up to \d/);
     // The heavy team roster and legal-sounding disclaimers are gone.
     assert.doesNotMatch(text, /Recommended Specialist Teams|Server-verified|indicative default|planning previews only/);
     assert.equal(document.querySelector('select[aria-label="Choose single specialist agent"]'), null, "options stay folded until asked for");
@@ -235,7 +238,7 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     const button = (label) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
     await act(async () => button("Change specialist or time").click());
     const agentSelect = document.querySelector('select[aria-label="Choose single specialist agent"]');
-    const timeSelect = document.querySelector('select[aria-label="Time allocation"]');
+    const timeSelect = document.querySelector('select[aria-label="Time cap"]');
     assert.ok(agentSelect && timeSelect);
     await act(async () => {
       Simulate.change(agentSelect, { target: { value: "finance_analyst" } });
@@ -272,8 +275,11 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     });
     const quoteText = document.body.textContent;
     assert.match(quoteText, /Finance & Forecast Analyst: your quote/);
-    assert.match(quoteText, /Up to 15 min/);
-    assert.match(quoteText, /stops automatically at 15 minutes/);
+    // A 15-minute approval is a spending cap: the quote never reads as 15 minutes of work.
+    assert.match(quoteText, /15 min cap/);
+    assert.match(quoteText, /At most ₦375/);
+    assert.match(quoteText, /This is a cap, not working time: the specialist's work stops after about 75 seconds, and only the time it uses counts\. Specialist time isn't charged yet\./);
+    assert.doesNotMatch(quoteText, /Up to 15 min|stops automatically at 15 minutes/);
     await act(async () => button("Approve & run").click());
     assert.deepEqual(decisions, [["prop-1", "approve"]]);
 
