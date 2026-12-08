@@ -173,6 +173,18 @@ try{
   const fits=await card.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth;});
   assert.ok(fits,`report card fits at ${width}px`);
   assert.deepEqual(await page.evaluate(()=>window.__statusJobs),['job-done'],'the report is read back from its own run');
+  // The report downloads as a PDF straight from its card, from what the chat
+  // already holds: no further request.
+  const save=card.getByRole('button',{name:'Download PDF of the report from the Frontend Developer Agent'});
+  const saveBox=await save.evaluate(button=>{const r=button.getBoundingClientRect(),c=button.closest('.jd-agent-deliverable').getBoundingClientRect();return{height:Math.round(r.height),inside:r.left>=c.left&&r.right<=c.right};});
+  assert.ok(saveBox.inside&&saveBox.height>=24,`Download PDF fits its card at ${width}px: ${JSON.stringify(saveBox)}`);
+  const [download]=await Promise.all([page.waitForEvent('download'),save.click()]);
+  assert.match(download.suggestedFilename(),/^frontend-developer-agent-\d{4}-\d{2}-\d{2}\.pdf$/,'the file is named for the specialist');
+  const pdf=await new Promise((resolvePdf,reject)=>{download.createReadStream().then(stream=>{const chunks=[];stream.on('data',chunk=>chunks.push(chunk));stream.on('end',()=>resolvePdf(Buffer.concat(chunks).toString('latin1')));stream.on('error',reject);},reject);});
+  assert.ok(pdf.startsWith('%PDF-1.4\n')&&pdf.endsWith('%%EOF\n'),'the download is a PDF');
+  assert.ok(pdf.includes('(1. Findings)')&&pdf.includes('Build an offline-first register')&&pdf.includes('(Frontend Developer Agent)'),'the PDF holds the report under the specialist\u2019s name');
+  assert.match(pdf,/\(Covers all 10 points in the brief\)/,'with the facts its card shows');
+  await save.filter({hasText:'Download PDF'}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.__requests.filter(a=>!['history.list','history','approvals.list','execution.job.status'].includes(a))),[],'reopening a chat only reads');
   if(evidence)await page.screenshot({path:resolve(evidence,`chat-specialist-report-${width}x${height}.png`),fullPage:true});
   assert.equal(errors.length,0,JSON.stringify(errors));

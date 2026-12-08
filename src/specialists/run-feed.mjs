@@ -5,6 +5,9 @@
 // Kinds: a specialist approved once in a chat ("specialist"), a round of a
 // hire ("hire_round"), team work ("team": a team card's lead specialist or a
 // multi-agent deployment) and a team plan JD wrote ("team_plan").
+//
+// A run whose report this person can open names the job that holds it
+// (report_job_id), and the page offers it as a PDF.
 import { formatElapsed, rosterEntry } from "./hire-plan.mjs";
 
 export { formatElapsed };
@@ -23,6 +26,8 @@ export const RUN_FILTERS = Object.freeze([
 const text = (value, max) => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null);
 const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
 const when = (value) => (typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (value) => (typeof value === "string" && UUID.test(value) ? value.toLowerCase() : null);
 
 /**
  * The server's runs, checked. A malformed entry is dropped rather than shown
@@ -65,12 +70,15 @@ export function normaliseRuns(raw) {
       conversationId: text(item.conversation_id, 40),
       businessId: text(item.business_id, 40),
       businessName: text(item.business_name, 120),
+      reportJobId: uuid(item.report_job_id),
     });
   }
   return runs;
 }
 
 export const isActiveRun = (run) => ACTIVE.has(run?.status);
+/** The run returned a report this person can download. */
+export const hasReport = (run) => Boolean(run?.reportJobId);
 export const isTeamRun = (run) => TEAM_KINDS.has(run?.kind);
 
 export function filterRuns(runs, filter) {

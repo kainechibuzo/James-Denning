@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  RUN_FILTERS, RUNS_COLLAPSED, filterRuns, formatElapsed, formatPast, isActiveRun, isTeamRun, normaliseRuns, runCounts,
+  RUN_FILTERS, RUNS_COLLAPSED, filterRuns, formatElapsed, formatPast, hasReport, isActiveRun, isTeamRun, normaliseRuns, runCounts,
   runMembers, runMeta, runSource, runStatus, runTitle, runsSummary,
 } from '../src/specialists/run-feed.mjs';
 
@@ -110,4 +110,16 @@ test('filters, counts and the summary', () => {
   assert.equal(runsSummary(runs, 1240), '1,240 runs · 1 working now', 'the summary counts every run, not just those loaded');
   assert.equal(runsSummary(normaliseRuns([raw()])), '1 run');
   assert.equal(RUNS_COLLAPSED, 5);
+});
+
+test('a run offers its report only when the server names a real job for it', () => {
+  const job = '0B449203-46AE-4229-AEBA-101658DE960E';
+  const run = one({ report_job_id: job });
+  assert.equal(run.reportJobId, job.toLowerCase());
+  assert.equal(hasReport(run), true);
+  assert.equal(hasReport(one()), false, 'no job named, nothing to download (an older database, or no report)');
+  for (const bad of ['', 'job-1', `${job}x`, 42, null, { id: job }, '../../etc/passwd']) {
+    assert.equal(one({ report_job_id: bad }).reportJobId, null, `${JSON.stringify(bad)} is not a job`);
+  }
+  assert.equal(hasReport(null), false);
 });
