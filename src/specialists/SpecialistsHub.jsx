@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ban, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, MessageSquare, Pause, Play, Plus, Square, TimerOff, Users, X } from "lucide-react";
+import { Ban, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, Download, MessageSquare, Pause, Play, Plus, Square, TimerOff, Users, X } from "lucide-react";
 import { supabase } from "../supabaseClient.js";
 import { useConfirm } from "../contexts/confirm.jsx";
 import {
@@ -9,7 +9,7 @@ import {
   hiringUnavailableNotice, isWorking, limitsSummary, planPreview, planState, planSummary, rosterEntry, roundOptions, scheduleSummary, validateBrief, validateWork,
 } from "./hire-plan.mjs";
 import {
-  RUNS_COLLAPSED, RUN_FILTERS, filterRuns, formatPast, isActiveRun, isTeamRun, normaliseRuns, runCounts, runMembers,
+  RUNS_COLLAPSED, RUN_FILTERS, filterRuns, formatPast, hasReport, isActiveRun, isTeamRun, normaliseRuns, runCounts, runMembers,
   runMeta, runSource, runStatus, runTitle, runsSummary,
 } from "./run-feed.mjs";
 import "./specialists.css";
@@ -41,6 +41,18 @@ async function invokeFailure(error, data) {
 async function callHires(body) {
   const { data, error } = await supabase.functions.invoke("jd-automation", { body });
   if (error || !data || data.error) throw await invokeFailure(error, data);
+  return data;
+}
+
+// A run's report lives on its job, as the chat reads it back.
+async function loadReportJob(jobId) {
+  const { data, error } = await supabase.functions.invoke("jd-automation", { body: { action: "execution.job.status", jobId } });
+  if (error || !data || data.error || !Array.isArray(data.steps)) {
+    const { message } = await invokeFailure(error, data);
+    throw new Error(/not found/i.test(message)
+      ? "This report is no longer available. Its chat may have been deleted."
+      : "The report couldn't be loaded. Check your connection and try again.");
+  }
   return data;
 }
 
@@ -174,13 +186,15 @@ const RUN_GLYPHS = Object.freeze({
   queued: Clock, finished: CircleCheck, time_limit: TimerOff, partial: CircleDashed, failed: CircleAlert, cancelled: Ban, unknown: CircleHelp,
 });
 
-function RunCard({ run, onOpenChat }) {
+function RunCard({ run, onOpenChat, onDownload, downloading = false, downloadBusy = false }) {
   const team = isTeamRun(run);
   const entry = team ? null : rosterEntry(run.specialistRole);
   const status = runStatus(run);
   const title = runTitle(run);
   const members = runMembers(run);
   const Glyph = RUN_GLYPHS[run.status];
+  const round = run.roundNumber ? `, round ${run.roundNumber}` : "";
+  const report = hasReport(run);
   return (
     <li className="jd-run-card" data-tone={status.tone} data-status={run.status}>
       <div className="jd-run-top">
@@ -204,12 +218,20 @@ function RunCard({ run, onOpenChat }) {
       <p className="jd-run-meta">{runMeta(run)}</p>
       {status.detail && <p className="jd-run-detail">{status.detail}</p>}
       {members && <p className="jd-run-detail">{members}</p>}
-      {run.conversationId && (
+      {(run.conversationId || report) && (
         <div className="jd-run-actions">
-          <button type="button" className="jd-hire-btn" onClick={() => onOpenChat?.({ id: run.conversationId, business_id: run.businessId })}
-            aria-label={`Open chat for ${title}${run.roundNumber ? `, round ${run.roundNumber}` : ""}, ${formatPast(run.createdAt)}`}>
-            <MessageSquare size={15} aria-hidden="true" /> <span>Open chat</span>
-          </button>
+          {run.conversationId && (
+            <button type="button" className="jd-hire-btn" onClick={() => onOpenChat?.({ id: run.conversationId, business_id: run.businessId })}
+              aria-label={`Open chat for ${title}${round}, ${formatPast(run.createdAt)}`}>
+              <MessageSquare size={15} aria-hidden="true" /> <span>Open chat</span>
+            </button>
+          )}
+          {report && (
+            <button type="button" className="jd-hire-btn" onClick={() => onDownload?.(run)} disabled={downloadBusy} aria-busy={downloading ? "true" : undefined}
+              aria-label={`Download PDF of the report from ${title}${round}, ${formatPast(run.createdAt)}`}>
+              <Download size={15} aria-hidden="true" /> <span>{downloading ? "Preparing PDF…" : "Download PDF"}</span>
+            </button>
+          )}
         </div>
       )}
     </li>
@@ -218,7 +240,7 @@ function RunCard({ run, onOpenChat }) {
 
 // Every specialist and team run: approved once in a chat, each round of a
 // hire, team plans and team runs. Work in progress first, then the newest.
-function RunsSection({ runs, total, loading, onOpenChat }) {
+function RunsSection({ runs, total, loading, onOpenChat, onDownload, downloading = null }) {
   const [filter, setFilter] = useState("all");
   const [expanded, setExpanded] = useState(false);
   const counts = runCounts(runs || []);
@@ -245,11 +267,13 @@ function RunsSection({ runs, total, loading, onOpenChat }) {
       </div>
       {!runs && <p className="jd-specialists-foot" role="status">Loading runs…</p>}
       {runs && runs.length === 0 && (
-        <p className="jd-run-feed-empty">No runs yet. When you approve a specialist in a chat, hire one here or plan work with a team, each run appears here with its status and its chat.</p>
+        <p className="jd-run-feed-empty">No runs yet. When you approve a specialist in a chat, hire one here or plan work with a team, each run appears here with its status, its chat and its report.</p>
       )}
       {shown.length > 0 && (
         <ul className="jd-run-list" id="jd-run-list">
-          {shown.map((run) => <RunCard key={run.id} run={run} onOpenChat={onOpenChat} />)}
+          {shown.map((run) => (
+            <RunCard key={run.id} run={run} onOpenChat={onOpenChat} onDownload={onDownload} downloading={downloading === run.id} downloadBusy={downloading !== null} />
+          ))}
         </ul>
       )}
       {visible.length > RUNS_COLLAPSED && (
@@ -427,6 +451,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
   const [state, setState] = useState({ loading: true, error: "", unavailable: false, notice: "", hiring: null });
   const [sheet, setSheet] = useState(null);
   const [busyHire, setBusyHire] = useState(null);
+  const [downloading, setDownloading] = useState(null);
   const changeRequests = useRef(new Map());
   const workRequests = useRef(new Map());
   const hires = state.hiring?.hires || [];
@@ -508,6 +533,22 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
     }
   };
 
+  // The report is fetched and the PDF written only when asked for; the PDF
+  // writer loads with the first download.
+  const downloadReport = async (run) => {
+    if (!hasReport(run) || downloading) return;
+    setDownloading(run.id);
+    try {
+      const [reports, status] = await Promise.all([import("./run-report-download.mjs"), loadReportJob(run.reportJobId)]);
+      await reports.downloadRunReport(run, status, { title: runTitle(run), source: runSource(run), chargingEnabled: state.hiring?.charging_enabled === true });
+      notify?.("Report downloaded as a PDF.");
+    } catch (failure) {
+      notify?.(failure?.message || "The report couldn't be downloaded. Try again.", "error");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   const canHire = state.hiring?.can_hire === true;
   return (
     <section className="jd-hub jd-specialists" aria-labelledby="jd-specialists-title">
@@ -551,7 +592,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
         )}
 
         {!state.unavailable && (runs || (state.loading && !state.hiring && !state.error)) && (
-          <RunsSection runs={runs} total={runsTotal} loading={state.loading} onOpenChat={onOpenChat} />
+          <RunsSection runs={runs} total={runsTotal} loading={state.loading} onOpenChat={onOpenChat} onDownload={downloadReport} downloading={downloading} />
         )}
 
         <section className="jd-specialists-section" aria-labelledby="jd-roster-title">

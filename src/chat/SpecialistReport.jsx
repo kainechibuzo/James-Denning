@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { Download } from "lucide-react";
 import { renderMessageContent } from "./chat-renderers.jsx";
 import { formatSpecialistTime, specialistCostText, specialistCoverageText } from "./agent-recommendations.mjs";
 
@@ -9,9 +10,11 @@ const known = (value) => value != null && value !== "" && Number.isFinite(Number
  * from the quote and the Specialists page, and an honest footer: how much of
  * the approved brief the report covers, what the specialist could do, the
  * time it used and what that comes to (specialist time isn't charged while
- * charging is switched off).
+ * charging is switched off). The report downloads as a PDF; the PDF writer
+ * loads only then.
  */
 export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) {
+  const [download, setDownload] = useState("idle");
   const seconds = known(usage?.elapsed_seconds) ? usage.elapsed_seconds : agent.seconds;
   const cost = specialistCostText({
     amountMinor: known(usage?.actual_amount_minor) ? usage.actual_amount_minor : agent.amountMinor,
@@ -24,15 +27,32 @@ export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) 
     known(seconds) ? `${formatSpecialistTime(seconds)} of specialist time` : "",
     cost,
   ].filter(Boolean);
+  const save = async () => {
+    setDownload("busy");
+    try {
+      const { downloadChatReport } = await import("../specialists/run-report-download.mjs");
+      await downloadChatReport(agent, usage);
+      setDownload("idle");
+    } catch {
+      setDownload("failed");
+    }
+  };
   return (
     <section className="jd-agent-deliverable" aria-label={`Report from the ${agent.label}`}>
       <div className="jd-agent-deliverable-head">
         <span className="jd-agent-avatar" aria-hidden="true">{agent.shortCode}</span>
         <span><strong>{agent.label}</strong><small>{agent.part || "Specialist report"}</small></span>
-        {onOpenPreview && <button type="button" className="jd-chip" style={{ marginLeft: "auto" }} onClick={() => onOpenPreview()}>Preview</button>}
+        <span className="jd-agent-deliverable-tools">
+          <button type="button" className="jd-chip" onClick={save} disabled={download === "busy"} aria-busy={download === "busy" ? "true" : undefined}
+            aria-label={`Download PDF of the report from the ${agent.label}`}>
+            <Download size={13} aria-hidden="true" /> {download === "busy" ? "Preparing…" : "Download PDF"}
+          </button>
+          {onOpenPreview && <button type="button" className="jd-chip" onClick={() => onOpenPreview()}>Preview</button>}
+        </span>
       </div>
       <div className="jd-agent-deliverable-body">{renderMessageContent(agent.report)}</div>
       <div className="jd-agent-deliverable-foot">{facts.join(" · ")}</div>
+      {download === "failed" && <p className="jd-agent-deliverable-error" role="alert">The PDF couldn't be made. Try again.</p>}
     </section>
   );
 }

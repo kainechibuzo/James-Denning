@@ -171,6 +171,9 @@ export function extractAgentDeliverables(events = []) {
       currency: typeof result.currency === "string" && result.currency ? result.currency : "NGN",
       coverage: reportCoverageSummary(result.coverage),
       ...(reportPartLabel(result.plan_part) ? { part: reportPartLabel(result.plan_part) } : {}),
+      // For the downloaded PDF: the brief it worked from and what came with it.
+      ...(typeof result.brief === "string" && result.brief.trim() ? { brief: result.brief.trim().slice(0, 8000) } : {}),
+      ...(result.context_supplied && typeof result.context_supplied === "object" ? { context: result.context_supplied } : {}),
     });
   }
   return found;

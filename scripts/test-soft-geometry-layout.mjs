@@ -273,6 +273,20 @@ try{for(const width of [360,393,1280]){
   assert.equal(await runFeed.locator('.jd-run-card').count(),7);
   assert.equal(await runFeed.locator('.jd-run-card').last().locator('.jd-run-actions').count(),0,'a run whose chat is gone has no Open chat button');
   await audit('specialists-runs');
+  // A run that returned a report downloads it as a PDF, read from its own
+  // job. The button is touch-sized, named for its run, and stays in its card.
+  const downloadButtons=runFeed.getByRole('button',{name:/^Download PDF of the report from /});
+  assert.equal(await downloadButtons.count(),2,'the hire round and the team plan returned reports; no other run offers one');
+  const downloadBoxes=await downloadButtons.evaluateAll(buttons=>buttons.map(b=>{const r=b.getBoundingClientRect(),card=b.closest('.jd-run-card').getBoundingClientRect();return{height:Math.round(r.height),inside:r.left>=card.left&&r.right<=card.right-8}}));
+  assert.ok(downloadBoxes.every(b=>b.height>=44&&b.inside),`${width}px Download PDF is touch-sized and inside its card: ${JSON.stringify(downloadBoxes)}`);
+  const [download]=await Promise.all([page.waitForEvent('download'),runFeed.getByRole('button',{name:/^Download PDF of the report from Market Research Analyst, round 3, /}).click()]);
+  assert.match(download.suggestedFilename(),/^market-research-analyst-round-3-\d{4}-\d{2}-\d{2}\.pdf$/,`${width}px the file is named for the run`);
+  const pdf=await new Promise((resolvePdf,reject)=>{download.createReadStream().then(stream=>{const chunks=[];stream.on('data',chunk=>chunks.push(chunk));stream.on('end',()=>resolvePdf(Buffer.concat(chunks).toString('latin1')));stream.on('error',reject);},reject);});
+  assert.ok(pdf.startsWith('%PDF-1.4\n')&&pdf.endsWith('%%EOF\n'),`${width}px the download is a PDF`);
+  assert.ok(pdf.includes('(Competitor pricing)')&&pdf.includes('Track competitor pricing')&&!pdf.includes('Synthetic earlier report'),`${width}px the PDF holds the report and the owner's brief, not the round's wrapping`);
+  assert.deepEqual(await page.evaluate(()=>window.__reportJobs),['0b449203-46ae-4229-aeba-101658de960e'],`${width}px the report is read from the run's own job`);
+  await runFeed.getByRole('button',{name:/^Download PDF of the report from Market Research Analyst, round 3, /}).filter({hasText:'Download PDF'}).waitFor();
+  await audit('specialists-runs-download');
   // Both themes keep every line of the runs at AA contrast.
   const setTheme=async theme=>{
     const toggle=page.locator('.reference-workspace-header').getByRole('button',{name:theme==='dark'?'Switch to dark mode':'Switch to light mode',exact:true});

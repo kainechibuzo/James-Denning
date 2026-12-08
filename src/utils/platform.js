@@ -32,7 +32,7 @@ export async function shareOrDownload(filename, content, mimeType = "text/plain"
   a.download = filename;
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 10000);
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
 }
 
 /** Dynamically load a remote script once (idempotent). */

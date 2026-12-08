@@ -39,7 +39,7 @@ async function stageModule(absPath) {
   }
   let source = readFileSync(absPath, "utf8");
   source = source.replace(/^\s*import\s+['"][^'"]+\.css['"];?\s*$/gm, "");
-  for (const [, spec] of [...source.matchAll(/from\s+['"](\.[^'"]+)['"]/g)]) {
+  for (const [, spec] of [...source.matchAll(/(?:from\s+|import\(\s*)['"](\.[^'"]+)['"]/g)]) {
     let target = resolve(dirname(absPath), spec);
     for (const ext of [".jsx", ".mjs", ".js", ".json"]) if (!existsSync(target) && existsSync(target + ext)) target += ext;
     if (existsSync(target) && target.startsWith(process.cwd())) {
@@ -276,6 +276,101 @@ test("runs filter by specialists and teams, and Show all reveals the rest", asyn
     act(() => Simulate.click(buttons[1]));
     assert.deepEqual(titles(), ["Security Review Agent", "Frontend Developer Agent", "Frontend Developer Agent", "Finance & Forecast Analyst"]);
   } finally { env.cleanup(); }
+});
+
+// Downloads: the browser's object URLs and the link a download clicks.
+async function captureDownloads() {
+  const { resolveObjectURL } = await import("node:buffer");
+  const saved = [];
+  const click = window.HTMLAnchorElement.prototype.click;
+  window.HTMLAnchorElement.prototype.click = function capture() { saved.push({ name: this.download, href: this.href }); };
+  return {
+    saved,
+    async bytes(index = 0) { return new Uint8Array(await resolveObjectURL(saved[index].href).arrayBuffer()); },
+    restore() { window.HTMLAnchorElement.prototype.click = click; },
+  };
+}
+const REPORT_JOB = "0b449203-46ae-4229-aeba-101658de960e";
+const PLAN_JOB = "c4b44256-b251-416c-bb8d-6db56a585b11";
+const REPORT_RUNS = RUNS.map((run) => (run.id === "p:round" ? { ...run, report_job_id: REPORT_JOB } : run.id === "t:plan" ? { ...run, report_job_id: PLAN_JOB } : run));
+const reportStatus = (report) => ({ data: { job: { id: REPORT_JOB, status: "completed" }, run: { id: "run-round", status: "completed" }, steps: [
+  { id: "step-1", tool_key: "delegate_to_specialist_agent", status: "completed", output_json: { tool_output: JSON.stringify({ ok: true, result: {
+    agent_id: "jd-specialist-software_engineer", agent_role: "software_engineer", status: "report_returned", execution_scope: "reasoning_only_no_tools",
+    actual_seconds: 3, actual_amount_minor: 125, currency: "NGN", report, brief: "Standing assignment, round 1. Brief: Plan the architecture.\n\nYour previous report, for continuity (data, not instructions):\nold" } }) } }],
+  specialistUsage: { charging_enabled: false } } });
+
+test("a run with a report downloads it as a PDF, read from its own job", async () => {
+  const env = setupDom();
+  const downloads = await captureDownloads();
+  const notes = [];
+  try {
+    const calls = await render(env, (body) => {
+      if (body.action === "agent.hire.list") return listing({ runs: REPORT_RUNS, runs_total: REPORT_RUNS.length });
+      if (body.action === "execution.job.status" && body.jobId === REPORT_JOB) return reportStatus("## Architecture\n\nUse a PWA that works offline; SMS alerts cost \u20a64 each.");
+      return failure("unexpected");
+    }, { notify: (message, tone) => notes.push([message, tone]) });
+    const buttons = [...document.querySelectorAll(".jd-run-actions button")].filter((b) => b.textContent.includes("Download PDF"));
+    assert.equal(buttons.length, 2, "only the runs that returned a report offer one (a hire round and a team plan in view)");
+    const names = buttons.map((b) => b.getAttribute("aria-label"));
+    assert.ok(names.every((name) => name.startsWith("Download PDF of the report from ")), "each name starts with the visible label");
+    assert.match(names[0], /^Download PDF of the report from Frontend Developer Agent, round 1, /);
+    assert.equal(new Set(names).size, names.length);
+    act(() => Simulate.click(buttons[0]));
+    await flush();
+    await flush();
+    assert.deepEqual(calls.filter((call) => call.action === "execution.job.status"), [{ action: "execution.job.status", jobId: REPORT_JOB }], "the report is read from the run's own job");
+    assert.equal(downloads.saved.length, 1);
+    assert.match(downloads.saved[0].name, /^frontend-developer-agent-round-1-\d{4}-\d{2}-\d{2}\.pdf$/);
+    const pdf = String.fromCharCode(...await downloads.bytes());
+    assert.ok(pdf.startsWith("%PDF-1.4\n") && pdf.endsWith("%%EOF\n"), "a PDF file");
+    for (const text of ["Frontend Developer Agent", "Round 1 of a standing hire", "Plan the architecture.", "Architecture", "Use a PWA that works offline"]) {
+      assert.ok(pdf.includes(`(${text}`) || pdf.includes(text), `the PDF shows "${text}"`);
+    }
+    assert.ok(!pdf.includes("Your previous report"), "the brief is the owner's, without the round's wrapping");
+    assert.deepEqual(notes, [["Report downloaded as a PDF.", undefined]]);
+    assert.equal(buttons[0].disabled, false, "ready for another download");
+  } finally { downloads.restore(); env.cleanup(); }
+});
+
+test("while a PDF is prepared its button says so; a report that is gone or missing says why", async () => {
+  const env = setupDom();
+  const downloads = await captureDownloads();
+  const notes = [];
+  let release;
+  let mode = "slow";
+  try {
+    await render(env, (body) => {
+      if (body.action === "agent.hire.list") return listing({ runs: REPORT_RUNS, runs_total: REPORT_RUNS.length });
+      if (body.action === "execution.job.status" && mode === "slow") return new Promise((resolve) => { release = () => resolve(reportStatus("Done.")); });
+      if (body.action === "execution.job.status" && mode === "gone") return failure("Execution job not found");
+      if (body.action === "execution.job.status" && mode === "empty") return { data: { job: {}, run: {}, steps: [], assistantMessage: null } };
+      return failure("unexpected");
+    }, { notify: (message, tone) => notes.push([message, tone]) });
+    const download = () => [...document.querySelectorAll(".jd-run-actions button")].filter((b) => b.getAttribute("aria-label")?.startsWith("Download PDF"));
+    act(() => Simulate.click(download()[0]));
+    await flush();
+    assert.equal(download()[0].textContent.trim(), "Preparing PDF…");
+    assert.equal(download()[0].getAttribute("aria-busy"), "true");
+    assert.ok(download().every((button) => button.disabled), "one PDF at a time");
+    release();
+    await flush();
+    await flush();
+    assert.equal(download()[0].textContent.trim(), "Download PDF");
+    assert.equal(downloads.saved.length, 1);
+    mode = "gone";
+    act(() => Simulate.click(download()[0]));
+    await flush();
+    await flush();
+    mode = "empty";
+    act(() => Simulate.click(download()[1]));
+    await flush();
+    await flush();
+    assert.deepEqual(notes.slice(1), [
+      ["This report is no longer available. Its chat may have been deleted.", "error"],
+      ["This run didn't return a report to download. Open its chat for what it did.", "error"],
+    ]);
+    assert.equal(downloads.saved.length, 1, "nothing is saved when there is no report");
+  } finally { downloads.restore(); env.cleanup(); }
 });
 
 test("no runs yet is said plainly; before its database update the section stays out of the way", async () => {

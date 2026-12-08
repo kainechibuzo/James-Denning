@@ -21,6 +21,11 @@
 .jd-agent-deliverable-head{padding-bottom:10px;border-bottom:1px solid var(--jd-soft)}
 .jd-agent-deliverable-body{padding-top:12px}
 .jd-agent-deliverable-foot{border-top:1px solid var(--jd-soft);padding-top:8px;margin-top:10px;color:var(--jd-muted);font-size:9px}
+.jd-agent-deliverable-head{flex-wrap:wrap}
+.jd-agent-deliverable-tools{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.jd-agent-deliverable-tools .jd-chip{display:inline-flex;align-items:center;gap:5px;min-height:32px}
+.jd-agent-deliverable-tools .jd-chip:disabled{opacity:.65;cursor:progress}
+.jd-agent-deliverable-error{margin:8px 0 0;font-size:11px;line-height:1.5;color:var(--jd-text)}
 
 
         .jd-message-actions button{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--jd-border);background:var(--jd-card);color:var(--jd-text-soft);border-radius:8px;padding:5px 8px;font-size:10px;cursor:pointer}
