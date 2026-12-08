@@ -5,8 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   HIRE_ROSTER, CADENCE_OPTIONS, DEFAULTS, hireMaximum, roundOptions, dailyCapOptions, hireRequest, validateBrief,
-  formatWhen, formatDuration, formatNaira, scheduleSummary, hireStatus, usageSummary, hireActions, isWorking, rosterEntry,
-  hiringUnavailableNotice,
+  formatWhen, formatDuration, formatElapsed, formatNaira, scheduleSummary, limitsSummary, hireStatus, hireActions, isWorking, rosterEntry,
+  hiringUnavailableNotice, ROUND_CAP_NOTE,
 } from '../src/specialists/hire-plan.mjs';
 import {describeControlPrompt} from '../src/chat/agent-recommendations.mjs';
 
@@ -92,20 +92,44 @@ test('each hire state reads plainly, with what happens next', () => {
   assert.equal(hireStatus(hire({status: 'finished', status_reason: 'single_round', cadence: 'once'}), now).label, 'Done');
   assert.equal(hireStatus(hire({status: 'finished', status_reason: 'ended'}), now).label, 'Finished: reached its end date');
   assert.equal(hireStatus(hire({status: 'stopped'}), now).label, 'Stopped');
-  assert.equal(scheduleSummary(hire()), 'Every day · up to 30 min a round · 4 hours a day max · until Sun 13 Dec');
-  assert.equal(scheduleSummary(hire({cadence: 'once', round_seconds: 900})), 'One round · up to 15 min a round');
-  assert.equal(usageSummary(hire()), 'Used today: 3 min of 4 hours');
-  assert.equal(usageSummary(hire({cadence: 'once'})), '');
+  assert.equal(scheduleSummary(hire()), 'Every day · until Sun 13 Dec');
+  assert.equal(scheduleSummary(hire({cadence: 'once', round_seconds: 900})), 'One round');
   assert.deepEqual([hireActions(hire()), hireActions(hire({status: 'paused'})), hireActions(hire({status: 'stopped'}))], [['pause', 'stop'], ['resume', 'stop'], []]);
   assert.equal(isWorking(hire({last_round: {run_status: 'queued'}})), true);
 });
 
+// 8 December 2026: the card read "up to 15 min a round" beside a round that
+// worked for 3 seconds. A round's work stops after about 75 seconds whatever
+// its cap, so the card shows the caps as caps and each round's actual time.
+test('a hire card shows its caps as caps and the time rounds actually used', () => {
+  const now = new Date(2026, 11, 8, 1, 6, 0);
+  const live = hire({cadence: 'every_6_hours', round_seconds: 900, used_today_seconds: 0, next_run_at: new Date(2026, 11, 8, 5, 19).toISOString(),
+    last_round: {round_number: 1, run_status: 'completed', proposal_status: 'completed', actual_seconds: 3, allocated_seconds: 900}});
+  assert.deepEqual(hireStatus(live, now), {tone: 'scheduled', label: 'Next round at 05:19', detail: 'Round 1 · 3 s of specialist time'});
+  assert.equal(scheduleSummary(live), 'Every 6 hours · until Sun 13 Dec');
+  assert.equal(limitsSummary(live), 'Used today: none yet · caps: 15 min a round, 4 hours a day');
+  assert.equal(limitsSummary(hire({used_today_seconds: 52})), 'Used today: 52 s · caps: 30 min a round, 4 hours a day');
+  assert.equal(limitsSummary(hire({used_today_seconds: 94})), 'Used today: 1 min 34 s · caps: 30 min a round, 4 hours a day');
+  assert.equal(limitsSummary(hire({used_today_seconds: 5400})), 'Used today: 1.5 hours · caps: 30 min a round, 4 hours a day');
+  assert.equal(limitsSummary(hire({cadence: 'once', round_seconds: 900})), 'Cap: 15 min');
+  // A round in flight holds its whole cap, which is not time used: today's use waits for it to settle.
+  const working = hire({used_today_seconds: 1852, last_round: {round_number: 3, run_status: 'running', proposal_status: 'running', actual_seconds: 0}});
+  assert.equal(limitsSummary(working), 'Caps: 30 min a round, 4 hours a day');
+  assert.equal(hireStatus(working, now).detail, 'Round 3');
+  // A round that ended without starting the specialist shows no time.
+  assert.equal(hireStatus(hire({last_round: {round_number: 2, run_status: 'failed', proposal_status: 'linked', actual_seconds: 0}}), now).detail, 'The last round failed. Open its chat for details.');
+  assert.equal(hireStatus(hire({status: 'stopped', last_round: {round_number: 4, run_status: 'completed', proposal_status: 'timed_out', actual_seconds: 75}}), now).detail, 'Round 4 · 1 min 15 s of specialist time');
+  for (const text of [scheduleSummary(live), limitsSummary(live), hireStatus(live, now).detail]) assert.doesNotMatch(text, /up to/, text);
+  assert.equal(ROUND_CAP_NOTE, "The most one round may use, not how long it works: a round's work stops after about 75 seconds, and only the time it uses counts.");
+  assert.deepEqual([formatElapsed(3), formatElapsed(94), formatElapsed(900), formatElapsed(3900)], ['3 s', '1 min 34 s', '15 min', '1 h 5 min']);
+});
+
 test('a scheduled round shows its round number in the chat chip', () => {
   const chip = describeControlPrompt('[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: research_analyst\nApproved allocation: 30 minutes\nStanding assignment: round 3\n\nApproved task:\nStanding assignment, round 3. Brief: Track competitor pricing.');
-  assert.equal(chip.label, 'Approved: Market Research Analyst · round 3 · up to 30 min');
+  assert.equal(chip.label, 'Approved: Market Research Analyst · round 3 · 30 min cap');
   assert.equal(chip.round, 3);
   const manual = describeControlPrompt('[JD APPROVED SPECIALIST RUN] Execute.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n\nApproved task:\nPlan the build.');
-  assert.equal(manual.label, 'Approved: Frontend Developer Agent · up to 30 min', 'one-off chat hires are unchanged');
+  assert.equal(manual.label, 'Approved: Frontend Developer Agent · 30 min cap', 'one-off chat hires read the same way');
 });
 
 test('the unavailable notice names the half of the release that is missing', () => {

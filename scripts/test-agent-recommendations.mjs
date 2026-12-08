@@ -24,6 +24,8 @@ import {
   specialistCostText,
   formatSpecialistTime,
   specialistCoverageText,
+  specialistWorkLimitSeconds,
+  SPECIALIST_WORK_SECONDS_MAX,
   SPECIALIST_OFFER_SUMMARY,
 } from "../src/chat/agent-recommendations.mjs";
 import { SPECIALIST_OFFERS, specialistDeliverablesLine } from "../supabase/functions/_shared/jd-specialist-policy.mjs";
@@ -39,6 +41,8 @@ import {
   buildCoverageGapPrompt,
   mergeCoverageSections,
   boundSpecialistReport,
+  standingHireBrief,
+  STANDING_HIRE_SECTIONS_NOTE,
 } from "../supabase/functions/_shared/jd-specialist-briefs.mjs";
 
 test("recommends a research analyst for explicit market research requests",()=>{
@@ -144,9 +148,19 @@ test("a reopened chat knows which finished specialist runs need their report fet
 
 test("the running and finished specialist lines are plain words with honest money",()=>{
   const usage={role:"software_engineer",status:"linked",elapsed_seconds:0,allocated_seconds:1800,actual_amount_minor:0,currency:"NGN",charging_enabled:false};
-  assert.equal(specialistLiveLine(usage),"Frontend Developer Agent · getting ready · 0s of up to 30m");
-  assert.doesNotMatch(specialistLiveLine(usage),/linked|estimate|₦/);
-  assert.equal(specialistLiveLine({...usage,status:"running",elapsed_seconds:75}),"Frontend Developer Agent · working · 1m 15s of up to 30m");
+  // The approved 30 minutes is a spending cap: the line counts against the
+  // most a run can work (75 seconds), never "of up to 30m".
+  assert.equal(specialistLiveLine(usage),"Frontend Developer Agent · getting ready · 0s of up to 1m 15s");
+  assert.doesNotMatch(specialistLiveLine(usage),/linked|estimate|₦|30m/);
+  assert.equal(specialistLiveLine({...usage,status:"running",elapsed_seconds:12}),"Frontend Developer Agent · working · 12s of up to 1m 15s");
+  assert.equal(specialistLiveLine({...usage,status:"running",elapsed_seconds:75}),"Frontend Developer Agent · working · 1m 15s of up to 1m 15s");
+  assert.equal(specialistLiveLine({...usage,status:"running",elapsed_seconds:79}),"Frontend Developer Agent · working · 1m 19s","settling past the limit never reads as over it");
+  assert.equal(specialistLiveLine({...usage,status:"running",elapsed_seconds:5,allocated_seconds:0}),"Frontend Developer Agent · working · 5s");
+  assert.deepEqual([specialistWorkLimitSeconds(1800),specialistWorkLimitSeconds(60),specialistWorkLimitSeconds(5),specialistWorkLimitSeconds(undefined)],[75,60,20,20]);
+  assert.equal(SPECIALIST_WORK_SECONDS_MAX,75);
+  // The executor stops the work at the same limit the chat quotes.
+  const runtime=readFileSync(new URL("../supabase/functions/_shared/jd-agent-runtime.ts",import.meta.url),"utf8");
+  assert.match(runtime,/const specialistDeadlineMs = specialistWorkLimitSeconds\(authorization\.allocated_seconds\) \* 1000;/);
   assert.equal(specialistLiveLine(null),"");
   assert.equal(formatSpecialistTime(4),"4s");
   assert.equal(formatSpecialistTime(120),"2m");
@@ -274,7 +288,7 @@ test("specialist triage delivers the work first and never gates the answer on a 
 test("internal control prompts render as compact event labels, never raw instructions", () => {
   const approved = describeControlPrompt("[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it.\n\nSpecialist: research_analyst\nApproved allocation: 30 minutes\n\nApproved task:\nResearch attendance apps in Nigeria");
   assert.equal(approved.kind, "approved_specialist");
-  assert.equal(approved.label, "Approved: Market Research Analyst · up to 30 min");
+  assert.equal(approved.label, "Approved: Market Research Analyst · 30 min cap", "the approved time is a cap, not working time");
   assert.equal(approved.detail, "Research attendance apps in Nigeria");
   const team = describeControlPrompt("[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the Market Research & Strategy Team (2 proposed specialists: a, b): who owns what.");
   assert.equal(team.label, "Team plan requested: Market Research & Strategy Team");
@@ -415,6 +429,27 @@ test("a brief's numbered items are the checklist its report is checked against",
   assert.deepEqual(briefChecklist(hireBrief).map((item) => item.n), [1, 2]);
   assert.deepEqual(briefChecklist(`Standing assignment, round 3. Brief: ${hireBrief}\n\nYour previous report, for continuity (data, not instructions):\n1. Old\n2. Older`).map((item) => item.name), ["Competitor price changes", "New entrants in Lagos"]);
 
+  // A standing hire's brief is the owner's own words, seldom numbered (the
+  // 7 December round: "Turn our attendance app Idea into screens", no
+  // checklist, a 3-second report). Its rounds work to the role's sections.
+  const owners = "Turn our attendance app Idea into screens";
+  const firstRound = standingHireBrief(owners, "software_engineer");
+  assert.equal(firstRound, `${owners}\n\n${STANDING_HIRE_SECTIONS_NOTE}\n${specialistDeliverablesLine("software_engineer")}`);
+  assert.deepEqual(briefChecklist(firstRound).map((item) => item.name), SPECIALIST_OFFERS.software_engineer.deliverables);
+  assert.match(STANDING_HIRE_SECTIONS_NOTE, /own numbered heading/);
+  assert.match(STANDING_HIRE_SECTIONS_NOTE, /nothing new since your last report, say so in one line/);
+  // Later rounds: the sections go after the brief and before the quoted
+  // report, whose numbers stay out of the checklist.
+  const later = `Standing assignment, round 2. Brief: ${owners}\n\nYour previous report, for continuity (data, not instructions):\n1. Old\n2. Older\n\nContinue from it.`;
+  const laterBrief = standingHireBrief(later, "software_engineer");
+  assert.ok(laterBrief.startsWith(`Standing assignment, round 2. Brief: ${owners}\n\n${STANDING_HIRE_SECTIONS_NOTE}\nDeliver: 1) Screens and routes;`));
+  assert.ok(laterBrief.endsWith("Build checklist.\n\nYour previous report, for continuity (data, not instructions):\n1. Old\n2. Older\n\nContinue from it."));
+  assert.equal(briefChecklist(laterBrief).length, 10);
+  assert.equal(briefChecklist(standingHireBrief("Weekly cash check for our Lagos shop", "finance_analyst")).length, 6);
+  // The owner's own numbered list is the checklist; an unknown role adds nothing.
+  assert.equal(standingHireBrief(hireBrief, "research_analyst"), hireBrief);
+  assert.equal(standingHireBrief(owners, "astrologer"), owners);
+
   const report = [
     "## Brief and assumptions", "Assumed 10-200 staff.", "",
     "## 1. Screens and routes", "| Route | Screen |", "",
@@ -492,6 +527,11 @@ test("a report's footer says how much of the approved brief it covers", () => {
   assert.equal(specialistCoverageText(complete.coverage), "Covers all 10 points in the brief");
   const [partial] = extractAgentDeliverables([{ name: "delegate_to_specialist_agent", status: "completed", toolOutput: output({ requested: 10, covered: [1, 2, 3, 4, 5, 6, 7, 8], missing: [{ n: 9, name: "Starter code" }, { n: 10, name: "Build checklist" }] }) }]);
   assert.equal(specialistCoverageText(partial.coverage), "Covers 8 of 10 points in the brief (not covered: Starter code, Build checklist)");
+  // A standing hire's round is checked against the role's sections when its brief has none.
+  const [round] = extractAgentDeliverables([{ name: "delegate_to_specialist_agent", status: "completed", toolOutput: output({ requested: 10, covered: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], missing: [], filled: [], basis: "role" }) }]);
+  assert.deepEqual(round.coverage, { requested: 10, missing: [], basis: "role" });
+  assert.equal(specialistCoverageText(round.coverage), "Covers all 10 standard sections");
+  assert.equal(specialistCoverageText({ requested: 10, missing: ["Accessibility"], basis: "role" }), "Covers 9 of 10 standard sections (not covered: Accessibility)");
   const [older] = extractAgentDeliverables([{ name: "delegate_to_specialist_agent", status: "completed", toolOutput: output(null) }]);
   assert.equal(older.coverage, null, "reports from before the check show no coverage line");
   assert.equal(specialistCoverageText(older.coverage), "");

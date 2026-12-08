@@ -2,7 +2,7 @@
 // the most a schedule can use (mirrors jd_specialist_hire_create, so the
 // figure shown before approval is the figure the database records), and how
 // a hire's state reads in the list. Pure functions; no network.
-import { SPECIALISTS, SPECIALIST_OFFER_SUMMARY } from "../chat/agent-recommendations.mjs";
+import { SPECIALISTS, SPECIALIST_OFFER_SUMMARY, SPECIALIST_WORK_SECONDS_MAX } from "../chat/agent-recommendations.mjs";
 
 export const HIRE_BRIEF_MIN = 20;
 export const HIRE_BRIEF_MAX = 2000;
@@ -18,6 +18,12 @@ export const ROUND_OPTIONS = Object.freeze([900, 1800, 3600, 7200]);
 export const DAILY_CAP_OPTIONS = Object.freeze([3600, 7200, 14400, 28800, 86400]);
 export const DURATION_OPTIONS = Object.freeze([1, 3, 7, 14, 30, 90]);
 export const DEFAULTS = Object.freeze({ cadence: "daily", roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7 });
+
+// The hire sheet's note under "Cap per round". A round's specialist work
+// stops after about 75 seconds whatever the cap (specialistWorkLimitSeconds),
+// so the cap bounds spending; it is not how long a round works.
+export const ROUND_CAP_NOTE = `The most one round may use, not how long it works: a round's work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds, and only the time it uses counts.`;
+export { SPECIALIST_WORK_SECONDS_MAX };
 
 /** What each specialist is good for, with a ready-to-edit example brief. */
 export const SPECIALIST_EXAMPLES = Object.freeze({
@@ -59,6 +65,18 @@ export function formatDuration(seconds) {
   if (value < 3600) return `${Math.round(value / 60)} min`;
   const hours = value / 3600;
   return Number.isInteger(hours) ? `${hours} ${hours === 1 ? "hour" : "hours"}` : `${hours.toFixed(1)} hours`;
+}
+
+/** Seconds as "3 s", "1 min 34 s", "12 min", "1 h 5 min": time actually used. */
+export function formatElapsed(seconds) {
+  const value = Math.max(0, Math.round(Number(seconds) || 0));
+  if (value < 60) return `${value} s`;
+  if (value < 3600) {
+    const minutes = Math.floor(value / 60), rest = value % 60;
+    return minutes < 10 && rest ? `${minutes} min ${rest} s` : `${Math.round(value / 60)} min`;
+  }
+  const hours = Math.floor(value / 3600), minutes = Math.round((value % 3600) / 60);
+  return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
 }
 
 export function formatDays(days) {
@@ -165,32 +183,58 @@ export function formatDate(iso) {
   return Number.isNaN(at.getTime()) ? "" : at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
-/** "Every day · up to 30 min a round · 4 hours a day max · until Sun 13 Dec". */
+/** "Every day · until Sun 13 Dec", or "One round". The caps are in limitsSummary(). */
 export function scheduleSummary(hire) {
   const option = CADENCE_OPTIONS.find((entry) => entry.id === hire?.cadence);
   if (!option) return "";
-  const round = `up to ${formatDuration(hire.round_seconds)} a round`;
-  if (!option.seconds) return `One round · ${round}`;
-  return `${option.every} · ${round} · ${formatDuration(hire.daily_cap_seconds)} a day max · until ${formatDate(hire.ends_at)}`;
+  if (!option.seconds) return option.every;
+  return `${option.every} · until ${formatDate(hire.ends_at)}`;
+}
+
+/**
+ * What a hire may use and what today has used: "Used today: 52 s · caps:
+ * 30 min a round, 4 hours a day". The caps bound spending, not working time:
+ * a round's specialist work stops after about 75 seconds (it once read "up to
+ * 15 min a round" beside a 3-second round). While a round works its whole cap
+ * is held for it, so today's use waits until the round settles.
+ */
+export function limitsSummary(hire) {
+  if (!hire) return "";
+  const round = formatDuration(hire.round_seconds);
+  if (hire.cadence === "once") return `Cap: ${round}`;
+  const caps = `${round} a round, ${formatDuration(hire.daily_cap_seconds)} a day`;
+  if (isWorking(hire)) return `Caps: ${caps}`;
+  const used = Math.max(0, Math.round(Number(hire.used_today_seconds) || 0));
+  // Hours read like the caps beside them ("1 hour", not "1 h").
+  const usedText = !used ? "none yet" : used >= 3600 ? formatDuration(used) : formatElapsed(used);
+  return `Used today: ${usedText} · caps: ${caps}`;
 }
 
 const PAUSE_REASONS = Object.freeze({
   paused_by_user: "Paused",
   subscription_inactive: "Paused: the subscription isn't active",
   approver_unavailable: "Paused: needs an owner or admin to resume it",
-  workspace_ceiling: "Paused: a round is longer than the workspace's agent-time limit",
+  workspace_ceiling: "Paused: its cap per round is above the workspace's agent-time limit",
   rounds_failing: "Paused: the last 3 rounds failed",
   dispatch_failed: "Paused: rounds couldn't start",
 });
 
 const WORKING = new Set(["queued", "planning", "running", "awaiting_approval"]);
 
+// "Round 3", or once it has settled "Round 3 · 52 s of specialist time".
+function roundSummary(round) {
+  const label = `Round ${round.round_number}`;
+  const seconds = Math.round(Number(round.actual_seconds) || 0);
+  const settled = ["completed", "timed_out"].includes(round.proposal_status) && !WORKING.has(round.run_status);
+  return settled && seconds > 0 ? `${label} · ${formatElapsed(seconds)} of specialist time` : label;
+}
+
 /**
  * How a hire reads in the list. tone: working | scheduled | waiting | paused | ended | attention.
  */
 export function hireStatus(hire, now = new Date()) {
   const last = hire?.last_round || null;
-  const roundNote = last?.round_number ? `Round ${last.round_number}` : "";
+  const roundNote = last?.round_number ? roundSummary(last) : "";
   if (last && WORKING.has(last.run_status)) {
     // Pausing or stopping never interrupts a round in progress: it finishes,
     // and no new round starts.
@@ -216,11 +260,6 @@ export function hireStatus(hire, now = new Date()) {
     return { tone: "ended", label: hire.status_reason === "single_round" ? "Done" : "Finished: reached its end date", detail: roundNote };
   }
   return { tone: "ended", label: "Unavailable", detail: "" };
-}
-
-export function usageSummary(hire) {
-  if (!hire || hire.cadence === "once") return "";
-  return `Used today: ${formatDuration(hire.used_today_seconds)} of ${formatDuration(hire.daily_cap_seconds)}`;
 }
 
 export function hireActions(hire) {

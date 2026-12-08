@@ -399,6 +399,21 @@ export const SPECIALIST_OFFERS = Object.freeze({
   ]),
 });
 
+// How long one approved specialist run actually works: its report and, time
+// permitting, one pass for items the report skipped. The executor in
+// jd-agent-runtime.ts stops the work here, whatever time was approved (its
+// Edge worker has a 105-second budget): the approved minutes are a spending
+// cap, not working time. The chat and the Specialists page quote these
+// figures, so neither promises minutes of work that a run cannot do.
+export const SPECIALIST_WORK_SECONDS_MAX = 75;
+export const SPECIALIST_WORK_SECONDS_MIN = 20;
+
+/** Seconds of work a run with this approved allocation gets: 20 to 75. */
+export function specialistWorkLimitSeconds(allocatedSeconds) {
+  const allocated = Number(allocatedSeconds);
+  return Math.min(SPECIALIST_WORK_SECONDS_MAX, Math.max(SPECIALIST_WORK_SECONDS_MIN, Number.isFinite(allocated) ? allocated : 0));
+}
+
 /** "Deliver: 1) Screens and routes; 2) Key user flows; ..." — the numbered list a quote brief ends with. */
 export function specialistDeliverablesLine(role) {
   const spec = Object.prototype.hasOwnProperty.call(SPECIALIST_OFFERS, role) ? SPECIALIST_OFFERS[role] : null;

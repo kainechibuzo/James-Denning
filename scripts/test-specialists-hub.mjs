@@ -149,7 +149,7 @@ test("a failed approval shows the server's reason and a retry reuses its request
     const calls = await render(env, (body) => {
       if (body.action === "agent.hire.list") return listing();
       attempts += 1;
-      return attempts < 3 ? failure("Time per round is above this workspace's agent-time limit. Choose a shorter round or raise the limit in Settings.") : { data: { hire: { ...HIRE, hire_id: "hire-9" }, round: { outcome: "dispatched" } } };
+      return attempts < 3 ? failure("The cap per round is above this workspace's agent-time limit. Choose a lower cap or raise the limit in Settings.") : { data: { hire: { ...HIRE, hire_id: "hire-9" }, round: { outcome: "dispatched" } } };
     });
     act(() => Simulate.click(document.querySelector('[aria-label="Hire Finance & Forecast Analyst"]')));
     const textarea = document.querySelector(".jd-hire-sheet textarea");
