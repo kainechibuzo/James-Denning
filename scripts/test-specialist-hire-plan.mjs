@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import {
   HIRE_ROSTER, CADENCE_OPTIONS, DEFAULTS, hireMaximum, roundOptions, dailyCapOptions, hireRequest, validateBrief,
   formatWhen, formatDuration, formatElapsed, formatNaira, scheduleSummary, limitsSummary, hireStatus, hireActions, isWorking, rosterEntry,
-  hiringUnavailableNotice, ROUND_CAP_NOTE,
+  hiringUnavailableNotice, ROUND_CAP_NOTE, cadenceOptions, defaultCadence, planParts, planPreview, planState, planSummary,
+  addWorkRequest, validateWork, CONTINUOUS_NOTE,
 } from '../src/specialists/hire-plan.mjs';
 import {describeControlPrompt} from '../src/chat/agent-recommendations.mjs';
 
@@ -18,7 +19,7 @@ test('the roster lists all eight specialists with what they add and an example b
   }
   assert.equal(rosterEntry('software_engineer').label, 'Frontend Developer Agent');
   assert.equal(rosterEntry('research_analyst').summary, 'Market size, competitors, customer segments and pricing benchmarks');
-  assert.deepEqual(CADENCE_OPTIONS.map((o) => o.id), ['once', 'hourly', 'every_6_hours', 'daily', 'weekly']);
+  assert.deepEqual(CADENCE_OPTIONS.map((o) => o.id), ['once', 'continuous', 'hourly', 'every_6_hours', 'daily', 'weekly']);
   assert.deepEqual(DEFAULTS, {cadence: 'daily', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7});
 });
 
@@ -142,4 +143,85 @@ test('the unavailable notice names the half of the release that is missing', () 
   assert.equal(hiringUnavailableNotice('Hiring is paused for maintenance'), 'Hiring is paused for maintenance. You can still ask for a specialist in any chat.');
   assert.equal(hiringUnavailableNotice(''), "Hiring specialists directly isn't available right now. You can still ask for a specialist in any chat.");
   for (const notice of [database, hiringUnavailableNotice('Unsupported action')]) assert.match(notice, /You can still ask for a specialist in any chat\.$/);
+});
+
+// 8 December 2026: "Why use rounds, can't we do 24/7 active work?" A hire can
+// work continuously: one part of a plan per round, back to back, then standby.
+test('continuous hires are offered, and chosen by default, only when the server and database take them', () => {
+  assert.deepEqual(cadenceOptions(null).map((o) => o.id), ['once', 'hourly', 'every_6_hours', 'daily', 'weekly']);
+  assert.deepEqual(cadenceOptions({continuous_capable: true}).map((o) => o.id), ['once', 'hourly', 'every_6_hours', 'daily', 'weekly'], 'the database alone is not enough');
+  assert.deepEqual(cadenceOptions({continuous_available: true}).map((o) => o.id), ['once', 'continuous', 'hourly', 'every_6_hours', 'daily', 'weekly']);
+  assert.deepEqual([defaultCadence({}), defaultCadence({continuous_available: true})], ['daily', 'continuous']);
+  assert.equal(CADENCE_OPTIONS.find((o) => o.id === 'continuous').label, 'Continuously');
+  assert.match(CONTINUOUS_NOTE, /one part per round, back to back/);
+  assert.match(CONTINUOUS_NOTE, /waits on standby until you add more work/);
+  // Looked at every minute, so its most is the daily cap on each day, as in the database.
+  const now = new Date('2026-12-08T08:00:00Z');
+  const most = hireMaximum({cadence: 'continuous', roundSeconds: 900, dailyCapSeconds: 14400, durationDays: 7, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([most.dailyAmountMinor, most.totalSeconds], [600000, 8 * 14400]);
+  const request = hireRequest({requestId: 'r', specialist: 'software_engineer', brief: 'Turn our attendance app idea into screens.', cadence: 'continuous',
+    roundSeconds: 900, dailyCapSeconds: 14400, durationDays: 7, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([request.cadence, request.dailyCapSeconds, request.endsAt], ['continuous', 14400, '2026-12-15T08:00:00.000Z'], 'its caps and end date are approved like any schedule');
+});
+
+test('the hire form previews the plan: the role\'s standard parts unless the brief numbers its own', () => {
+  assert.equal(planParts('software_engineer').length, 10);
+  assert.deepEqual(planParts('nobody'), []);
+  assert.equal(planPreview('software_engineer'), 'The plan: its 10 standard parts (Screens and routes, Key user flows, Component inventory, …), or number your own in the brief (1. …, 2. …).');
+  assert.match(planPreview('research_analyst'), /^The plan: its 6 standard parts \(Market size, Customer segments, Competitors, …\)/);
+  assert.equal(planPreview('nobody'), '');
+});
+
+const plan = ['Screens and routes', 'Key user flows', 'Component inventory'];
+const continuous = (over = {}) => hire({cadence: 'continuous', round_seconds: 900, plan, progress: {parts_total: 3, parts_done: 0, reviewed_through: 0}, last_round: null, ...over});
+
+test('a continuous hire reads as the part it is on, the review, or standby', () => {
+  const now = new Date(2026, 11, 8, 9, 0, 0);
+  assert.deepEqual(hireStatus(continuous(), now), {tone: 'scheduled', label: 'Starting', detail: 'Part 1 of 3 is about to start.'});
+  const working = continuous({progress: {parts_total: 3, parts_done: 2, reviewed_through: 0},
+    last_round: {round_number: 2, run_status: 'running', proposal_status: 'running', kind: 'part', part_number: 2, part_title: 'Key user flows'}});
+  assert.deepEqual(hireStatus(working, now), {tone: 'working', label: 'Working on part 2 of 3', detail: 'Key user flows'});
+  assert.equal(planSummary(working), 'Plan: 1 of 3 parts done', 'a part in progress is not done yet');
+  assert.deepEqual(planState(working).items.map((item) => item.state), ['done', 'working', 'todo']);
+  const between = continuous({progress: {parts_total: 3, parts_done: 2, reviewed_through: 0},
+    last_round: {round_number: 2, run_status: 'completed', proposal_status: 'completed', actual_seconds: 41, kind: 'part', part_number: 2}});
+  assert.deepEqual(hireStatus(between, now), {tone: 'scheduled', label: 'Next: part 3 of 3', detail: 'Part 2 of 3 · 41 s of specialist time'});
+  assert.deepEqual(planState(between).items.map((item) => item.state), ['done', 'done', 'next']);
+  const failed = continuous({progress: {parts_total: 3, parts_done: 1, reviewed_through: 0},
+    last_round: {round_number: 3, run_status: 'failed', proposal_status: 'failed', kind: 'part', part_number: 2}});
+  assert.deepEqual(hireStatus(failed, now), {tone: 'attention', label: 'Next: part 2 of 3', detail: 'The last part failed and will run again. Open its chat for details.'});
+  const reviewing = continuous({progress: {parts_total: 3, parts_done: 3, reviewed_through: 3},
+    last_round: {round_number: 4, run_status: 'queued', proposal_status: 'linked', kind: 'review', part_number: 3}});
+  assert.deepEqual(hireStatus(reviewing, now), {tone: 'working', label: 'Pulling the parts together', detail: 'A review of all 3 parts'});
+  const toReview = continuous({progress: {parts_total: 3, parts_done: 3, reviewed_through: 0},
+    last_round: {round_number: 3, run_status: 'completed', proposal_status: 'completed', actual_seconds: 50, kind: 'part', part_number: 3}});
+  assert.equal(hireStatus(toReview, now).label, 'Next: a review of the parts');
+  assert.equal(planSummary(toReview), 'Plan: all 3 parts done');
+  const standby = continuous({waiting_reason: 'standby', next_run_at: new Date(2026, 11, 15, 9, 0).toISOString(), progress: {parts_total: 3, parts_done: 3, reviewed_through: 3},
+    last_round: {round_number: 4, run_status: 'completed', proposal_status: 'completed', actual_seconds: 55, kind: 'review', part_number: 3}});
+  assert.deepEqual(hireStatus(standby, now), {tone: 'scheduled', label: 'Plan done · on standby', detail: 'All 3 parts are in its chat. Add work to start it again.'});
+  assert.equal(planSummary(standby), 'Plan: all 3 parts done and pulled together');
+  assert.equal(scheduleSummary(standby), 'Continuously · until Sun 13 Dec');
+  assert.equal(limitsSummary(standby), 'Used today: 3 min · caps: 15 min a round, 4 hours a day');
+  assert.equal(hireStatus(continuous({status: 'paused', status_reason: 'paused_by_user'}), now).label, 'Paused');
+  assert.equal(planState(hire()), null, 'other hires have no plan');
+  assert.equal(planSummary(hire()), '');
+});
+
+test('a continuous hire takes more work while running or paused, through an explicit request', () => {
+  assert.deepEqual(hireActions(continuous()), ['add_work', 'pause', 'stop']);
+  assert.deepEqual(hireActions(continuous({status: 'paused'})), ['add_work', 'resume', 'stop']);
+  assert.deepEqual(hireActions(continuous({status: 'finished'})), []);
+  assert.deepEqual(hireActions(hire()), ['pause', 'stop'], 'other hires do not');
+  assert.deepEqual(addWorkRequest({requestId: 'r', hireId: 'h', work: '  Settings page  '}), {action: 'agent.hire.add_work', confirm: true, requestId: 'r', hireId: 'h', work: 'Settings page'});
+  assert.match(validateWork(' '), /what the specialist should do next/);
+  assert.match(validateWork('x'.repeat(2001)), /under 2,000 characters/);
+  assert.equal(validateWork('Settings page'), '');
+});
+
+test('a continuous hire\'s chat chip says which part of the plan it works on', () => {
+  const control = (lines) => `[JD APPROVED SPECIALIST RUN] Execute the exact approved task below.\n\nSpecialist: software_engineer\nApproved allocation: 15 minutes\n${lines}\n\nApproved task:\nContinuous work.`;
+  const part = describeControlPrompt(control('Standing assignment: round 4\nWork plan: part 3 of 10'));
+  assert.deepEqual([part.label, part.round], ['Approved: Frontend Developer Agent · part 3 of 10 · 15 min cap', 4]);
+  assert.equal(describeControlPrompt(control('Standing assignment: round 11\nWork plan: final review of 10 parts')).label, 'Approved: Frontend Developer Agent · final review · 15 min cap');
 });

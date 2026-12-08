@@ -80,7 +80,8 @@ export const supabase={
   // daily cap, paused). window.__hireFailure makes approval fail the way the
   // server does when a round is longer than the workspace limit, and
   // window.__hireDatabasePending answers the list the way the server does
-  // before hiring's database update is applied.
+  // before hiring's database update is applied. window.__hireContinuous is a
+  // server and database that take continuous hires, with one on standby.
   if(name==='jd-automation'&&window.__hireFixture&&String(body.action||'').startsWith('agent.hire.')){
    const at=minutes=>new Date(Date.now()+minutes*60000).toISOString();
    const midnight=()=>{const d=new Date();d.setUTCHours(24,0,0,0);return d.toISOString();};
@@ -90,6 +91,9 @@ export const supabase={
     {hire_id:'hire-3',status:'paused',status_reason:'paused_by_user',waiting_reason:null,specialist_role:'software_engineer',brief:'Plan the architecture and a staged build for our attendance SaaS MVP.',business_id:null,business_name:null,conversation_id:'synthetic-conversation',cadence:'weekly',round_seconds:3600,daily_cap_seconds:3600,timezone:'UTC',ends_at:at(30*1440),rate_minor_per_hour:150000,currency:'NGN',max_daily_amount_minor:150000,max_total_amount_minor:750000,next_run_at:at(5*1440),rounds_dispatched:2,used_today_seconds:0,last_round:{round_number:2,run_status:'completed',proposal_status:'completed',actual_seconds:71,allocated_seconds:3600,created_at:at(-3000)},created_at:at(-9000),updated_at:at(-3000),charging_enabled:false},
    ];
    const hires=window.__fixtureHires;
+   const designerPlan=['Users and goals','User journeys','Key screens','Words on the screen','Usability risks and fixes','Accessibility checks','Acceptance criteria'];
+   if(window.__hireContinuous&&!hires.some(item=>item.cadence==='continuous'))hires.unshift(
+    {hire_id:'hire-c',status:'active',status_reason:null,waiting_reason:'standby',specialist_role:'product_designer',brief:'Design the sign-up journey for our attendance app, from first visit to the first clock-in.',business_id:null,business_name:null,conversation_id:'synthetic-conversation',cadence:'continuous',round_seconds:900,daily_cap_seconds:14400,timezone:'UTC',ends_at:at(7*1440),rate_minor_per_hour:150000,currency:'NGN',max_daily_amount_minor:600000,max_total_amount_minor:4800000,next_run_at:at(7*1440),rounds_dispatched:8,used_today_seconds:412,plan:designerPlan,plan_source:'role',progress:{parts_total:7,parts_done:7,reviewed_through:7},last_round:{round_number:8,run_status:'completed',proposal_status:'completed',actual_seconds:58,allocated_seconds:900,created_at:at(-20),kind:'review',part_number:7,part_title:null},created_at:at(-60),updated_at:at(-20),charging_enabled:false});
    // Every specialist and team run, as jd_specialist_run_feed sends them:
    // work in progress first, then the newest.
    window.__fixtureRuns??=[
@@ -103,7 +107,7 @@ export const supabase={
    ];
    // The server's answer while hiring's database update is not applied yet.
    if(window.__hireDatabasePending&&body.action==='agent.hire.list')return{data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({error:"Specialist hiring needs a database update that hasn't been applied yet. Nothing was changed.",releaseEnabled:false})}}};
-   if(body.action==='agent.hire.list')return{data:{hiring:{hires:structuredClone(hires),can_hire:window.__hireFixture!=='viewer',rate_minor_per_hour:150000,currency:'NGN',spend_ceiling_seconds:3600,subscription_status:'active',charging_enabled:false,runs:structuredClone(window.__fixtureRuns),runs_total:window.__fixtureRuns.length}}};
+   if(body.action==='agent.hire.list')return{data:{hiring:{...(window.__hireContinuous?{continuous_available:true}:{}),hires:structuredClone(hires),can_hire:window.__hireFixture!=='viewer',rate_minor_per_hour:150000,currency:'NGN',spend_ceiling_seconds:3600,subscription_status:'active',charging_enabled:false,runs:structuredClone(window.__fixtureRuns),runs_total:window.__fixtureRuns.length}}};
    if(body.action==='agent.hire.create'){
     if(window.__hireFailure)return{data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({error:"The cap per round is above this workspace's agent-time limit. Choose a lower cap or raise the limit in Settings."})}}};
     const once=body.cadence==='once';
@@ -116,6 +120,12 @@ export const supabase={
    if(body.action==='agent.hire.pause')Object.assign(target,{status:'paused',status_reason:'paused_by_user',waiting_reason:null,updated_at:at(0)});
    else if(body.action==='agent.hire.resume')Object.assign(target,{status:'active',status_reason:null,waiting_reason:null,updated_at:at(0)});
    else if(body.action==='agent.hire.stop')Object.assign(target,{status:'stopped',status_reason:'stopped_by_user',waiting_reason:null,next_run_at:null,updated_at:at(0)});
+   else if(body.action==='agent.hire.add_work'&&target.cadence==='continuous'&&String(body.work||'').trim().length>=3){
+    const plan=[...target.plan,String(body.work).trim()];
+    Object.assign(target,{plan,waiting_reason:null,next_run_at:at(1),rounds_dispatched:target.rounds_dispatched+1,progress:{parts_total:plan.length,parts_done:plan.length,reviewed_through:target.progress.reviewed_through},
+     last_round:{round_number:target.rounds_dispatched+1,run_status:'queued',proposal_status:'linked',actual_seconds:0,allocated_seconds:target.round_seconds,created_at:at(0),kind:'part',part_number:plan.length,part_title:plan[plan.length-1]},updated_at:at(0)});
+    return{data:{hire:structuredClone(target),round:{hire_id:target.hire_id,outcome:'dispatched',round_number:target.rounds_dispatched,kind:'part',part_number:plan.length}}};
+   }
    else return fail(name+':'+body.action);
    return{data:{hire:structuredClone(target),round:null}};
   }

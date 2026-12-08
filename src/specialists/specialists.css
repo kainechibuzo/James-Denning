@@ -125,6 +125,37 @@
 .jd-run-feed-more { justify-self: start; }
 .jd-specialist-avatar.is-team svg { display: block; }
 
+/* A continuous hire's plan, and the form that adds work to it. Which part is
+   done, being worked on or next is said in words, never by colour alone. */
+.jd-hire-plan { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--jd-ink, #22252b); }
+.jd-hire-plan summary {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer;
+  font-weight: 600; list-style: none;
+}
+.jd-hire-plan summary::-webkit-details-marker { display: none; }
+.jd-hire-plan-chevron { flex: 0 0 auto; transition: transform 0.15s ease; }
+.jd-hire-plan[open] .jd-hire-plan-chevron { transform: rotate(90deg); }
+.jd-hire-plan summary:focus-visible { outline: 2px solid var(--jd-brass, #9a7b3f); outline-offset: 2px; }
+.jd-hire-plan-list { margin: 4px 0 0; padding: 0 0 0 22px; display: grid; gap: 4px; }
+.jd-hire-plan-list li { color: var(--jd-ink-muted, #62636b); }
+.jd-hire-plan-list li:is([data-state='working'], [data-state='next']) { color: var(--jd-ink, #22252b); font-weight: 600; }
+.jd-hire-plan-state {
+  margin-left: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--jd-ink-muted, #62636b); white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) { .jd-hire-plan-chevron { transition: none; } }
+.jd-hire-work { display: grid; gap: 6px; margin-top: 4px; }
+.jd-hire-work .jd-sheet-field {
+  width: 100%; box-sizing: border-box; min-height: 88px; padding: 10px 14px; resize: vertical;
+  font: inherit; font-size: 14px; line-height: 1.5; color: var(--jd-ink, #22252b);
+  background: var(--jd-paper, #f6efe4); border: 0; box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.16));
+}
+/* A tall text box with stadium ends would clip its first and last lines. */
+:is(#root, body) .jd-hire-work textarea[class] { border-radius: 18px !important; }
+.jd-hire-work .jd-sheet-field[aria-invalid='true'] { box-shadow: inset 0 0 0 1.5px var(--jd-rule-red, #8d2f26); }
+.jd-hire-work .jd-sheet-field:focus-visible { outline: 2px solid var(--jd-brass, #9a7b3f); outline-offset: 2px; }
+.jd-hire-work-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
 /* Buttons: quiet pills with a hairline ring; the primary one is navy. */
 .jd-hire-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -206,4 +237,4 @@
 }
 
 :root[data-theme='dark'] .jd-specialist-avatar { background: var(--jd-navy-deep, #1e2a52); }
-:root[data-theme='dark'] .jd-hire-sheet .jd-sheet-field { background: var(--jd-paper-sunk); }
+:root[data-theme='dark'] :is(.jd-hire-sheet, .jd-hire-work) .jd-sheet-field { background: var(--jd-paper-sunk); }

@@ -5,8 +5,14 @@
 // round at once and translates database outcomes into plain language.
 // Called only after bearer-token authentication: identity and tenant come
 // from the endpoint, never from the payload.
+//
+// A continuous hire works through a plan, one part per round, back to back,
+// then waits on standby until the owner adds work (agent.hire.add_work). The
+// plan is written here from the brief (continuousHirePlan) and stored by the
+// database, which offers continuous hires only once it can take them.
+import { CONTINUOUS_PART_MAX_CHARS, CONTINUOUS_WORK_MAX, continuousHirePlan, continuousWorkItems } from "./jd-specialist-briefs.mjs";
 
-export const HIRE_CADENCES = Object.freeze(["once", "hourly", "every_6_hours", "daily", "weekly"]);
+export const HIRE_CADENCES = Object.freeze(["once", "hourly", "every_6_hours", "daily", "weekly", "continuous"]);
 export const HIRE_SPECIALISTS = Object.freeze([
   "business_advisor", "research_analyst", "finance_analyst", "operations_planner",
   "product_designer", "software_engineer", "security_reviewer", "quality_assurance",
@@ -15,6 +21,7 @@ export const HIRE_BRIEF_MIN = 20;
 export const HIRE_BRIEF_MAX = 2000;
 export const HIRE_ROUND_MIN_SECONDS = 300;
 export const HIRE_ROUND_MAX_SECONDS = 14400;
+export const HIRE_WORK_MAX_CHARS = 2000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isUuid = (value) => typeof value === "string" && UUID.test(value);
@@ -29,6 +36,10 @@ export function hireErrorResponse(error) {
   }
   if (code === "42501") return { status: 403, error: "Only a workspace owner or admin can approve or change specialist hires." };
   if (code === "22023" && /end date/i.test(message)) return { status: 400, error: "This hire has reached its end date. Hire the specialist again to continue." };
+  if (code === "22023" && /work plan is full/i.test(message)) {
+    return { status: 400, error: "This hire's plan is full (24 parts). Let it finish, or hire the specialist again for more." };
+  }
+  if (code === "22023" && /work plan/i.test(message)) return { status: 400, error: "Check the work: up to 10 parts at a time, each 2 to 500 characters." };
   if (code === "22023") {
     return { status: 400, error: "Check the brief (20 to 2,000 characters), the schedule and the end date (at least an hour and at most 90 days away)." };
   }
@@ -65,14 +76,34 @@ export function hireCreateArguments(payload, actorId) {
   if (!isTimezone(payload.timezone)) return { error: "Your device's time zone is required for the daily cap." };
   if (!Number.isInteger(payload.rateMinorPerHour) || payload.rateMinorPerHour < 100) return { error: "Review the specialist's price before approving." };
   if (payload.businessId != null && !isUuid(payload.businessId)) return { error: "Choose a business from the list." };
-  return {
-    args: {
-      p_actor: actorId, p_request: payload.requestId, p_role: payload.specialist, p_brief: brief,
-      p_business: payload.businessId || null, p_cadence: payload.cadence, p_round_seconds: round,
-      p_daily_cap_seconds: repeating ? daily : null, p_ends_at: repeating ? new Date(endsAt).toISOString() : null,
-      p_timezone: payload.timezone, p_rate_minor_per_hour: payload.rateMinorPerHour,
-    },
+  const args = {
+    p_actor: actorId, p_request: payload.requestId, p_role: payload.specialist, p_brief: brief,
+    p_business: payload.businessId || null, p_cadence: payload.cadence, p_round_seconds: round,
+    p_daily_cap_seconds: repeating ? daily : null, p_ends_at: repeating ? new Date(endsAt).toISOString() : null,
+    p_timezone: payload.timezone, p_rate_minor_per_hour: payload.rateMinorPerHour,
   };
+  // Only a continuous hire sends a plan, so every other hire still calls the
+  // database the way it did before plans existed.
+  if (payload.cadence === "continuous") {
+    const plan = continuousHirePlan(brief, payload.specialist);
+    if (!plan?.items.length) return { error: "Choose one of the listed specialists." };
+    args.p_plan = plan.items;
+    args.p_plan_source = plan.source;
+  }
+  return { args };
+}
+
+/** Validate the work an owner adds to a continuous hire into its parts, or return an error string. */
+export function hireWorkItems(work) {
+  const text = typeof work === "string" ? work.trim() : "";
+  if (text.length < 3 || text.length > HIRE_WORK_MAX_CHARS) return { error: `Describe the work in 3 to ${HIRE_WORK_MAX_CHARS.toLocaleString("en-GB")} characters.` };
+  const items = continuousWorkItems(text);
+  if (!items.length) return { error: `Describe the work in 3 to ${HIRE_WORK_MAX_CHARS.toLocaleString("en-GB")} characters.` };
+  if (items.length > CONTINUOUS_WORK_MAX) return { error: `Add up to ${CONTINUOUS_WORK_MAX} parts at a time.` };
+  if (items.some((item) => item.length > CONTINUOUS_PART_MAX_CHARS)) {
+    return { error: `Keep each part under ${CONTINUOUS_PART_MAX_CHARS} characters, or number the parts (1. ..., 2. ...).` };
+  }
+  return { items };
 }
 
 /**
@@ -116,7 +147,10 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
   };
   try {
     if (action === "agent.hire.list") {
-      return json({ hiring: await rpc("jd_specialist_hire_list", { p_actor: actorId }) });
+      const hiring = await rpc("jd_specialist_hire_list", { p_actor: actorId });
+      // Continuous hires need this server (it writes their plan) and a
+      // database that takes them; the page offers them only when both are live.
+      return json({ hiring: { ...hiring, continuous_available: hiring.continuous_capable === true } });
     }
     if (action === "agent.hire.create") {
       if (!["owner", "admin"].includes(profile.role)) return json({ error: "Only a workspace owner or admin can approve specialist time." }, 403);
@@ -133,6 +167,19 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       const change = action.slice("agent.hire.".length);
       const hire = await rpc("jd_specialist_hire_set_status", { p_actor: actorId, p_request: payload.requestId, p_hire: payload.hireId, p_action: change });
       const due = change === "resume" && hire.status === "active" && hire.next_run_at && Date.parse(hire.next_run_at) <= Date.now();
+      const round = due ? await dispatchNow(hire.hire_id) : null;
+      return json({ hire: round ? await latest(hire.hire_id, hire) : hire, round });
+    }
+    if (action === "agent.hire.add_work") {
+      if (!["owner", "admin"].includes(profile.role)) return json({ error: "Only a workspace owner or admin can add work to a hire." }, 403);
+      if (payload.confirm !== true || !isUuid(payload.requestId) || !isUuid(payload.hireId)) {
+        return json({ error: "Explicit confirmation, a request identifier and the hire are required." }, 400);
+      }
+      const checked = hireWorkItems(payload.work);
+      if (checked.error) return json({ error: checked.error }, 400);
+      const hire = await rpc("jd_specialist_hire_add_work", { p_actor: actorId, p_request: payload.requestId, p_hire: payload.hireId, p_items: checked.items });
+      // Back from standby, its next part starts now rather than at the next tick.
+      const due = hire.status === "active" && hire.next_run_at && Date.parse(hire.next_run_at) <= Date.now();
       const round = due ? await dispatchNow(hire.hire_id) : null;
       return json({ hire: round ? await latest(hire.hire_id, hire) : hire, round });
     }

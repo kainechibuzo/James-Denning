@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ban, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, MessageSquare, Pause, Play, Square, TimerOff, Users, X } from "lucide-react";
+import { Ban, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleHelp, Clock, MessageSquare, Pause, Play, Plus, Square, TimerOff, Users, X } from "lucide-react";
 import { supabase } from "../supabaseClient.js";
 import { useConfirm } from "../contexts/confirm.jsx";
 import {
-  CADENCE_OPTIONS, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, ROUND_CAP_NOTE, SPECIALIST_WORK_SECONDS_MAX, dailyCapOptions, deviceTimezone,
+  CONTINUOUS_COST_NOTE, CONTINUOUS_NOTE, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, ROUND_CAP_NOTE, SPECIALIST_WORK_SECONDS_MAX, WORK_MAX,
+  addWorkRequest, cadenceOptions, dailyCapOptions, defaultCadence, deviceTimezone,
   formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRequest, hireStatus,
-  hiringUnavailableNotice, isWorking, limitsSummary, rosterEntry, roundOptions, scheduleSummary, validateBrief,
+  hiringUnavailableNotice, isWorking, limitsSummary, planPreview, planState, planSummary, rosterEntry, roundOptions, scheduleSummary, validateBrief, validateWork,
 } from "./hire-plan.mjs";
 import {
   RUNS_COLLAPSED, RUN_FILTERS, filterRuns, formatPast, isActiveRun, isTeamRun, normaliseRuns, runCounts, runMembers,
@@ -47,12 +48,74 @@ function Avatar({ entry }) {
   return <span className="jd-specialist-avatar" aria-hidden="true">{entry?.shortCode || "JD"}</span>;
 }
 
-function HireCard({ hire, onOpenChat, onChange, busy }) {
+const PLAN_STATE_LABELS = Object.freeze({ done: "Done", working: "Working now", next: "Next" });
+
+// A continuous hire's plan: every part, with which are done, which is being
+// worked on and which is next, said in words.
+function HirePlan({ hire }) {
+  const plan = planState(hire);
+  if (!plan?.items.length) return null;
+  return (
+    <details className="jd-hire-plan">
+      <summary><ChevronRight className="jd-hire-plan-chevron" size={14} aria-hidden="true" />{planSummary(hire)}</summary>
+      <ol className="jd-hire-plan-list">
+        {plan.items.map((item) => (
+          <li key={item.n} data-state={item.state}>
+            <span className="jd-hire-plan-title">{item.title}</span>
+            {PLAN_STATE_LABELS[item.state] && <span className="jd-hire-plan-state">{PLAN_STATE_LABELS[item.state]}</span>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+// More work for a continuous hire: one part, or several numbered ones.
+function AddWorkForm({ hire, label, onSubmit, onCancel }) {
+  const [work, setWork] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const fieldRef = useRef(null);
+  const fieldId = `jd-hire-work-${hire.hire_id}`;
+  useEffect(() => { fieldRef.current?.focus(); }, []);
+  const when = hire.status === "paused" ? "It runs when you resume it."
+    : hire.waiting_reason === "standby" ? "It starts again straight away."
+      : "It goes after the parts still to do.";
+  const submit = async (event) => {
+    event.preventDefault();
+    const problem = validateWork(work);
+    if (problem) { setError(problem); return; }
+    setSaving(true);
+    setError("");
+    try {
+      await onSubmit(work);
+    } catch (failure) {
+      setError(failure?.message || "That work couldn't be added. Nothing was changed.");
+      setSaving(false);
+    }
+  };
+  return (
+    <form className="jd-hire-work" onSubmit={submit} noValidate aria-label={`Add work for ${label}`}>
+      <label className="jd-hire-label" htmlFor={fieldId}>What should it work on next?</label>
+      <textarea ref={fieldRef} id={fieldId} className="jd-sheet-field" rows={3} maxLength={WORK_MAX} value={work}
+        onChange={(event) => setWork(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={`${fieldId}-help`} />
+      <span className="jd-hire-hint" id={`${fieldId}-help`}>One part, or number several (1. …, 2. …). {when}</span>
+      {error && <p className="jd-hire-error" role="alert">{error}</p>}
+      <div className="jd-hire-work-actions">
+        <button type="button" className="jd-hire-btn" onClick={onCancel} disabled={saving}>Cancel</button>
+        <button type="submit" className="jd-hire-btn is-primary" disabled={saving}>{saving ? "Adding…" : "Add to plan"}</button>
+      </div>
+    </form>
+  );
+}
+
+function HireCard({ hire, onOpenChat, onChange, onAddWork, busy }) {
   const entry = rosterEntry(hire.specialist_role);
   const status = hireStatus(hire);
   const limits = limitsSummary(hire);
   const actions = hireActions(hire);
   const label = entry?.label || hire.specialist_role;
+  const [adding, setAdding] = useState(false);
   return (
     <li className="jd-hire-card" data-tone={status.tone}>
       <div className="jd-hire-top">
@@ -66,12 +129,22 @@ function HireCard({ hire, onOpenChat, onChange, busy }) {
       <p className="jd-hire-meta">{scheduleSummary(hire)}{hire.business_name ? ` · ${hire.business_name}` : ""}</p>
       {status.detail && <p className="jd-hire-detail">{status.detail}</p>}
       {limits && <p className="jd-hire-detail">{limits}</p>}
+      <HirePlan hire={hire} />
+      {adding && actions.includes("add_work") && (
+        <AddWorkForm hire={hire} label={label} onCancel={() => setAdding(false)}
+          onSubmit={async (work) => { await onAddWork(hire, work); setAdding(false); }} />
+      )}
       {(hire.conversation_id || actions.length > 0) && (
         <div className="jd-hire-actions">
           {hire.conversation_id && (
             <button type="button" className="jd-hire-btn is-primary" onClick={() => onOpenChat?.({ id: hire.conversation_id, business_id: hire.business_id })}
               aria-label={`Open ${label}'s chat`}>
               <MessageSquare size={15} aria-hidden="true" /> <span>Open chat</span>
+            </button>
+          )}
+          {actions.includes("add_work") && !adding && (
+            <button type="button" className="jd-hire-btn" disabled={busy} onClick={() => setAdding(true)} aria-label={`Add work for ${label}`}>
+              <Plus size={15} aria-hidden="true" /> <span>Add work</span>
             </button>
           )}
           {actions.includes("pause") && (
@@ -214,7 +287,8 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
   const [specialist, setSpecialist] = useState(specialistId);
   const [brief, setBrief] = useState("");
   const [businessId, setBusinessId] = useState(defaultBusinessId && businesses.some((b) => b.id === defaultBusinessId) ? defaultBusinessId : "");
-  const [cadence, setCadence] = useState(DEFAULTS.cadence);
+  const schedules = cadenceOptions(hiring);
+  const [cadence, setCadence] = useState(defaultCadence(hiring));
   const rounds = roundOptions(hiring?.spend_ceiling_seconds);
   const [roundSeconds, setRoundSeconds] = useState(rounds.includes(DEFAULTS.roundSeconds) ? DEFAULTS.roundSeconds : rounds[rounds.length - 1]);
   const caps = dailyCapOptions(roundSeconds);
@@ -227,6 +301,7 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
   const briefRef = useRef(null);
   const entry = rosterEntry(specialist);
   const repeating = cadence !== "once";
+  const continuous = cadence === "continuous";
   const cap = caps.includes(dailyCapSeconds) ? dailyCapSeconds : caps[0];
   const rate = Number(hiring?.rate_minor_per_hour || 0);
   const maximum = hireMaximum({ cadence, roundSeconds, dailyCapSeconds: cap, durationDays, rateMinorPerHour: rate, timezone });
@@ -289,7 +364,7 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
             placeholder={entry?.example} onChange={(event) => setBrief(event.target.value)} onBlur={() => setTouched(true)}
             aria-invalid={touched && Boolean(briefError)} aria-describedby="jd-hire-brief-help" />
           <span className="jd-hire-hint" id="jd-hire-brief-help">
-            {touched && briefError ? briefError : "Say what a good report looks like. Each round builds on the last one."}
+            {touched && briefError ? briefError : continuous ? planPreview(specialist) : "Say what a good report looks like. Each round builds on the last one."}
             {" "}<span className="jd-hire-count">{brief.trim().length.toLocaleString("en-GB")} / {HIRE_BRIEF_MAX.toLocaleString("en-GB")}</span>
           </span>
         </label>
@@ -308,7 +383,8 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
         )}
 
         <ChoiceGroup legend="How often" name="jd-hire-cadence" value={cadence} onChange={setCadence}
-          options={CADENCE_OPTIONS.map((option) => ({ value: option.id, label: option.label }))} />
+          options={schedules.map((option) => ({ value: option.id, label: option.label }))}
+          describe={continuous ? CONTINUOUS_NOTE : ""} />
         <ChoiceGroup legend="Cap per round" name="jd-hire-round" value={roundSeconds}
           onChange={(value) => { setRoundSeconds(value); if (dailyCapSeconds < value) setDailyCapSeconds(dailyCapOptions(value)[0]); }}
           options={rounds.map((seconds) => ({ value: seconds, label: formatDuration(seconds) }))}
@@ -329,7 +405,7 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
             {repeating && <> · <strong>{formatNaira(maximum.totalAmountMinor)}</strong> in total, until {formatDate(maximum.endsAt)}</>}
           </p>
           <p>{formatNaira(rate)} an hour, only for time used and never past these caps. Specialist time isn't charged yet.</p>
-          <p>{repeating ? "Each round continues from the last report in its chat. Pause or stop it any time." : "One round, with its report in its own chat."}</p>
+          <p>{continuous ? CONTINUOUS_COST_NOTE : repeating ? "Each round continues from the last report in its chat. Pause or stop it any time." : "One round, with its report in its own chat."}</p>
         </div>
 
         {!canHire && <p className="jd-hire-note">Only a workspace owner or admin can approve specialist time.</p>}
@@ -338,7 +414,7 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
         <div className="jd-hire-footer">
           <button type="button" className="jd-hire-btn" onClick={onClose} disabled={submitting}>Cancel</button>
           <button type="submit" className="jd-hub-primary-btn" disabled={!canHire || submitting || (touched && Boolean(briefError))}>
-            {submitting ? "Starting…" : repeating ? "Approve schedule" : "Approve and start"}
+            {submitting ? "Starting…" : repeating && !continuous ? "Approve schedule" : "Approve and start"}
           </button>
         </div>
       </form>
@@ -352,6 +428,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
   const [sheet, setSheet] = useState(null);
   const [busyHire, setBusyHire] = useState(null);
   const changeRequests = useRef(new Map());
+  const workRequests = useRef(new Map());
   const hires = state.hiring?.hires || [];
   // null until the server sends runs (before its database update, it doesn't).
   const runs = useMemo(() => normaliseRuns(state.hiring?.runs), [state.hiring]);
@@ -369,7 +446,9 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-  const live = hires.some((hire) => isWorking(hire) || (hire.status === "active" && !hire.last_round)) || Boolean(runs?.some(isActiveRun));
+  // A continuous hire between parts is moving too: its next part starts within a minute.
+  const live = hires.some((hire) => isWorking(hire) || (hire.status === "active" && (!hire.last_round || (hire.cadence === "continuous" && !hire.waiting_reason))))
+    || Boolean(runs?.some(isActiveRun));
   useEffect(() => {
     if (!live) return undefined;
     const timer = setInterval(() => { void load({ quiet: true }); }, POLL_MS);
@@ -412,6 +491,23 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
     }
   };
 
+  const addWork = async (hire, work) => {
+    const label = rosterEntry(hire.specialist_role)?.label || "This specialist";
+    // A retry of the same words reuses its request, so it can never add twice.
+    const key = `${hire.hire_id}:${String(work).trim()}`;
+    if (!workRequests.current.has(key)) workRequests.current.set(key, newRequestId());
+    setBusyHire(hire.hire_id);
+    try {
+      const result = await callHires(addWorkRequest({ requestId: workRequests.current.get(key), hireId: hire.hire_id, work }));
+      setState((current) => ({ ...current, hiring: { ...(current.hiring || {}), hires: (current.hiring?.hires || []).map((h) => (h.hire_id === hire.hire_id ? { ...h, ...result.hire } : h)) } }));
+      notify?.(result.round?.outcome === "dispatched" ? `${label} is working on it now.`
+        : result.hire?.status === "paused" ? `Added to ${label}'s plan. It runs when you resume it.` : `Added to ${label}'s plan.`);
+      void load({ quiet: true });
+    } finally {
+      setBusyHire(null);
+    }
+  };
+
   const canHire = state.hiring?.can_hire === true;
   return (
     <section className="jd-hub jd-specialists" aria-labelledby="jd-specialists-title">
@@ -420,7 +516,11 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
           <div>
             <p className="jd-hub-eyebrow">Specialists</p>
             <h1 className="jd-hub-title" id="jd-specialists-title">Hire a specialist</h1>
-            <p className="jd-specialists-lede">Give a specialist a brief and it works in the background, once or on a schedule you approve. Every report lands in its own chat.</p>
+            <p className="jd-specialists-lede">
+              {state.hiring?.continuous_available === true
+                ? "Give a specialist a brief and it works in the background: continuously through a plan, once, or on a schedule you approve. Every report lands in its own chat."
+                : "Give a specialist a brief and it works in the background, once or on a schedule you approve. Every report lands in its own chat."}
+            </p>
           </div>
         </header>
 
@@ -444,7 +544,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
             <h2 className="jd-specialists-heading" id="jd-hires-title">Working for you</h2>
             <ul className="jd-hire-list">
               {hires.map((hire) => (
-                <HireCard key={hire.hire_id} hire={hire} onOpenChat={onOpenChat} onChange={change} busy={busyHire === hire.hire_id} />
+                <HireCard key={hire.hire_id} hire={hire} onOpenChat={onOpenChat} onChange={change} onAddWork={addWork} busy={busyHire === hire.hire_id} />
               ))}
             </ul>
           </section>

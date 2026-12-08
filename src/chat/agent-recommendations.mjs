@@ -170,6 +170,7 @@ export function extractAgentDeliverables(events = []) {
       amountMinor: measured(result.actual_amount_minor),
       currency: typeof result.currency === "string" && result.currency ? result.currency : "NGN",
       coverage: reportCoverageSummary(result.coverage),
+      ...(reportPartLabel(result.plan_part) ? { part: reportPartLabel(result.plan_part) } : {}),
     });
   }
   return found;
@@ -177,25 +178,37 @@ export function extractAgentDeliverables(events = []) {
 
 // The server checks each report against the numbered items in its approved
 // brief, or, for a standing hire whose brief has none, against the role's
-// standard sections (basis "role"). Older reports carry no check, so they
+// standard sections (basis "role"), or for a continuous hire's review against
+// every part of its plan (basis "plan"). Older reports carry no check, so they
 // show none.
 function reportCoverageSummary(coverage) {
   const requested = Number(coverage?.requested);
   if (!coverage || !Number.isInteger(requested) || requested < 1) return null;
   const missing = (Array.isArray(coverage.missing) ? coverage.missing : [])
     .map((item) => String(item?.name || "").trim()).filter(Boolean).slice(0, requested);
-  return { requested, missing, ...(coverage.basis === "role" ? { basis: "role" } : {}) };
+  return { requested, missing, ...(coverage.basis === "role" || coverage.basis === "plan" ? { basis: coverage.basis } : {}) };
+}
+
+// Which part of a continuous hire's plan a report is: "Part 3 of 10 ·
+// Component inventory" or "Review of 10 parts".
+function reportPartLabel(part) {
+  const total = Number.isInteger(part?.total) && part.total > 0 ? ` of ${part.total}` : "";
+  if (part?.kind === "review") return total ? `Review${total} parts` : "Review of the parts";
+  if (part?.kind !== "part" || !Number.isInteger(part.number) || part.number < 1) return "";
+  const title = String(part.title || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  return `Part ${part.number}${total}${title ? ` · ${title}` : ""}`;
 }
 
 /**
  * "Covers all 10 points in the brief", "Covers 9 of 10 points in the brief
- * (not covered: Starter code)", or for a standing hire's round "Covers all 10
- * standard sections".
+ * (not covered: Starter code)", for a standing hire's round "Covers all 10
+ * standard sections", or for a continuous hire's review "Covers all 10 parts
+ * of the plan".
  */
 export function specialistCoverageText(coverage) {
   if (!coverage || !Number.isInteger(coverage.requested) || coverage.requested < 1) return "";
   const missing = Array.isArray(coverage.missing) ? coverage.missing : [];
-  const what = coverage.basis === "role" ? "standard sections" : "points in the brief";
+  const what = coverage.basis === "role" ? "standard sections" : coverage.basis === "plan" ? "parts of the plan" : "points in the brief";
   if (!missing.length) return `Covers all ${coverage.requested} ${what}`;
   const covered = Math.max(0, coverage.requested - missing.length);
   return `Covers ${covered} of ${coverage.requested} ${what} (not covered: ${missing.join(", ")})`;
@@ -297,13 +310,16 @@ export function describeControlPrompt(content) {
   if (match.kind === "approved_specialist") {
     const role = (text.match(/\nSpecialist:\s*([a-z_]+)/) || [])[1] || "";
     const minutes = (text.match(/\nApproved allocation:\s*(\d+)\s*minutes/) || [])[1] || "";
-    // Rounds of a standing hire (Specialists page) carry their round number.
+    // Rounds of a standing hire (Specialists page) carry their round number;
+    // a continuous hire's also say which part of its plan they work on.
     const round = (text.match(/\nStanding assignment: round (\d+)/) || [])[1] || "";
+    const plan = (text.match(/\nWork plan: (part \d+ of \d+|final review)/) || [])[1] || "";
     const task = (text.split(/\nApproved task:\n/)[1] || "").trim();
     const spec = SPECIALISTS.find((entry) => entry.id === role);
     const label = spec ? spec.displayLabel : role ? role.replaceAll("_", " ") : "Specialist";
+    const step = plan || (round ? `round ${round}` : "");
     // The approved minutes are a spending cap, not how long it works.
-    return { kind: match.kind, label: `Approved: ${label}${round ? ` · round ${round}` : ""}${minutes ? ` · ${minutes} min cap` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
+    return { kind: match.kind, label: `Approved: ${label}${step ? ` · ${step}` : ""}${minutes ? ` · ${minutes} min cap` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
   }
   const team = (text.match(/for the (.+?) \(\d+ proposed specialists/) || [])[1] || "specialist team";
   return { kind: match.kind, label: `Team plan requested: ${team}`, detail: "" };

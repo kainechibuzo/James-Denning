@@ -330,6 +330,55 @@ try{for(const width of [360,393,1280]){
   await page.getByRole('dialog',{name:'Stop Frontend Developer Agent?'}).getByRole('button',{name:'Stop',exact:true}).click();
   await page.waitForFunction(()=>[...document.querySelectorAll('.jd-hire-status')].some(s=>s.textContent==='Stopped'));
   assert.equal((await calls('agent.hire.stop')).length,1);
+  // Continuous work (8 December 2026): with the server and the database both
+  // taking it, a hire works through a plan one part per round, waits on
+  // standby when the plan is done, and starts again when work is added.
+  await page.evaluate(()=>{window.__hireContinuous=true;});
+  await navigate('Businesses');
+  await page.locator('.jd-business-row').first().waitFor();
+  if(width<=760)await page.locator('.jd-dock').getByRole('button',{name:'Specialists'}).click();
+  else await navigate('Specialists');
+  const continuousCard=page.locator('.jd-hire-card').filter({hasText:'Product & UX Designer'});
+  await continuousCard.waitFor();
+  assert.equal(await continuousCard.locator('.jd-hire-status').innerText(),'Plan done · on standby');
+  assert.match(await continuousCard.locator('.jd-hire-meta').innerText(),/^Continuously · until /);
+  const planSummary=continuousCard.locator('.jd-hire-plan summary');
+  assert.equal(await planSummary.innerText(),'Plan: all 7 parts done and pulled together');
+  await planSummary.click();
+  assert.deepEqual(await continuousCard.locator('.jd-hire-plan-title').allInnerTexts(),['Users and goals','User journeys','Key screens','Words on the screen','Usability risks and fixes','Accessibility checks','Acceptance criteria'],'the plan lists every part');
+  assert.ok(await planSummary.evaluate(e=>e.getBoundingClientRect().height>=32),'the plan opens from a tappable line');
+  await audit('specialists-continuous');
+  await continuousCard.getByRole('button',{name:'Add work for Product & UX Designer'}).click();
+  const workForm=continuousCard.getByRole('form',{name:'Add work for Product & UX Designer'});
+  await workForm.getByLabel('What should it work on next?').fill('Design the forgot-password screens and their error states.');
+  const workButtons=await workForm.locator('button').evaluateAll(buttons=>buttons.map(b=>({text:b.textContent.trim(),height:b.getBoundingClientRect().height,right:b.getBoundingClientRect().right})));
+  assert.ok(workButtons.length===2&&workButtons.every(b=>b.height>=44&&b.right<=width),`${width}px the form's buttons are touch-sized and on screen: ${JSON.stringify(workButtons)}`);
+  await audit('specialists-add-work');
+  for(const theme of ['light','dark']){
+    await setTheme(theme);
+    const contrast=await contrastAudit(page,'.jd-hire-list');
+    assert.deepEqual(contrast.findings,[],`${width}px ${theme} hire cards, plan and form contrast`);
+    if(dir)await page.screenshot({path:resolve(dir,`specialists-continuous-${theme}-${width}.png`),fullPage:false});
+  }
+  await setTheme('light');
+  await workForm.getByRole('button',{name:'Add to plan'}).click();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.jd-hire-status')].some(s=>s.textContent==='Working on part 8 of 8'));
+  const [added]=await calls('agent.hire.add_work');
+  assert.deepEqual({...added,requestId:undefined},{action:'agent.hire.add_work',confirm:true,requestId:undefined,hireId:'hire-c',work:'Design the forgot-password screens and their error states.'},'the work goes to the server as typed, with its own request');
+  assert.match(added.requestId,/^[0-9a-f-]{36}$/);
+  assert.equal(await continuousCard.locator('.jd-hire-work').count(),0,'the form closes once the work is added');
+  // New hires now start continuous by default, with the plan previewed.
+  await page.getByRole('button',{name:/^Hire Quality Assurance/}).click();
+  const continuousSheet=page.getByRole('dialog',{name:/Quality Assurance/});
+  await continuousSheet.waitFor();
+  assert.equal(await continuousSheet.getByRole('radio',{name:'Continuously'}).isChecked(),true,'continuous work is the default');
+  assert.match(await continuousSheet.locator('.jd-hire-choice').first().innerText(),/one part per round, back to back/);
+  assert.match(await continuousSheet.locator('#jd-hire-brief-help').innerText(),/^The plan: its 6 standard parts/);
+  assert.equal(await continuousSheet.getByRole('button',{name:'Approve and start'}).count(),1);
+  await audit('specialists-hire-sheet-continuous');
+  await continuousSheet.getByRole('button',{name:'Cancel'}).click();
+  await continuousSheet.waitFor({state:'detached'});
+  await page.evaluate(()=>{window.__hireContinuous=false;});
   await navigate('Businesses');
   await page.locator('.jd-business-row').first().waitFor();
 

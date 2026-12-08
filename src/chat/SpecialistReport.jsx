@@ -28,7 +28,7 @@ export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) 
     <section className="jd-agent-deliverable" aria-label={`Report from the ${agent.label}`}>
       <div className="jd-agent-deliverable-head">
         <span className="jd-agent-avatar" aria-hidden="true">{agent.shortCode}</span>
-        <span><strong>{agent.label}</strong><small>Specialist report</small></span>
+        <span><strong>{agent.label}</strong><small>{agent.part || "Specialist report"}</small></span>
         {onOpenPreview && <button type="button" className="jd-chip" style={{ marginLeft: "auto" }} onClick={() => onOpenPreview()}>Preview</button>}
       </div>
       <div className="jd-agent-deliverable-body">{renderMessageContent(agent.report)}</div>

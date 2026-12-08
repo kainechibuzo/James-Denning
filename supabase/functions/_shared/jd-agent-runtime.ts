@@ -2,6 +2,7 @@ import { RESPONSE_INSTRUCTIONS } from "./jd-response.mjs";
 import { upsertJdBusinessMemory } from "./jd-memory-upsert.mjs";
 import { DELIVER_FIRST_POLICY, SPECIALIST_DECISION_POLICY, buildTurnSpecialistGuidance, specialistWorkLimitSeconds } from "./jd-specialist-policy.mjs";
 import {
+  CONTINUOUS_PLAN_MAX,
   SPECIALIST_GAP_OUTPUT_TOKENS,
   SPECIALIST_MAX_OUTPUT_TOKENS,
   SPECIALIST_PARTIAL_MIN_CHARS,
@@ -74,13 +75,29 @@ type ToolSpec = {
 const roleAllowed = (context: AgentContext, roles: string[]) =>
   roles.includes("*") || roles.includes(context.role);
 
+type PlanPart = { kind: "part" | "review"; number?: number; total?: number; title?: string };
+type EarlierReport = { role: string; report: string; at: string; part: PlanPart | null };
+
+/** A report's plan_part (a continuous hire's part or review), or null. */
+function readPlanPart(value: any): PlanPart | null {
+  if (!value || typeof value !== "object" || (value.kind !== "part" && value.kind !== "review")) return null;
+  const whole = (n: unknown) => (Number.isInteger(n) && (n as number) > 0 ? (n as number) : undefined);
+  return {
+    kind: value.kind,
+    ...(whole(value.number) ? { number: whole(value.number) } : {}),
+    ...(whole(value.total) ? { total: whole(value.total) } : {}),
+    ...(typeof value.title === "string" && value.title.trim() ? { title: value.title.trim().slice(0, 500) } : {}),
+  };
+}
+
 /**
  * The latest specialist reports already delivered in this chat, newest first.
  * The chat message keeps only JD's reply; each report lives on its run's step.
  * A standing hire's next round and any later specialist build on them instead
- * of starting over. Best effort: a failed read just means no earlier reports.
+ * of starting over; a continuous hire's review reads every part. Best effort:
+ * a failed read just means no earlier reports.
  */
-async function loadEarlierSpecialistReports(ctx: AgentContext, limit = 2): Promise<Array<{ role: string; report: string; at: string }>> {
+async function loadEarlierSpecialistReports(ctx: AgentContext, limit = 2): Promise<EarlierReport[]> {
   if (!ctx.conversationId) return [];
   try {
     const { data: runs } = await ctx.admin.from("jd_automation_runs")
@@ -88,7 +105,7 @@ async function loadEarlierSpecialistReports(ctx: AgentContext, limit = 2): Promi
       .eq("school_id", ctx.schoolId)
       .eq("conversation_id", ctx.conversationId)
       .order("created_at", { ascending: false })
-      .limit(25);
+      .limit(Math.max(25, limit * 2 + 10));
     const runIds = (runs || []).map((run: any) => String(run.id || "")).filter((id: string) => id && id !== ctx.runId);
     if (!runIds.length) return [];
     const { data: steps } = await ctx.admin.from("jd_automation_steps")
@@ -99,14 +116,14 @@ async function loadEarlierSpecialistReports(ctx: AgentContext, limit = 2): Promi
       .in("run_id", runIds)
       .order("completed_at", { ascending: false })
       .limit(limit);
-    const reports: Array<{ role: string; report: string; at: string }> = [];
+    const reports: EarlierReport[] = [];
     for (const step of steps || []) {
       const raw = step?.output_json?.tool_output;
       let parsed: any = null;
       try { parsed = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { parsed = null; }
       const report = parsed?.result?.report;
       if (typeof report === "string" && report.trim()) {
-        reports.push({ role: String(parsed.result.agent_role || ""), report, at: String(step.completed_at || "") });
+        reports.push({ role: String(parsed.result.agent_role || ""), report, at: String(step.completed_at || ""), part: readPlanPart(parsed.result.plan_part) });
       }
     }
     return reports;
@@ -115,22 +132,49 @@ async function loadEarlierSpecialistReports(ctx: AgentContext, limit = 2): Promi
   }
 }
 
+type HireRound = { kind: "round" | "part" | "review"; partNumber: number | null; partTitle: string; plan: string[] };
+
 /**
- * Whether this run is a round of a standing hire from the Specialists page.
- * Best effort: a failed read treats it as a one-off run, which keeps its
- * brief exactly as approved.
+ * The standing hire round this run is (Specialists page), or null for a
+ * one-off run. A continuous hire's round is a part of its plan or the review
+ * of its parts, and comes with the plan. Rounds from before plans (or a
+ * database without them) read as plain rounds. Best effort: a failed read
+ * treats it as a one-off run, which keeps its brief exactly as approved.
  */
-async function isStandingHireRound(ctx: AgentContext): Promise<boolean> {
-  if (!ctx.runId) return false;
+async function standingHireRound(ctx: AgentContext): Promise<HireRound | null> {
+  if (!ctx.runId) return null;
   try {
     const { data } = await ctx.admin.from("jd_specialist_hire_rounds")
-      .select("hire_id")
+      .select("*")
       .eq("school_id", ctx.schoolId)
       .eq("run_id", ctx.runId)
       .maybeSingle();
-    return Boolean(data);
+    if (!data) return null;
+    const kind = data.kind === "part" || data.kind === "review" ? data.kind : "round";
+    const round: HireRound = {
+      kind,
+      partNumber: Number.isInteger(data.part_number) && data.part_number > 0 ? data.part_number : null,
+      partTitle: typeof data.part_title === "string" ? data.part_title.trim() : "",
+      plan: [],
+    };
+    if (kind !== "round" && data.hire_id) {
+      try {
+        const { data: hire } = await ctx.admin.from("jd_specialist_hires")
+          .select("plan")
+          .eq("school_id", ctx.schoolId)
+          .eq("id", data.hire_id)
+          .maybeSingle();
+        round.plan = (Array.isArray(hire?.plan) ? hire.plan : [])
+          .filter((item: unknown) => typeof item === "string" && item.trim())
+          .map((item: string) => item.trim())
+          .slice(0, CONTINUOUS_PLAN_MAX);
+      } catch {
+        round.plan = [];
+      }
+    }
+    return round;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -2603,11 +2647,24 @@ export async function runAgent(input: {
           // A standing hire's round (Specialists page) works to the role's
           // full set of sections unless the owner's brief numbers its own:
           // the brief is the owner's own words and seldom a checklist.
-          const [earlierReports, standingHire] = await Promise.all([
+          // A continuous hire's round is one part of its plan instead (its
+          // task names the part; no checklist), or the review of its parts,
+          // which reads every part and is checked against the plan.
+          const [nearestReports, hireRound] = await Promise.all([
             loadEarlierSpecialistReports(input.context),
-            isStandingHireRound(input.context),
+            standingHireRound(input.context),
           ]);
-          const brief = standingHire ? standingHireBrief(task, specialist) : task;
+          const reviewRound = hireRound?.kind === "review";
+          const partRound = hireRound?.kind === "part";
+          // A review's part number is the plan's length (the database sets it);
+          // a part's total comes from the plan alone.
+          const planTotal = hireRound?.plan.length || (reviewRound ? hireRound?.partNumber || 0 : 0);
+          // A review reads every part; a few extra reports leave room for
+          // parts that ran again and anything else said in its chat.
+          const earlierReports = reviewRound
+            ? await loadEarlierSpecialistReports(input.context, Math.max(2, planTotal) + 8)
+            : nearestReports;
+          const brief = hireRound?.kind === "round" ? standingHireBrief(task, specialist) : task;
           const sectionsFromRole = brief !== task;
           const assignment = buildSpecialistAssignment({
             task: brief,
@@ -2616,9 +2673,19 @@ export async function runAgent(input: {
             conversation: input.history,
             earlierReports,
             notes: contextText,
+            ...(reviewRound ? { reports: { limit: Math.max(2, planTotal), total: 60000, each: 6000, order: "plan" as const } } : {}),
           });
           const specialistInstructions = buildSpecialistInstructions(specialist);
-          const checklist = briefChecklist(brief);
+          const checklist: Array<{ n: number; name: string }> = partRound
+            ? []
+            : reviewRound
+              ? (hireRound?.plan || []).map((name, index) => ({ n: index + 1, name }))
+              : briefChecklist(brief);
+          const planPart = partRound
+            ? { kind: "part", number: hireRound?.partNumber ?? null, ...(planTotal ? { total: planTotal } : {}), ...(hireRound?.partTitle ? { title: hireRound.partTitle } : {}) }
+            : reviewRound
+              ? { kind: "review", ...(planTotal ? { total: planTotal } : {}) }
+              : null;
           let specialistResponse: any = null;
           let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
           const specialistAbort = new AbortController();
@@ -2715,10 +2782,13 @@ export async function runAgent(input: {
               // The run's audit trail: the brief the owner approved, what
               // context came with it, and whether the report answers every
               // numbered item in the brief (or, for a standing hire whose
-              // brief has none, every one of the role's sections: basis "role").
+              // brief has none, every one of the role's sections: basis "role";
+              // for a continuous hire's review, every part: basis "plan").
+              // A continuous hire's round also says which part it was.
               brief: task,
               context_supplied: assignment.sources,
-              ...(checklist.length ? { coverage: { requested: coverage.requested, covered: coverage.covered, missing: coverage.missing, filled, ...(sectionsFromRole ? { basis: "role" } : {}) } } : {}),
+              ...(checklist.length ? { coverage: { requested: coverage.requested, covered: coverage.covered, missing: coverage.missing, filled, ...(sectionsFromRole ? { basis: "role" } : reviewRound ? { basis: "plan" } : {}) } } : {}),
+              ...(planPart ? { plan_part: planPart } : {}),
               ...(stoppedAtTimeLimit ? { stopped_at_time_limit: true } : {}),
             };
           } catch (error) {
