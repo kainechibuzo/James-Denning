@@ -3,12 +3,17 @@
 // figure shown before approval is the figure the database records), and how
 // a hire's state reads in the list. Pure functions; no network.
 import { SPECIALISTS, SPECIALIST_OFFER_SUMMARY, SPECIALIST_WORK_SECONDS_MAX } from "../chat/agent-recommendations.mjs";
+import { SPECIALIST_OFFERS } from "../../supabase/functions/_shared/jd-specialist-policy.mjs";
 
 export const HIRE_BRIEF_MIN = 20;
 export const HIRE_BRIEF_MAX = 2000;
 
+// "Continuously" works through a plan one part per round, back to back (the
+// database looks for the next part every minute), so for the most a schedule
+// can use it reads like a round a minute: the daily cap binds.
 export const CADENCE_OPTIONS = Object.freeze([
   { id: "once", label: "Once", seconds: null, every: "One round" },
+  { id: "continuous", label: "Continuously", seconds: 60, every: "Continuously" },
   { id: "hourly", label: "Every hour", seconds: 3600, every: "Every hour" },
   { id: "every_6_hours", label: "Every 6 hours", seconds: 21600, every: "Every 6 hours" },
   { id: "daily", label: "Daily", seconds: 86400, every: "Every day" },
@@ -18,6 +23,38 @@ export const ROUND_OPTIONS = Object.freeze([900, 1800, 3600, 7200]);
 export const DAILY_CAP_OPTIONS = Object.freeze([3600, 7200, 14400, 28800, 86400]);
 export const DURATION_OPTIONS = Object.freeze([1, 3, 7, 14, 30, 90]);
 export const DEFAULTS = Object.freeze({ cadence: "daily", roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7 });
+
+/**
+ * The schedules this workspace can approve. Continuous hires need the server
+ * that writes their plan and a database that takes them; the hire list says
+ * when both are live (continuous_available), and until then they stay hidden.
+ */
+export function cadenceOptions(hiring) {
+  return hiring?.continuous_available === true ? CADENCE_OPTIONS : CADENCE_OPTIONS.filter((option) => option.id !== "continuous");
+}
+
+/** The schedule a new hire starts on: continuous work where it is available. */
+export function defaultCadence(hiring) {
+  return hiring?.continuous_available === true ? "continuous" : DEFAULTS.cadence;
+}
+
+// Under "How often" when "Continuously" is chosen, and in the cost summary.
+export const CONTINUOUS_NOTE = "It works through a plan one part per round, back to back. When every part is done it pulls them together, then waits on standby until you add more work.";
+export const CONTINUOUS_COST_NOTE = "It stops using time when the plan is done, and starts again when you add work. Pause or stop it any time.";
+
+/** The role's standard parts: a continuous hire's plan unless the brief numbers its own. */
+export function planParts(role) {
+  const offer = Object.prototype.hasOwnProperty.call(SPECIALIST_OFFERS, role) ? SPECIALIST_OFFERS[role] : null;
+  return offer ? [...offer.deliverables] : [];
+}
+
+/** "The plan: its 10 standard parts (Screens and routes, Key user flows, ...), or your own numbered list." */
+export function planPreview(role) {
+  const parts = planParts(role);
+  if (!parts.length) return "";
+  const shown = parts.slice(0, 3).join(", ");
+  return `The plan: its ${parts.length} standard parts (${shown}${parts.length > 3 ? ", …" : ""}), or number your own in the brief (1. …, 2. …).`;
+}
 
 // The hire sheet's note under "Cap per round". A round's specialist work
 // stops after about 75 seconds whatever the cap (specialistWorkLimitSeconds),
@@ -155,6 +192,21 @@ export function hireRequest({ requestId, specialist, brief, businessId = null, c
   };
 }
 
+export const WORK_MIN = 3;
+export const WORK_MAX = 2000;
+
+/** The agent.hire.add_work payload: more work for a continuous hire. */
+export function addWorkRequest({ requestId, hireId, work }) {
+  return { action: "agent.hire.add_work", confirm: true, requestId, hireId, work: String(work || "").trim() };
+}
+
+export function validateWork(work) {
+  const length = String(work || "").trim().length;
+  if (length < WORK_MIN) return "Say what the specialist should do next.";
+  if (length > WORK_MAX) return `Keep it under ${WORK_MAX.toLocaleString("en-GB")} characters.`;
+  return "";
+}
+
 export function validateBrief(brief) {
   const length = String(brief || "").trim().length;
   if (length < HIRE_BRIEF_MIN) return `Write at least ${HIRE_BRIEF_MIN} characters so the specialist knows what to do.`;
@@ -221,12 +273,52 @@ const PAUSE_REASONS = Object.freeze({
 
 const WORKING = new Set(["queued", "planning", "running", "awaiting_approval"]);
 
-// "Round 3", or once it has settled "Round 3 · 52 s of specialist time".
-function roundSummary(round) {
-  const label = `Round ${round.round_number}`;
+// "Round 3" (or "Part 3 of 10", "Review of the parts"), or once it has
+// settled "Round 3 · 52 s of specialist time".
+function roundSummary(round, total = 0) {
+  const label = round.kind === "part" && round.part_number
+    ? `Part ${round.part_number}${total ? ` of ${total}` : ""}`
+    : round.kind === "review" ? "Review of the parts" : `Round ${round.round_number}`;
   const seconds = Math.round(Number(round.actual_seconds) || 0);
   const settled = ["completed", "timed_out"].includes(round.proposal_status) && !WORKING.has(round.run_status);
   return settled && seconds > 0 ? `${label} · ${formatElapsed(seconds)} of specialist time` : label;
+}
+
+const whole = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
+
+/**
+ * Where a continuous hire's plan stands: { total, done, working, reviewed,
+ * items: [{ n, title, state: done | working | next | todo }] }, or null for
+ * any other hire. A part in progress is not done yet.
+ */
+export function planState(hire) {
+  if (hire?.cadence !== "continuous") return null;
+  const titles = (Array.isArray(hire.plan) ? hire.plan : []).filter((item) => typeof item === "string" && item.trim());
+  const progress = hire.progress || {};
+  const total = whole(progress.parts_total) || titles.length;
+  const last = hire.last_round || null;
+  const inFlight = Boolean(last && WORKING.has(last.run_status));
+  const working = inFlight && last.kind === "part" ? whole(last.part_number) : 0;
+  const reached = Math.min(whole(progress.parts_done), total);
+  const done = working && working <= reached ? working - 1 : reached;
+  const reviewing = inFlight && last.kind === "review";
+  const reviewed = Math.min(whole(progress.reviewed_through), total);
+  const items = titles.map((title, index) => {
+    const n = index + 1;
+    const state = n <= done ? "done" : n === working ? "working" : n === done + 1 && !working ? "next" : "todo";
+    return { n, title, state };
+  });
+  return { total, done, working, reviewing, reviewed, items };
+}
+
+/** "Plan: 3 of 10 parts done", "Plan: all 10 parts done and pulled together". */
+export function planSummary(hire) {
+  const plan = planState(hire);
+  if (!plan || !plan.total) return "";
+  if (plan.done >= plan.total) {
+    return plan.reviewed >= plan.total || plan.total < 2 ? `Plan: all ${plan.total} parts done${plan.total >= 2 ? " and pulled together" : ""}` : `Plan: all ${plan.total} parts done`;
+  }
+  return `Plan: ${plan.done} of ${plan.total} parts done`;
 }
 
 /**
@@ -234,21 +326,31 @@ function roundSummary(round) {
  */
 export function hireStatus(hire, now = new Date()) {
   const last = hire?.last_round || null;
-  const roundNote = last?.round_number ? roundSummary(last) : "";
+  const plan = planState(hire);
+  const roundNote = last?.round_number ? roundSummary(last, plan?.total || 0) : "";
   if (last && WORKING.has(last.run_status)) {
     // Pausing or stopping never interrupts a round in progress: it finishes,
     // and no new round starts.
     if (hire?.status === "paused") return { tone: "working", label: "Pausing after this round", detail: roundNote };
     if (hire?.status === "stopped") return { tone: "working", label: "Stopping after this round", detail: roundNote };
+    if (plan?.working) return { tone: "working", label: `Working on part ${plan.working} of ${plan.total}`, detail: last.part_title || plan.items[plan.working - 1]?.title || "" };
+    if (plan?.reviewing) return { tone: "working", label: "Pulling the parts together", detail: `A review of all ${plan.total} parts` };
     return { tone: "working", label: "Working now", detail: roundNote };
   }
   const lastFailed = last && ["failed", "cancelled"].includes(last.run_status);
-  const failNote = lastFailed ? "The last round failed. Open its chat for details." : "";
+  const failNote = lastFailed ? (plan ? "The last part failed and will run again. Open its chat for details." : "The last round failed. Open its chat for details.") : "";
   if (hire?.status === "active") {
+    if (plan && hire.waiting_reason === "standby") {
+      return { tone: "scheduled", label: "Plan done · on standby", detail: `All ${plan.total} parts are in its chat. Add work to start it again.` };
+    }
     if (hire.waiting_reason === "daily_cap_reached") return { tone: "waiting", label: "Daily cap reached", detail: `Resumes ${formatWhen(hire.next_run_at, now)}` };
     if (hire.waiting_reason === "capacity_busy") return { tone: "waiting", label: "Waiting for agent time", detail: `Other specialists are using the workspace's limit. Tries again ${formatWhen(hire.next_run_at, now)}.` };
     if (hire.waiting_reason === "retry_after_error") return { tone: "attention", label: "Retrying soon", detail: `The last attempt to start a round failed. Tries again ${formatWhen(hire.next_run_at, now)}.` };
-    if (!last) return { tone: "scheduled", label: "Starting", detail: "The first round is about to start." };
+    if (!last) return { tone: "scheduled", label: "Starting", detail: plan ? `Part 1 of ${plan.total} is about to start.` : "The first round is about to start." };
+    if (plan) {
+      const label = plan.done < plan.total ? `Next: part ${plan.done + 1} of ${plan.total}` : "Next: a review of the parts";
+      return { tone: lastFailed ? "attention" : "scheduled", label, detail: failNote || roundNote };
+    }
     return { tone: lastFailed ? "attention" : "scheduled", label: `Next round ${formatWhen(hire.next_run_at, now)}`, detail: failNote || roundNote };
   }
   if (hire?.status === "paused") {
@@ -264,8 +366,10 @@ export function hireStatus(hire, now = new Date()) {
 
 export function hireActions(hire) {
   if (!hire) return [];
-  if (hire.status === "active") return ["pause", "stop"];
-  if (hire.status === "paused") return ["resume", "stop"];
+  // A continuous hire takes more work while it is running or paused.
+  const more = hire.cadence === "continuous" ? ["add_work"] : [];
+  if (hire.status === "active") return [...more, "pause", "stop"];
+  if (hire.status === "paused") return [...more, "resume", "stop"];
   return [];
 }
 

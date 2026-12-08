@@ -298,3 +298,117 @@ test("no runs yet is said plainly; before its database update the section stays 
     assert.equal(document.querySelector(".jd-run-feed"), null, "an older server shows its notice, not an empty runs list");
   } finally { unavailable.cleanup(); }
 });
+
+// 8 December 2026: hires can work continuously through a plan. The option
+// appears only when the server and database both take it.
+test("continuous work is offered only when both halves are live; then it is the default and previews the plan", async () => {
+  const env = setupDom();
+  try {
+    let available = false;
+    const calls = await render(env, (body) => {
+      if (body.action === "agent.hire.list") return listing(available ? { continuous_available: true } : {});
+      if (body.action === "agent.hire.create") return { data: { hire: { ...HIRE, hire_id: "hire-c", cadence: "continuous" }, round: { outcome: "dispatched" } } };
+      return failure("unexpected");
+    });
+    assert.doesNotMatch(document.querySelector(".jd-specialists-lede").textContent, /continuously/);
+    act(() => Simulate.click(document.querySelector('[aria-label="Hire Frontend Developer Agent"]')));
+    assert.equal(document.querySelector('input[name="jd-hire-cadence"][value="continuous"]'), null, "not offered before both halves are live");
+    assert.equal(document.querySelector('input[name="jd-hire-cadence"]:checked').value, "daily");
+    assert.ok(byText(".jd-hire-footer button", "Approve schedule"));
+    act(() => Simulate.click(byText(".jd-hire-footer button", "Cancel")));
+
+    available = true;
+    env.cleanup();
+    const next = setupDom();
+    try {
+      const later = await render(next, (body) => {
+        if (body.action === "agent.hire.list") return listing({ continuous_available: true });
+        if (body.action === "agent.hire.create") return { data: { hire: { ...HIRE, hire_id: "hire-c", cadence: "continuous" }, round: { outcome: "dispatched" } } };
+        return failure("unexpected");
+      });
+      assert.match(document.querySelector(".jd-specialists-lede").textContent, /continuously through a plan/);
+      act(() => Simulate.click(document.querySelector('[aria-label="Hire Frontend Developer Agent"]')));
+      const chosen = document.querySelector('input[name="jd-hire-cadence"]:checked');
+      assert.equal(chosen.value, "continuous", "continuous work is the default");
+      assert.equal(chosen.closest("label").textContent, "Continuously");
+      const sheet = document.querySelector(".jd-hire-sheet");
+      assert.match(sheet.textContent, /one part per round, back to back/);
+      assert.match(document.getElementById("jd-hire-brief-help").textContent, /The plan: its 10 standard parts \(Screens and routes, Key user flows, Component inventory, …\), or number your own/);
+      assert.match(sheet.querySelector(".jd-hire-cost").textContent, /stops using time when the plan is done/);
+      assert.ok(sheet.querySelector('input[name="jd-hire-cap"]'), "the daily cap still applies");
+      assert.ok(sheet.querySelector('input[name="jd-hire-duration"]'), "and so does the end date");
+      const textarea = sheet.querySelector("textarea");
+      act(() => { textarea.value = "Turn our attendance app idea into screens a developer can build from."; Simulate.change(textarea); });
+      assert.ok(byText(".jd-hire-footer button", "Approve and start"));
+      await act(async () => { Simulate.submit(sheet); });
+      await flush();
+      const [created] = later.filter((c) => c.action === "agent.hire.create");
+      assert.deepEqual([created.cadence, created.specialist, created.dailyCapSeconds, typeof created.endsAt], ["continuous", "software_engineer", 14400, "string"]);
+      assert.equal("plan" in created, false, "the server writes the plan, not the page");
+    } finally { next.cleanup(); }
+    assert.equal(calls.filter((c) => c.action === "agent.hire.create").length, 0);
+  } finally {
+    try { env.cleanup(); } catch { /* already cleaned up */ }
+  }
+});
+
+const CONTINUOUS_HIRE = { ...HIRE, hire_id: "hire-c", cadence: "continuous", round_seconds: 900, daily_cap_seconds: 14400, waiting_reason: "standby",
+  plan: ["Screens and routes", "Key user flows", "Component inventory"], progress: { parts_total: 3, parts_done: 3, reviewed_through: 3 },
+  last_round: { round_number: 4, run_status: "completed", proposal_status: "completed", actual_seconds: 55, kind: "review", part_number: 3 } };
+
+test("a continuous hire shows its plan and takes more work; a retry reuses its request", async () => {
+  const env = setupDom();
+  try {
+    const notes = [];
+    let attempts = 0;
+    let current = CONTINUOUS_HIRE;
+    const calls = await render(env, (body) => {
+      if (body.action === "agent.hire.list") return listing({ continuous_available: true, hires: [current] });
+      if (body.action === "agent.hire.add_work") {
+        attempts += 1;
+        if (attempts === 1) return failure("This hire's plan is full (24 parts). Let it finish, or hire the specialist again for more.");
+        current = { ...CONTINUOUS_HIRE, waiting_reason: null, plan: [...CONTINUOUS_HIRE.plan, "Settings page"], progress: { parts_total: 4, parts_done: 4, reviewed_through: 3 },
+          last_round: { round_number: 5, run_status: "queued", kind: "part", part_number: 4, part_title: "Settings page" } };
+        return { data: { hire: current, round: { outcome: "dispatched", kind: "part", part_number: 4 } } };
+      }
+      return failure("unexpected");
+    }, { notify: (message) => notes.push(message) });
+    assert.equal(document.querySelector(".jd-hire-status").textContent, "Plan done · on standby");
+    const plan = document.querySelector(".jd-hire-plan");
+    assert.equal(plan.querySelector("summary").textContent, "Plan: all 3 parts done and pulled together");
+    assert.deepEqual([...plan.querySelectorAll("li")].map((li) => li.textContent), ["Screens and routesDone", "Key user flowsDone", "Component inventoryDone"]);
+
+    act(() => Simulate.click(document.querySelector('[aria-label="Add work for Frontend Developer Agent"]')));
+    const form = document.querySelector('form[aria-label="Add work for Frontend Developer Agent"]');
+    assert.ok(form, "the form opens on the card");
+    const field = form.querySelector("textarea");
+    assert.equal(document.activeElement, field, "and puts the cursor in it");
+    assert.equal(form.querySelector("label").textContent, "What should it work on next?");
+    assert.match(form.textContent, /It starts again straight away\./);
+    assert.equal(document.querySelector('[aria-label="Add work for Frontend Developer Agent"][type="button"]'), null, "the button gives way to the form");
+
+    await act(async () => { Simulate.submit(form); });
+    assert.match(form.querySelector('[role="alert"]').textContent, /what the specialist should do next/);
+    assert.equal(calls.filter((c) => c.action === "agent.hire.add_work").length, 0, "nothing is sent until there is work");
+
+    act(() => { field.value = "Settings page"; Simulate.change(field); });
+    await act(async () => { Simulate.submit(form); });
+    await flush();
+    assert.match(form.querySelector('[role="alert"]').textContent, /plan is full/);
+    await act(async () => { Simulate.submit(form); });
+    await flush();
+    const sent = calls.filter((c) => c.action === "agent.hire.add_work");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].requestId, sent[0].requestId, "retrying the same work reuses its request");
+    assert.deepEqual({ ...sent[1], requestId: undefined }, { action: "agent.hire.add_work", confirm: true, requestId: undefined, hireId: "hire-c", work: "Settings page" });
+    assert.equal(document.querySelector(".jd-hire-work"), null, "the form closes once the work is added");
+    assert.deepEqual(notes, ["Frontend Developer Agent is working on it now."]);
+    assert.equal(document.querySelector(".jd-hire-status").textContent, "Working on part 4 of 4");
+    assert.equal(document.querySelector(".jd-hire-plan summary").textContent, "Plan: 3 of 4 parts done");
+
+    act(() => Simulate.click(document.querySelector('[aria-label="Add work for Frontend Developer Agent"]')));
+    act(() => Simulate.click(byText(".jd-hire-work button", "Cancel")));
+    assert.equal(document.querySelector(".jd-hire-work"), null);
+    assert.equal(calls.filter((c) => c.action === "agent.hire.add_work").length, 2, "cancelling sends nothing");
+  } finally { env.cleanup(); }
+});

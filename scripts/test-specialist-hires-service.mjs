@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {handleSpecialistHires, hireCreateArguments, hireErrorResponse, HIRE_CADENCES} from '../supabase/functions/_shared/jd-specialist-hires.mjs';
+import {handleSpecialistHires, hireCreateArguments, hireErrorResponse, hireWorkItems, HIRE_CADENCES} from '../supabase/functions/_shared/jd-specialist-hires.mjs';
+import {specialistDeliverablesLine, SPECIALIST_OFFERS} from '../supabase/functions/_shared/jd-specialist-policy.mjs';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const REQUEST = '22222222-2222-4222-8222-222222222222';
@@ -50,7 +51,70 @@ test('create validates the request shape before touching the database', () => {
   assert.deepEqual([once.p_daily_cap_seconds, once.p_ends_at], [null, null], 'a single round needs no daily cap or end date');
   const scoped = hireCreateArguments(createPayload({businessId: BUSINESS, brief: '  padded brief that is long enough  '}), ACTOR).args;
   assert.deepEqual([scoped.p_business, scoped.p_brief, scoped.p_actor], [BUSINESS, 'padded brief that is long enough', ACTOR]);
-  assert.deepEqual(HIRE_CADENCES, ['once', 'hourly', 'every_6_hours', 'daily', 'weekly']);
+  assert.deepEqual(HIRE_CADENCES, ['once', 'hourly', 'every_6_hours', 'daily', 'weekly', 'continuous']);
+  const hourly = hireCreateArguments(createPayload(), ACTOR).args;
+  assert.ok(!('p_plan' in hourly) && !('p_plan_source' in hourly), 'only a continuous hire sends a plan, so other hires call the database as before');
+});
+
+test('a continuous hire sends its plan: the role\'s standard parts, or the brief\'s own numbered items', () => {
+  const role = hireCreateArguments(createPayload({cadence: 'continuous', specialist: 'software_engineer',
+    brief: 'Turn our attendance app idea into screens a developer can build from.'}), ACTOR).args;
+  assert.deepEqual(role.p_plan, [...SPECIALIST_OFFERS.software_engineer.deliverables]);
+  assert.equal(role.p_plan.length, 10);
+  assert.equal(role.p_plan_source, 'role');
+  const own = hireCreateArguments(createPayload({cadence: 'continuous', specialist: 'software_engineer',
+    brief: 'Build the attendance app, one screen at a time:\n1. Sign-in\n2.   Clock-in   with GPS\n3. Weekly report'}), ACTOR).args;
+  assert.deepEqual([own.p_plan, own.p_plan_source], [['Sign-in', 'Clock-in with GPS', 'Weekly report'], 'brief']);
+  const quoted = hireCreateArguments(createPayload({cadence: 'continuous', specialist: 'research_analyst',
+    brief: `Size the attendance software market in Nigeria. ${specialistDeliverablesLine('research_analyst')}`}), ACTOR).args;
+  assert.equal(quoted.p_plan_source, 'brief', 'a quote brief\'s Deliver: list is the owner\'s own plan');
+  assert.equal(quoted.p_plan.length, 6);
+  assert.deepEqual([role.p_daily_cap_seconds, typeof role.p_ends_at], [14400, 'string'], 'the daily cap and end date apply as for any repeating hire');
+});
+
+test('work added to a continuous hire becomes parts, within limits', () => {
+  assert.deepEqual(hireWorkItems('Add a dark mode to the clock-in screen'), {items: ['Add a dark mode to the clock-in screen']});
+  assert.deepEqual(hireWorkItems('Next:\n1. Settings page\n2. Export to CSV'), {items: ['Settings page', 'Export to CSV']});
+  assert.match(hireWorkItems('  ').error, /3 to 2,000 characters/);
+  assert.match(hireWorkItems('x'.repeat(2001)).error, /3 to 2,000 characters/);
+  assert.match(hireWorkItems(Array.from({length: 11}, (_, i) => `${i + 1}. Part ${i + 1}`).join('\n')).error, /up to 10 parts/);
+  assert.match(hireWorkItems('y'.repeat(501)).error, /under 500 characters, or number the parts/);
+  assert.match(hireWorkItems(42).error, /3 to 2,000/);
+});
+
+test('adding work needs an owner or admin and explicit confirmation; a hire back from standby starts at once', async () => {
+  let woke = 0;
+  const admin = fakeAdmin({
+    jd_specialist_hire_add_work: () => ({data: hireRow({cadence: 'continuous', rounds_dispatched: 11, next_run_at: new Date(Date.now() - 500).toISOString()}), error: null}),
+    jd_specialist_hire_dispatch: () => ({data: {hire_id: HIRE, outcome: 'dispatched', round_number: 12, kind: 'part', part_number: 11}, error: null}),
+    jd_specialist_hire_receipt: () => ({data: hireRow({cadence: 'continuous', rounds_dispatched: 12}), error: null}),
+  });
+  const base = {action: 'agent.hire.add_work', confirm: true, requestId: REQUEST, hireId: HIRE, work: '1. Settings page\n2. Export to CSV'};
+  const call = (payload, role = 'owner') => handleSpecialistHires({payload, admin, actorId: ACTOR, profile: profile(role), json, enabled: true, wakeWorker: () => { woke += 1; }});
+  assert.equal((await call(base, 'manager')).status, 403);
+  assert.equal((await call({...base, confirm: false})).status, 400);
+  assert.equal((await call({...base, hireId: 'h'})).status, 400);
+  assert.match((await call({...base, work: 'no'})).body.error, /3 to 2,000/);
+  assert.equal(admin.calls.length, 0, 'nothing reaches the database until the request is valid');
+  const added = await call(base);
+  assert.equal(added.status, 200);
+  assert.deepEqual(admin.calls[0], ['jd_specialist_hire_add_work', {p_actor: ACTOR, p_request: REQUEST, p_hire: HIRE, p_items: ['Settings page', 'Export to CSV']}]);
+  assert.deepEqual(admin.calls.map(([name]) => name), ['jd_specialist_hire_add_work', 'jd_specialist_hire_dispatch', 'jd_specialist_hire_receipt']);
+  assert.deepEqual([added.body.round.part_number, added.body.hire.rounds_dispatched, woke], [11, 12, 1]);
+
+  const busy = fakeAdmin({jd_specialist_hire_add_work: () => ({data: hireRow({cadence: 'continuous', next_run_at: new Date(Date.now() + 40000).toISOString()}), error: null})});
+  const queued = await handleSpecialistHires({payload: base, admin: busy, actorId: ACTOR, profile: profile('admin'), json, enabled: true});
+  assert.deepEqual([queued.status, queued.body.round], [200, null], 'mid-plan, the work waits its turn: no extra dispatch');
+  assert.deepEqual(busy.calls.map(([name]) => name), ['jd_specialist_hire_add_work']);
+});
+
+test('the page is offered continuous hires only when this server and the database both take them', async () => {
+  const list = (hiring) => handleSpecialistHires({payload: {action: 'agent.hire.list'}, admin: fakeAdmin({jd_specialist_hire_list: () => ({data: hiring, error: null})}),
+    actorId: ACTOR, profile: profile(), json, enabled: true});
+  const ready = await list({hires: [], can_hire: true, continuous_capable: true});
+  assert.equal(ready.body.hiring.continuous_available, true);
+  assert.equal(ready.body.hiring.can_hire, true, 'everything else passes through unchanged');
+  assert.equal((await list({hires: [], can_hire: true})).body.hiring.continuous_available, false, 'a database without plans: not offered');
 });
 
 test('approving a hire starts its first round at once and wakes the worker', async () => {
@@ -115,6 +179,10 @@ test('database outcomes read as plain language, never as SQL', () => {
     [{code: '42501', message: 'Workspace administrator required to approve specialist time'}, 403, /owner or admin/],
     [{code: '22023', message: 'Invalid specialist hire'}, 400, /20 to 2,000 characters/],
     [{code: '22023', message: 'This hire has reached its end date'}, 400, /end date/],
+    [{code: '22023', message: 'The work plan is full'}, 400, /plan is full \(24 parts\)/],
+    [{code: '22023', message: 'Invalid work plan'}, 400, /up to 10 parts at a time/],
+    [{code: '40001', message: 'Only a continuous hire can take more work'}, 409, /^Only a continuous hire can take more work\.$/],
+    [{code: '40001', message: 'This hire has already ended'}, 409, /^This hire has already ended\.$/],
     [{code: '40001', message: 'Specialist rate changed; review the new quote'}, 409, /rate changed/],
     [{code: '40001', message: 'Only a paused hire can be resumed'}, 409, /^Only a paused hire can be resumed\.$/],
     [{code: '40001', message: 'Request conflict'}, 409, /changed since you last looked/],
