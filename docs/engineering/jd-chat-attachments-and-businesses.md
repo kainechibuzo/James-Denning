@@ -1,6 +1,6 @@
 # JD Projects, Businesses, and Chat Attachments — backend contract
 
-Last reviewed: 2026-11-29
+Last reviewed: 2026-12-09
 
 ## Release status
 
@@ -30,6 +30,19 @@ jd-automation routes businesses.* to jd-businesses-service.ts.
 - businesses.update: owner/admin/manager only; status: archived archives and status: active restores.
 - businesses.delete: owner/admin/manager only; hard-deletes the business row. Linked project/conversation/task references are set null by FK behavior; business memory cascades.
 - Business chat linking uses businessId on chat submit and jd_link_conversation_business.
+
+### Business memory scope
+
+Saved notes (jd_business_memory) belong to one business (business_id set) or to none ("workspace notes": everything saved before the workspace had businesses, and anything saved in a chat outside a business). The rule lives in supabase/functions/_shared/jd-memory-scope.mjs and is used by the runtime, the get_business_memory tool and the business memory panel alike:
+
+- A business's chat (the conversation's business_id, passed to runAgent as businessId) gets that business's notes plus the workspace notes that name neither another business in the workspace nor the workspace account (schools.name). Everything else is left out, and JD is told how many notes were left out.
+- A chat outside any business sees every note and is told which businesses the workspace has.
+- JD's first instruction in a business's chat names the business (name, industry and description from jd_businesses) and says the workspace account's name is not a business. A business's identity never comes from notes.
+- Specialists get the same notes in plain words, without storage keys, under a header that makes the business the run's scope.
+- JD keeps each note's memory_key (remember_business_fact needs it), and runAgent scrubs any key that reaches a reply into plain words before it is saved.
+- businesses.memory.list returns workspaceMemories (the workspace notes that business's chats use) beside memories, so the owner can see everything JD works from there. businesses.memory.forget with scope: "workspace" deletes a workspace note for every business; owner/admin only.
+
+Why: on 8 Dec 2026 a NaijaHaul Logistics hire researched an exam-prep app, because every chat received the workspace note "Business name set to James-Denning for the JAMB/WAEC study SaaS project", and JD's reply showed the key workspace.identity_blocker to the owner.
 
 ## 3. Chat attachments
 

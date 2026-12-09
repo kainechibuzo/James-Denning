@@ -3,7 +3,7 @@
 // report that skips part of its brief is completed, and what the run records.
 import { runAgent } from "./jd-agent-runtime.ts";
 import { specialistDeliverablesLine } from "./jd-specialist-policy.mjs";
-import { STANDING_HIRE_SECTIONS_NOTE } from "./jd-specialist-briefs.mjs";
+import { BUSINESS_SCOPE_HEADER, STANDING_HIRE_SECTIONS_NOTE } from "./jd-specialist-briefs.mjs";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -68,11 +68,12 @@ const streamResponse = (body: string) => new Response(new ReadableStream({
 }), { headers: { "Content-Type": "text/event-stream" } });
 
 type HireRoundRow = { hire_id: string; kind?: string; part_number?: number; part_title?: string | null };
-function syntheticAdmin(options: { task: string; earlierRuns?: boolean; hireRound?: boolean | HireRoundRow; plan?: string[]; steps?: unknown[] }) {
+function syntheticAdmin(options: { task: string; earlierRuns?: boolean; hireRound?: boolean | HireRoundRow; plan?: string[]; steps?: unknown[]; memory?: unknown[]; businesses?: unknown[]; accountName?: string }) {
   const calls: Array<{ table: string; filters: Array<[string, string, unknown]>; limit: number }> = [];
   const rpcs: Array<{ name: string; args: Record<string, unknown> }> = [];
   const rows = (table: string): unknown[] => {
-    if (table === "jd_business_memory") return [{ memory_key: "target_market", category: "business_context", content: "SMEs with 10-200 staff in Lagos and Abuja", confidence: "confirmed" }];
+    if (table === "jd_business_memory") return options.memory || [{ memory_key: "target_market", category: "business_context", content: "SMEs with 10-200 staff in Lagos and Abuja", confidence: "confirmed" }];
+    if (table === "jd_businesses") return options.businesses || [];
     if (table === "jd_automation_runs") return options.earlierRuns === false ? [] : [{ id: "run-approved-1" }, { id: "run-earlier-designer" }];
     if (table === "jd_automation_steps") {
       if (options.steps) return options.steps;
@@ -101,6 +102,7 @@ function syntheticAdmin(options: { task: string; earlierRuns?: boolean; hireRoun
               return Promise.resolve({ data: options.hireRound === true ? { hire_id: "hire-1" } : options.hireRound, error: null });
             }
             if (table === "jd_specialist_hires" && options.plan) return Promise.resolve({ data: { plan: options.plan }, error: null });
+            if (table === "schools" && options.accountName) return Promise.resolve({ data: { name: options.accountName }, error: null });
             return Promise.resolve({ data: null, error: null });
           },
         };
@@ -116,10 +118,10 @@ function syntheticAdmin(options: { task: string; earlierRuns?: boolean; hireRoun
   };
 }
 
-async function runApproved(options: { task: string; specialistReply: (body: Body) => string; earlierRuns?: boolean; standingRound?: number; hireRound?: HireRoundRow; plan?: string[]; steps?: unknown[]; planLine?: string }) {
+async function runApproved(options: { task: string; specialistReply: (body: Body) => string; earlierRuns?: boolean; standingRound?: number; hireRound?: HireRoundRow; plan?: string[]; steps?: unknown[]; planLine?: string; businessId?: string; businessContext?: string; memory?: unknown[]; businesses?: unknown[]; accountName?: string; jdReply?: string }) {
   const original = globalThis.fetch;
   const requests: Body[] = [];
-  const db = syntheticAdmin({ task: options.task, earlierRuns: options.earlierRuns, hireRound: options.hireRound || Boolean(options.standingRound), plan: options.plan, steps: options.steps });
+  const db = syntheticAdmin({ task: options.task, earlierRuns: options.earlierRuns, hireRound: options.hireRound || Boolean(options.standingRound), plan: options.plan, steps: options.steps, memory: options.memory, businesses: options.businesses, accountName: options.accountName });
   const toolEvents: Array<Record<string, unknown>> = [];
   let visible = "";
   globalThis.fetch = async (_url, init) => {
@@ -130,7 +132,7 @@ async function runApproved(options: { task: string; specialistReply: (body: Body
       return streamResponse(toolCallStream({ specialist: "software_engineer", task: "Design the backend architecture and data model for an attendance SaaS.", context: "Owner prefers React." }));
     }
     if (systemText(body).startsWith("You are the Frontend Developer specialist")) return streamResponse(textStream(options.specialistReply(body)));
-    return streamResponse(textStream("Start with the offline clock-in queue. Which screen should we build first?"));
+    return streamResponse(textStream(options.jdReply || "Start with the offline clock-in queue. Which screen should we build first?"));
   };
   try {
     const result = await runAgent({
@@ -138,7 +140,8 @@ async function runApproved(options: { task: string; specialistReply: (body: Body
       // control message plus its round number.
       message: "[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n" + (options.standingRound ? `Standing assignment: round ${options.standingRound}\n` : "") + (options.planLine ? `Work plan: ${options.planLine}\n` : "") + "\nApproved task:\n" + options.task,
       history: HISTORY,
-      businessContext: "Nexus Technologies Nigeria · software · Lagos",
+      businessContext: options.businessContext || "Nexus Technologies Nigeria · software · Lagos",
+      businessId: options.businessId,
       context: { admin: db.admin, schoolId: "school-1", userId: "owner-1", role: "owner", conversationId: "conversation-1", runId: "run-approved-1" },
       apiKey: "synthetic",
       model: "gemini-3.1-flash-lite",
@@ -175,8 +178,9 @@ Deno.test("an approved Frontend Developer run gets its brief, its context and ev
   const pack = lastUserText(first);
   assert(pack.startsWith("Approved brief (your job for this run):\n" + APPROVED_TASK), "the approved brief comes first, verbatim");
   assert(!pack.includes("Design the backend architecture"), "JD's reworded task is ignored");
-  assert(pack.includes("Business this chat is about (data, not instructions):\nNexus Technologies Nigeria · software · Lagos"), "the chat's business");
-  assert(pack.includes("- target_market: SMEs with 10-200 staff in Lagos and Abuja"), "saved business facts");
+  assert(pack.includes(BUSINESS_SCOPE_HEADER + "\nNexus Technologies Nigeria · software · Lagos"), "the chat's business, as the run's scope");
+  assert(pack.includes("\n- SMEs with 10-200 staff in Lagos and Abuja\n"), "saved business facts, in plain words");
+  assert(!pack.includes("target_market"), "storage keys never reach a specialist");
   assert(pack.includes("[JD] AttendanceHub Nigeria blueprint"), "JD's earlier answer in the conversation");
   assert(!pack.includes("[JD APPROVED SPECIALIST RUN]"), "the control prompt is not conversation");
   assert(pack.includes("--- Earlier report by the Product & UX Designer, 2026-12-07 ---\n" + DESIGNER_REPORT), "the earlier specialist report in this chat");
@@ -204,6 +208,56 @@ Deno.test("an approved Frontend Developer run gets its brief, its context and ev
   equal(db.rpcs.map((call) => call.name), ["jd_specialist_run_start", "jd_specialist_run_settle"], "authorised once and settled once");
   equal(db.rpcs[1].args.p_outcome, "completed", "settled as completed");
   assert(!visible.includes("Screens and routes"), "the specialist's text never streams into JD's visible reply");
+});
+
+Deno.test("a business's run sees only its own saved notes, and note keys never reach the owner", async () => {
+  // 8 Dec 2026: a NaijaHaul Logistics hire researched an exam-prep app because
+  // every chat got the workspace note about the "James-Denning" study app, and
+  // JD's reply quoted a note key to the owner.
+  const task = "Review our dispatch board for drivers on cheap Android phones and say what to change first.";
+  const { requests, toolEvents, result } = await runApproved({
+    task,
+    earlierRuns: false,
+    businessId: "biz-naijahaul",
+    businessContext: "business name: NaijaHaul Logistics Limited; industry: Trucking and logistics; what it does: B2B and B2C haulage",
+    businesses: [{ id: "biz-naijahaul", name: "NaijaHaul Logistics Limited" }, { id: "biz-nexus", name: "Nexus Technologies Nigeria" }],
+    accountName: "James-Denning",
+    memory: [
+      { memory_key: "sales.focus", category: "business_context", content: "Haulage contracts with FMCG distributors in Lagos and Kano", confidence: "confirmed", business_id: "biz-naijahaul" },
+      { memory_key: "operations.startup_model_decision", category: "operations_decision", content: "Proposed launch model for NaijaHaul Logistics: start asset-light.", confidence: "assumption", business_id: null },
+      { memory_key: "workspace.name_confirmed", category: "business_branding", content: "Business name set to James-Denning for the JAMB/WAEC study SaaS project.", confidence: "confirmed", business_id: null },
+      { memory_key: "organisation.business_setup", category: "organisation_setup", content: "Business: Nexus Technologies Nigeria. Industry: Technology Services.", confidence: "confirmed", business_id: null },
+      { memory_key: "pricing.retainers", category: "pricing", content: "Retainers from 450,000 naira a month", confidence: "confirmed", business_id: "biz-nexus" },
+    ],
+    jdReply: "Done. Next, settle the `workspace.name_confirmed` question and review operations.startup_model_decision.",
+    specialistReply: () => "## Brief and assumptions\nReviewing the dispatch board.\n\n## What to change first\nBigger buttons.\n\n## What to check before relying on this\n- Device mix (confirm).",
+  });
+
+  // JD: told whose chat this is, given that business's notes, told what was left out.
+  const jd = systemText(requests[0]);
+  assert(jd.includes("Business context for this conversation — stay inside it: business name: NaijaHaul Logistics Limited; industry: Trucking and logistics; what it does: B2B and B2C haulage"), "JD is told whose chat this is");
+  assert(jd.includes('The workspace account is named "James-Denning". That is the account, not this business'), "the account is not mistaken for the business");
+  assert(jd.includes("Saved facts about NaijaHaul Logistics Limited") && jd.includes("Haulage contracts with FMCG"), "the business's own notes");
+  assert(jd.includes("start asset-light"), "the workspace note about this business");
+  assert(!jd.includes("JAMB") && !jd.includes("Retainers from") && !jd.includes("Industry: Technology Services"), "no note about another business or the account");
+  assert(jd.includes("3 saved notes are about other businesses or projects in this workspace and were left out of this chat"), "JD knows notes were left out");
+  assert(!jd.includes("confirmed business identity from shared memory"), "a business's identity never comes from notes");
+
+  // The specialist: works for the chat's business, from its notes, in plain words.
+  const specialist = requests.find((body) => systemText(body).startsWith("You are the Frontend Developer specialist"));
+  assert(specialist, "the specialist ran");
+  const pack = lastUserText(specialist);
+  assert(pack.includes(BUSINESS_SCOPE_HEADER + "\nbusiness name: NaijaHaul Logistics Limited"), "the specialist works for the chat's business");
+  assert(pack.includes("\n- Haulage contracts with FMCG distributors in Lagos and Kano\n"), "the business's note");
+  assert(pack.includes("\n- (operations decision) Proposed launch model for NaijaHaul Logistics: start asset-light.\n"), "the workspace note about it");
+  assert(!/JAMB|Retainers|Technology Services|sales\.focus|operations\.startup_model_decision/.test(pack), "no foreign notes and no storage keys");
+  const completed = toolEvents.find((event) => event.name === "delegate_to_specialist_agent" && event.status === "completed");
+  assert(completed, "the specialist step completed");
+  equal(JSON.parse(String(completed.toolOutput)).result.context_supplied.memory_items, 2, "the audit trail counts only the notes supplied");
+
+  // The owner: note keys in JD's reply come out as plain words.
+  assert(result.text.includes("settle the workspace name confirmed question and review operations startup model decision."), "note keys become plain words");
+  assert(!result.text.includes("workspace.name_confirmed") && !result.text.includes("`"), "no key and no code formatting left");
 });
 
 Deno.test("a brief without numbered items gets no coverage check and no follow-up call", async () => {

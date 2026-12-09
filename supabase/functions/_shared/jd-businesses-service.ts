@@ -6,6 +6,7 @@
 // instead of fabricating data.
 
 import { upsertJdBusinessMemory } from "./jd-memory-upsert.mjs";
+import { scopeSavedNotes } from "./jd-memory-scope.mjs";
 
 const MANAGER_ROLES = ["owner", "admin", "manager"];
 const STAFF_ROLES = ["owner", "admin", "manager", "staff", "contractor", "viewer", "finance", "hr"];
@@ -74,6 +75,32 @@ function djb2(text: string): string {
 // offered as a planned business again.
 const BUSINESS_COLUMNS = "id,school_id,created_by,name,industry,description,status,pinned,settings,source_blueprint_id,created_at,updated_at";
 const MEMORY_COLUMNS = "id,memory_key,category,content,confidence,source_conversation_id,updated_at,created_by_agent";
+
+/**
+ * Notes saved outside any business that this business's chats also use: the
+ * same rule as JD's runtime (jd-memory-scope.mjs), so the owner can see, and
+ * forget, everything JD works from here. Empty when unreadable.
+ */
+async function workspaceNotesFor(admin: any, schoolId: string, businessId: string) {
+  try {
+    const { data: notes, error } = await admin
+      .from("jd_business_memory").select(MEMORY_COLUMNS)
+      .eq("school_id", schoolId).is("business_id", null)
+      .order("updated_at", { ascending: false }).limit(80);
+    if (error || !Array.isArray(notes) || !notes.length) return [];
+    const [{ data: businesses }, { data: account }] = await Promise.all([
+      admin.from("jd_businesses").select("id,name").eq("school_id", schoolId).limit(50),
+      admin.from("schools").select("name").eq("id", schoolId).maybeSingle(),
+    ]);
+    return scopeSavedNotes(notes, {
+      businessId,
+      businesses: (Array.isArray(businesses) ? businesses : []).map((item: any) => ({ id: String(item.id), name: String(item.name || "") })),
+      accountName: typeof account?.name === "string" ? account.name : "",
+    }).workspace;
+  } catch {
+    return [];
+  }
+}
 
 async function requireBusiness(admin: any, schoolId: string, businessId: string) {
   const { data, error } = await admin
@@ -248,7 +275,7 @@ export async function handleBusinesses({
         .eq("school_id", schoolId).eq("business_id", businessId)
         .order("updated_at", { ascending: false }).limit(80);
       if (listError) return isMissingBackend(listError) ? backendDown(listError) : json({ error: "Could not read business memory" }, 500);
-      return json({ memories: data || [] });
+      return json({ memories: data || [], workspaceMemories: await workspaceNotesFor(admin, schoolId, businessId) });
     }
 
     if (!canWrite) return json({ error: "Manager or administrator access is required to change business memory" }, 403);
@@ -273,16 +300,23 @@ export async function handleBusinesses({
       }
     }
 
-    // businesses.memory.forget
+    // businesses.memory.forget. A workspace note (saved outside any business)
+    // is forgotten for every business, so it takes an owner or administrator.
     if (!isUuid(payload.memoryId)) return json({ error: "Valid memoryId is required" }, 400);
-    const { error: deleteError, count } = await admin
+    const workspaceNote = payload.scope === "workspace";
+    if (workspaceNote && !["owner", "admin"].includes(role)) {
+      return json({ error: "Only an owner or administrator can forget a workspace note, because every business uses it" }, 403);
+    }
+    let forget = admin
       .from("jd_business_memory").delete({ count: "exact" })
-      .eq("id", payload.memoryId).eq("school_id", schoolId).eq("business_id", businessId);
+      .eq("id", payload.memoryId).eq("school_id", schoolId);
+    forget = workspaceNote ? forget.is("business_id", null) : forget.eq("business_id", businessId);
+    const { error: deleteError, count } = await forget;
     if (deleteError) return isMissingBackend(deleteError) ? backendDown(deleteError) : json({ error: "Could not forget this memory" }, 500);
     if (!count) return json({ error: "Memory not found" }, 404);
     await admin.from("jd_audit_events").insert({
       school_id: schoolId, actor_id: actorId, event_type: "business.memory_forgotten",
-      event_json: { business_id: businessId, memory_id: payload.memoryId },
+      event_json: { business_id: businessId, memory_id: payload.memoryId, ...(workspaceNote ? { scope: "workspace" } : {}) },
     });
     return json({ forgotten: true });
   }

@@ -61,7 +61,7 @@
     "test:discovery": "node --experimental-strip-types --test scripts/test-discovery-autonomy.mjs",
     "test:auto-release": "node --test scripts/test-auto-release.mjs",
     "test:workforce-control-centre": "node --experimental-strip-types --test scripts/test-workforce-control-centre.mjs scripts/test-workforce-team-budgets.mjs",
-    "test:agent-recommendations": "node --test scripts/test-agent-recommendations.mjs",
+    "test:agent-recommendations": "node --test scripts/test-agent-recommendations.mjs scripts/test-business-memory-scope.mjs",
     "test:specialist-hires": "node --test scripts/test-specialist-hires-database.mjs scripts/test-specialist-run-feed-database.mjs scripts/test-specialist-hire-continuous-database.mjs scripts/test-specialist-run-report-downloads-database.mjs scripts/test-specialist-hire-previous-report-database.mjs scripts/test-outreach-specialist-role-database.mjs scripts/test-specialist-hires-service.mjs scripts/test-specialist-hire-plan.mjs scripts/test-specialist-run-feed.mjs scripts/test-run-report-pdf.mjs scripts/test-specialists-hub.mjs",
     "test:businesses": "node --test scripts/test-businesses-hub.mjs scripts/test-business-workspace.mjs",
     "test:cloud": "node --experimental-strip-types --test scripts/test-jd-cloud-database.mjs scripts/test-outreach-and-search.mjs scripts/test-cloud-data.mjs scripts/test-outreach-cloud-ui.mjs",

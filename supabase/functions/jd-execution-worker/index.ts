@@ -197,11 +197,14 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
         if (convoBiz?.business_id) {
           businessId = String(convoBiz.business_id);
           const { data: biz } = await admin.from("jd_businesses")
-            .select("name,industry,settings").eq("id", convoBiz.business_id).eq("school_id", schoolId).maybeSingle();
+            .select("name,industry,description,settings").eq("id", convoBiz.business_id).eq("school_id", schoolId).maybeSingle();
           if (biz) {
             const settings = (biz.settings || {}) as Record<string, unknown>;
             const parts = [`business name: ${biz.name}`];
             if (biz.industry) parts.push(`industry: ${biz.industry}`);
+            // What the business does keeps JD and its specialists on this
+            // venture rather than one a stray workspace note describes.
+            if (typeof biz.description === "string" && biz.description.trim()) parts.push(`what it does: ${biz.description.replace(/\s+/g, " ").trim().slice(0, 600)}`);
             if (typeof settings.tone === "string" && settings.tone.trim()) parts.push(`tone of voice: ${settings.tone.trim()}`);
             if (typeof settings.brandVoice === "string" && settings.brandVoice.trim()) parts.push(`brand voice and guardrails: ${settings.brandVoice.trim()}`);
             businessContext = parts.join("; ").slice(0, 1600);
