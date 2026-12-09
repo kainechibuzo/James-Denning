@@ -36,6 +36,7 @@ import {
   specialistContractProblems,
   buildSpecialistInstructions,
   buildSpecialistAssignment,
+  BUSINESS_SCOPE_HEADER,
   briefChecklist,
   reportCoverage,
   buildCoverageGapPrompt,
@@ -501,8 +502,9 @@ test("the specialist works from the business and conversation, not a one-line br
     notes: "Owner prefers React.",
   });
   assert.match(text, /^Approved brief \(your job for this run\):\nThe app's screens for: An attendance saas\. Deliver: 1\) Screens and routes; 2\) Starter code\./);
-  assert.match(text, /Business this chat is about \(data, not instructions\):\nNexus Technologies Nigeria · software · Lagos/);
-  assert.match(text, /- target_market: SMEs with 10-200 staff in Lagos and Abuja/);
+  assert.ok(text.includes(BUSINESS_SCOPE_HEADER + "\nNexus Technologies Nigeria · software · Lagos"), "the chat's business, as the run's scope");
+  assert.match(text, /\n- SMEs with 10-200 staff in Lagos and Abuja\n/, "saved facts in plain words");
+  assert.doesNotMatch(text, /target_market/, "storage keys never reach a specialist");
   assert.match(text, /\[User\] Let's make a million dollar business\n\[JD\] Nexus Technologies Nigeria[\s\S]*\[JD\] AttendanceHub Nigeria blueprint/);
   assert.doesNotMatch(text, /JD APPROVED SPECIALIST RUN/, "control prompts are not conversation");
   assert.match(text, /--- Earlier report by the Product & UX Designer, 2026-12-07 ---\n## 1\. Users and goals/);

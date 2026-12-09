@@ -71,6 +71,8 @@ async function stageModule(absPath) {
 await stageModule(resolve("src/shell/BusinessWorkspace.jsx"));
 await stageModule(resolve("src/lib/edge-invoke.mjs"));
 const { BusinessWorkspace } = await import(pathToFileURL(resolve(temp, "src/shell/BusinessWorkspace.mjs")).href);
+// The staged copy the workspace imports, so a test can answer its confirm dialogs.
+const { ConfirmCtx } = await import(pathToFileURL(resolve(temp, "src/contexts/confirm.mjs")).href);
 const { invokeWithin, invokeWithRetry, isTransientInvokeError, edgeInvokeTiming } = await import(pathToFileURL(resolve(temp, "src/lib/edge-invoke.mjs")).href);
 
 // Short waits so the suite runs in milliseconds; production waits 15 s.
@@ -96,15 +98,17 @@ function setupDom() {
       act(() => root.unmount());
       dom.window.close();
     },
-    async render() {
+    async render({ confirm, ...extraProps } = {}) {
       await act(async () => {
-        root.render(React.createElement(BusinessWorkspace, {
+        const workspace = React.createElement(BusinessWorkspace, {
           business: { id: "biz-1", name: "NaijaHaul Logistics Limited", industry: "Trucking and logistics", status: "active" },
           user: { id: "user-1", school_id: "org-1", name: "Kaine" },
           notify: () => {},
           onBack: () => {},
           onOpenChats: () => {},
-        }));
+          ...extraProps,
+        });
+        root.render(confirm ? React.createElement(ConfirmCtx.Provider, { value: confirm }, workspace) : workspace);
       });
     },
   };
@@ -280,6 +284,44 @@ test("initiatives and memory never load for good either", async () => {
     await settle(20);
     assert.match(text(env), /We run 14 trucks\./);
     assert.deepEqual(alerts(env), []);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test("the memory panel shows the workspace notes JD uses here, in plain words, and forgets one everywhere", async () => {
+  const forgets = [];
+  const server = backend({
+    "history.list": () => Promise.resolve(ok({ conversations: [] })),
+    "projects.list": () => Promise.resolve(ok({ projects: [] })),
+    "businesses.memory.list": () => Promise.resolve(ok({
+      memories: [{ id: "m1", memory_key: "sales.focus", category: "business_context", content: "Haulage contracts with FMCG distributors." }],
+      workspaceMemories: [{ id: "w1", memory_key: "operations.startup_model_decision", category: "operations_decision", confidence: "assumption", content: "Start asset-light with owner-driver trucks." }],
+    })),
+    "businesses.memory.forget": (_count, options) => { forgets.push(options.body); return Promise.resolve(ok({ forgotten: true })); },
+  });
+  const env = setupDom();
+  try {
+    let confirmed = null;
+    await env.render({ confirm: async (request) => { confirmed = request; return true; } });
+    await settle(20);
+    await act(async () => { Simulate.click(button(env, "Business memory")); });
+    await settle(20);
+    assert.match(text(env), /Haulage contracts with FMCG distributors\./);
+    assert.match(text(env), /Workspace notes JD also uses here/);
+    assert.match(text(env), /Start asset-light with owner-driver trucks\./);
+    const labels = [...env.container.querySelectorAll(".business-memory-cat")].map((node) => node.textContent);
+    assert.deepEqual(labels, ["business context", "operations decision · assumption"], "categories in plain words, never codes");
+    assert.doesNotMatch(text(env), /operations_decision|business_context|startup_model_decision/);
+
+    await act(async () => { Simulate.click(button(env, "Forget this workspace note everywhere")); });
+    await settle(20);
+    assert.equal(confirmed.title, "Forget this workspace note?");
+    assert.match(confirmed.message, /every chat, for all your businesses/);
+    assert.deepEqual(forgets, [{ action: "businesses.memory.forget", businessId: "biz-1", memoryId: "w1", scope: "workspace" }]);
+    assert.doesNotMatch(text(env), /Workspace notes JD also uses here/, "the group goes with its last note");
+    assert.match(text(env), /Haulage contracts with FMCG distributors\./, "the business's own facts stay");
+    assert.equal(server.count("businesses.memory.forget"), 1);
   } finally {
     env.cleanup();
   }

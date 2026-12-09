@@ -48,6 +48,8 @@ const readList = (action, businessId, extra = {}) =>
 
 // "active" -> "Active" for the header's meta line.
 const statusLabel = (status) => (status ? String(status).charAt(0).toUpperCase() + String(status).slice(1) : "");
+// A saved note's category in plain words: "operations_decision" → "operations decision".
+const memoryLabel = (memory) => `${String(memory?.category || "business context").replace(/[._-]+/g, " ")}${memory?.confidence && memory.confidence !== "confirmed" ? ` · ${memory.confidence}` : ""}`;
 
 export function businessInitials(name) {
   const words = String(name || "").trim().split(/\s+/).filter(Boolean);
@@ -97,6 +99,8 @@ export function BusinessWorkspace({
   // "work" shows the chats; "cloud" shows the business's JD Cloud data instead.
   const [view, setView] = useState("work");
   const [memories, setMemories] = useState([]);
+  // Notes saved outside any business that this business's chats also use.
+  const [workspaceNotes, setWorkspaceNotes] = useState([]);
   const [memoriesLoading, setMemoriesLoading] = useState(false);
   const [memoriesError, setMemoriesError] = useState("");
   const [memoriesLoadFailed, setMemoriesLoadFailed] = useState(false);
@@ -183,12 +187,13 @@ export function BusinessWorkspace({
     if (!mounted.current || run !== memoriesRun.current) return;
     setMemoriesLoading(false);
     if (error || data?.error) {
-      if (isReadyError(data, error)) { noteBackendGap(); setMemories([]); return; }
+      if (isReadyError(data, error)) { noteBackendGap(); setMemories([]); setWorkspaceNotes([]); return; }
       setMemoriesError(error?.timedOut ? "Memory is taking too long to load. Check your connection, then retry." : data?.error || "Memory could not be loaded");
       setMemoriesLoadFailed(true);
       return;
     }
     setMemories(Array.isArray(data?.memories) ? data.memories : []);
+    setWorkspaceNotes(Array.isArray(data?.workspaceMemories) ? data.workspaceMemories : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id]);
 
@@ -250,24 +255,26 @@ export function BusinessWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [business?.id, factDraft]);
 
-  const forgetFact = useCallback(async (memory) => {
+  const forgetFact = useCallback(async (memory, workspace = false) => {
     const ok = await confirmAction?.({
-      title: "Forget this fact?",
-      message: `JD will no longer use this in chats for ${current?.name || "this business"}. This cannot be undone.`,
+      title: workspace ? "Forget this workspace note?" : "Forget this fact?",
+      message: workspace
+        ? "It was saved outside any business, so JD will stop using it in every chat, for all your businesses. This cannot be undone."
+        : `JD will no longer use this in chats for ${current?.name || "this business"}. This cannot be undone.`,
       confirmLabel: "Forget",
       danger: true,
     });
     if (!ok) return;
     try {
       const { data, error } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "businesses.memory.forget", businessId: business.id, memoryId: memory.id },
+        body: { action: "businesses.memory.forget", businessId: business.id, memoryId: memory.id, ...(workspace ? { scope: "workspace" } : {}) },
       });
       if (error || data?.error) {
         if (isReadyError(data, error)) { noteBackendGap(); return; }
         setMemoriesError(data?.error || "Could not forget this fact");
         return;
       }
-      setMemories((prev) => prev.filter((m) => m.id !== memory.id));
+      (workspace ? setWorkspaceNotes : setMemories)((prev) => prev.filter((m) => m.id !== memory.id));
       notify?.("Forgotten", "success");
     } catch {
       setMemoriesError("Could not forget this fact");
@@ -276,6 +283,17 @@ export function BusinessWorkspace({
   }, [business?.id, current?.name, confirmAction]);
 
   const settings = current?.settings || effectiveSettings();
+  const memoryRow = (memory, workspace) => (
+    <li key={memory.id || memory.memory_key} className="business-memory-row">
+      <div style={{ minWidth: 0 }}>
+        <span className="business-memory-cat">{memoryLabel(memory)}</span>
+        <p>{memory.content}</p>
+      </div>
+      <button type="button" className="jd-icon-circle" aria-label={workspace ? "Forget this workspace note everywhere" : "Forget this fact"} title="Forget" onClick={() => void forgetFact(memory, workspace)}>
+        <Trash2 size={15} />
+      </button>
+    </li>
+  );
 
   return (
     <section className="jd-hub business-workspace" aria-labelledby="jd-business-workspace-title">
@@ -467,18 +485,19 @@ export function BusinessWorkspace({
               <p style={{ fontSize: 12, color: "var(--jd-muted)", margin: 0 }}>Nothing remembered yet. Save a fact below, or tell JD to remember something in chat.</p>
             ) : (
               <ul className="business-memory-list">
-                {memories.map((memory) => (
-                  <li key={memory.id || memory.memory_key} className="business-memory-row">
-                    <div style={{ minWidth: 0 }}>
-                      <span className="business-memory-cat">{memory.category || "business_context"}{memory.confidence && memory.confidence !== "confirmed" ? ` · ${memory.confidence}` : ""}</span>
-                      <p>{memory.content}</p>
-                    </div>
-                    <button type="button" className="jd-icon-circle" aria-label="Forget this fact" title="Forget" onClick={() => void forgetFact(memory)}>
-                      <Trash2 size={15} />
-                    </button>
-                  </li>
-                ))}
+                {memories.map((memory) => memoryRow(memory, false))}
               </ul>
+            )}
+            {workspaceNotes.length > 0 && (
+              <section className="business-memory-workspace" aria-labelledby="business-memory-workspace-title">
+                <h3 id="business-memory-workspace-title" className="business-memory-subhead">Workspace notes JD also uses here</h3>
+                <p style={{ fontSize: 12, color: "var(--jd-muted)", lineHeight: 1.6, margin: 0 }}>
+                  Saved outside any business. Notes that name another business stay out of this business&apos;s chats.
+                </p>
+                <ul className="business-memory-list">
+                  {workspaceNotes.map((memory) => memoryRow(memory, true))}
+                </ul>
+              </section>
             )}
             <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
               <textarea

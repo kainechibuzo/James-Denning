@@ -154,6 +154,8 @@
 .business-memory-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--jd-border);border-radius:6px}
 .business-memory-row p{margin:4px 0 0;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .business-memory-cat{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--jd-muted)}
+.business-memory-workspace{display:flex;flex-direction:column;gap:8px}
+.business-memory-subhead{margin:4px 0 0;font-size:13px;font-weight:700;line-height:1.4}
 .business-initiative-list li button{transition:background .15s ease}
 .business-initiative-list li button:focus-visible,.business-thread:focus-visible{outline:2px solid var(--jd-brass);outline-offset:2px}
 .business-workspace-more{align-self:flex-start;margin-top:4px;padding:8px 4px;min-height:40px;background:none;border:0;color:var(--jd-muted);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
