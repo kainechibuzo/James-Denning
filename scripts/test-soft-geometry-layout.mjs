@@ -196,7 +196,7 @@ try{for(const width of [360,393,1280]){
     };
   });
   assert.deepEqual(businessPage.backs,['All businesses'],`${width}px business page: exactly one way back`);
-  assert.deepEqual(businessPage.actions,['Memory','Settings'],'the header actions say what they do');
+  assert.deepEqual(businessPage.actions,['Cloud','Memory','Settings'],'the header actions say what they do');
   assert.equal(businessPage.ornaments,0,'no orphaned ornament under the header');
   assert.deepEqual(businessPage.avatar,{radius:'50%',beside:true,left:true},'the initials are a circle beside the business name');
   assert.deepEqual(businessPage.side,{border:'0px',radius:'36px',ring:true},'the chats panel is a ring-edged oval, not a bordered box');
@@ -209,6 +209,33 @@ try{for(const width of [360,393,1280]){
   assert.equal(businessPage.greeting,false,'no second home-screen greeting inside the business page');
   assert.ok(businessPage.scrollers.every(c=>/jd-hub|jd-scroll/.test(c)),`${width}px business page: no box scrolls inside the page (${businessPage.scrollers})`);
   if(width>=1101)assert.ok(businessPage.pageScroll[0]<=businessPage.pageScroll[1]+1,`desktop business page fits one screen (${businessPage.pageScroll})`);
+
+  // JD Cloud (December 2026): the business's own data opens in place of the
+  // chats, ring-edged and tappable at every width, then hands the page back.
+  await page.getByRole('button',{name:"JD Cloud: this business's data"}).click();
+  await page.locator('.jd-cloud-scroll tbody tr').nth(1).waitFor();
+  await audit('jd-cloud');
+  const cloud=await page.evaluate(()=>{
+    const style=e=>getComputedStyle(e),box=e=>e.getBoundingClientRect();
+    const visible=e=>e.offsetParent!==null&&box(e).width>0;
+    const panel=document.querySelector('.jd-cloud-table'),usage=document.querySelector('.jd-cloud-usage');
+    return{
+      title:document.querySelector('.jd-cloud h1')?.textContent.trim(),
+      panel:{border:style(panel).borderTopWidth,ring:/inset/.test(style(panel).boxShadow)},
+      usage:{border:style(usage).borderTopWidth,ring:/inset/.test(style(usage).boxShadow)},
+      small:[...document.querySelectorAll('.jd-cloud button,.jd-cloud input')].filter(visible).filter(e=>box(e).height<43.5).map(e=>`${e.tagName} ${(e.textContent||e.placeholder||'').trim().slice(0,24)} ${Math.round(box(e).height)}px`),
+      muted:document.querySelector('.jd-cloud-scroll tbody tr:nth-child(2)')?.className,
+      chatsHidden:style(document.querySelector('.business-workspace-grid')).display==='none',
+    };
+  });
+  assert.equal(cloud.title,"Lagoon Digital Studio's data",'JD Cloud names the business it belongs to');
+  assert.deepEqual(cloud.panel,{border:'0px',ring:true},'the table panel edge is a hairline ring, not a border');
+  assert.deepEqual(cloud.usage,{border:'0px',ring:true},'the usage strip edge is a hairline ring');
+  assert.deepEqual(cloud.small,[],`${width}px JD Cloud: every control is at least 44 px tall`);
+  assert.equal(cloud.muted,'is-muted','an opted-out contact is shown muted');
+  assert.ok(cloud.chatsHidden,'the chats step aside while JD Cloud is open');
+  await page.locator('.jd-cloud-header').getByRole('button',{name:'Chats'}).click();
+  await page.locator('.business-workspace-chat').waitFor();
   await page.getByRole('button',{name:'All businesses',exact:true}).click();
   await page.locator('.jd-business-row').first().waitFor();
 
@@ -230,7 +257,7 @@ try{for(const width of [360,393,1280]){
   await unavailable.waitFor();
   assert.match(await unavailable.innerText(),/waiting for its database update, which hasn't been applied yet/);
   assert.doesNotMatch(await unavailable.innerText(),/server update/);
-  assert.ok(await page.locator('.jd-specialist-hire').evaluateAll(buttons=>buttons.length===8&&buttons.every(b=>b.disabled)),'Hire waits for the update');
+  assert.ok(await page.locator('.jd-specialist-hire').evaluateAll(buttons=>buttons.length===9&&buttons.every(b=>b.disabled)),'Hire waits for the update');
   const recheck=await unavailable.getByRole('button',{name:'Check again'}).evaluate(b=>{const r=b.getBoundingClientRect();return{height:r.height,right:r.right};});
   assert.ok(recheck.height>=36&&recheck.right<=width,`${width}px Check again is on screen and tappable: ${JSON.stringify(recheck)}`);
   await audit('specialists-unavailable');
@@ -238,7 +265,7 @@ try{for(const width of [360,393,1280]){
   await unavailable.getByRole('button',{name:'Check again'}).click();
   await unavailable.waitFor({state:'detached'});
   await page.locator('.jd-hire-card').nth(2).waitFor();
-  assert.equal(await page.locator('.jd-specialist-card').count(),8,'all eight specialists can be hired');
+  assert.equal(await page.locator('.jd-specialist-card').count(),9,'all nine specialists can be hired');
   assert.deepEqual(await page.locator('.jd-hire-status').allInnerTexts(),['Working now','Daily cap reached','Paused'],'each hire says what it is doing');
   assert.match(await page.locator('.jd-hire-card').nth(1).innerText(),/Resumes (tomorrow at|in) /,'a capped hire says when it resumes');
   const hireButtons=await page.locator('.jd-specialist-hire').evaluateAll(buttons=>buttons.map(b=>({name:b.getAttribute('aria-label'),height:b.getBoundingClientRect().height})));

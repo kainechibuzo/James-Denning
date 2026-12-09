@@ -1,3 +1,19 @@
+## December 2026: Outreach agent, live web search and JD Cloud
+
+These go live in four steps after the pull request is merged:
+
+1. **Approve the three database migrations** (JD applies them after you say yes):
+   - `20261209100000_jd_outreach_specialist_role.sql` (the ninth specialist);
+   - `20261209101000_jd_agent_web_search.sql` (the search allowance and its record);
+   - `20261209102000_jd_cloud_business_data.sql` (JD Cloud).
+2. **Run the functions deploy**: Actions → **JD Production Functions Direct Release** → Run workflow.
+3. **Add the SerpAPI key**: Supabase → Project Settings → Edge Functions → Secrets → `SERPAPI_API_KEY`.
+   Optionally set `JD_WEB_SEARCH_PLATFORM_DAILY_LIMIT` to fit your SerpAPI plan (Free: 8, Starter: 30, Developer: 160).
+   Never paste the key into chat.
+4. **To send outreach email**, a business verifies its domain in Resend and connects Resend in JD (Connectors → Resend) with a sending API key.
+
+Details: `docs/outreach-and-search.md` and `docs/jd-cloud/README.md`. The Supabase for Platforms application (JD Cloud phase 3) is drafted in `docs/jd-cloud/supabase-for-platforms-application.md`; it is not sent yet.
+
 ## Bundled JD random secrets (single setting)
 
 The random worker-authentication strings and OAuth encryption key are now read from one Supabase Edge Function secret named `JD_SECRETS_JSON`. Set its value to the complete JSON object generated for this project. The same JSON object is used as the single JD credential secret in GitHub Actions. The code extracts each named value at runtime; do not commit the JSON file or individual values.

@@ -63,6 +63,9 @@ jobs:
       - name: Test Businesses hub and planned-business set-up
         run: npm run test:businesses
 
+      - name: Test JD Cloud business data, outreach email and live web search
+        run: npm run test:cloud
+
       - name: Test production Edge Function source catch-up planner
         run: node --test scripts/test-jd-edge-function-sync.mjs
 
@@ -221,7 +224,7 @@ jobs:
         run: deno test --node-modules-dir=auto --allow-env=JD_SKILLS_ENABLED supabase/functions/_shared/jd-agent-runtime.test.ts
 
       - name: Test approved specialist runs follow their brief
-        run: deno test --node-modules-dir=auto supabase/functions/_shared/jd-specialist-executor.test.ts
+        run: deno test --node-modules-dir=auto supabase/functions/_shared/jd-specialist-executor.test.ts supabase/functions/_shared/jd-specialist-search.test.ts
 
       - name: Test JD streamed response parsing and continuation
         run: deno test --node-modules-dir=auto supabase/functions/_shared/jd-agent-stream.test.ts

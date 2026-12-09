@@ -103,6 +103,31 @@ try{for(const width of [320,393,1280]){
    await page.locator(selector).getByRole('button',{name:/^Back/}).click();
    if(label==='Review Centre')await page.evaluate(()=>{window.__pendingReview=false;});
   }
+  // JD Cloud (December 2026): a business's data screen and its row editor
+  // meet AA in both themes and draw no frames in the dark.
+  await page.evaluate(()=>{window.__businessPickerFixture=true;});
+  await navigate('Businesses');
+  await page.getByRole('button',{name:'Open workspace: NaijaHaul Logistics'}).click();await page.locator('.business-workspace').waitFor();
+  await page.getByRole('button',{name:"JD Cloud: this business's data"}).click();await page.locator('.jd-cloud-scroll tbody tr').nth(1).waitFor();
+  await check('jd-cloud');
+  await page.getByRole('button',{name:'Add contact'}).click();await page.locator('.jd-cloud-dialog').waitFor();
+  await check('jd-cloud-row-editor');
+  await page.locator('.jd-cloud-dialog').getByRole('button',{name:'Cancel'}).click();
+  await page.locator('.jd-cloud-header').getByRole('button',{name:'Chats'}).click();await page.locator('.business-workspace-chat').waitFor();
+  await page.evaluate(()=>{window.__businessPickerFixture=false;});
+  // The Outreach kit under an Outreach agent's report, and its send dialog.
+  await page.evaluate(()=>{window.__outreachFixture=true;});
+  await navigate('Conversation history');await page.getByRole('button',{name:'Saved operations conversation'}).click();
+  await page.locator('.jd-outreach').waitFor();
+  await check('outreach-kit');
+  await page.locator('.jd-outreach').getByRole('tab',{name:/Posts/}).click();await check('outreach-kit-posts');
+  await page.locator('.jd-outreach').getByRole('tab',{name:/Emails/}).click();
+  await page.getByRole('button',{name:'Send first email from your email'}).click();await page.locator('.jd-outreach-dialog[open]').waitFor();
+  await check('outreach-send-dialog');
+  await page.locator('.jd-outreach-dialog').getByRole('button',{name:'Close'}).click();
+  await page.evaluate(()=>{window.__outreachFixture=false;});
+  // Back to a fresh chat, the state the rest of this audit starts from.
+  await navigate('Conversation history');await page.locator('.jd-history-create').click();await page.locator('.jd-compose').waitFor();
   await navigate('Conversation history');await page.locator('.jd-history-page-list button').waitFor();await check('conversation-history');
   assert.equal(await page.locator('.jd-compose').count(),0,'history is a page, not a second rail');
   await page.getByRole('searchbox',{name:'Search conversations'}).fill('not found');await check('history-empty-search');

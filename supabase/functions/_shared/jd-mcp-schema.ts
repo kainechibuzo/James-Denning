@@ -33,6 +33,12 @@ export function jsonSchemaToZod(input: unknown): any {
   let result: any;
   switch (schema.type) {
     case "object": {
+      // An object with no declared properties is free-form (a JD Cloud row,
+      // a connected tool's arguments): keep its keys instead of stripping them.
+      if (!schema.properties && schema.additionalProperties !== false) {
+        result = z.record(z.string(), z.unknown());
+        break;
+      }
       const properties = asObject(schema.properties);
       const required = new Set(Array.isArray(schema.required) ? schema.required.filter((v): v is string => typeof v === "string") : []);
       const shape: Record<string, any> = {};

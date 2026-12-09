@@ -19,12 +19,13 @@ const effects: Record<string, {effect:string; boundary:string}> = {
   submit_workspace_settings_for_review: {effect:"approval_request",boundary:"Saves an exact settings proposal only. Human approval and explicit application in Review Centre are separate; never approves its own request or claims settings changed on submission."},
   plan_workspace_settings_changes: {effect:"preview_only",boundary:"Reads settings and prepares a proposal; does not apply it."},
   remember_business_fact: {effect:"saved_internal_record",boundary:"May save confirmed business context. Not a draft approval and not proof of a real-world action; never store secrets."},
+  create_business_cloud_rows: {effect:"saved_internal_record",boundary:"May save rows to the business's own JD Cloud tables (for example contacts). Saving is not contacting anyone; opted-out contacts stay opted out and outreach still needs the owner's approval per batch."},
   create_operational_setup_tasks: {effect:"saved_internal_record",boundary:"May save task records. Per-task approval requirements apply to later actions; saving a task does not complete that activity."},
   submit_organisation_blueprint_for_review: {effect:"approval_request",boundary:"May save a proposal and request review. Does not create departments; approval and successful provisioning are separate."},
   submit_workforce_proposal_for_review: {effect:"approval_request",boundary:"Saves an individual AI employee or drafted AI team proposal for owner review. Approval records the decision only; it does not activate employees, create team instances, grant tools/connectors or enable billing."},
   create_business_document_draft: {effect:"private_document_draft",boundary:"Only on an explicit file request. Saves a private draft; never sends or publishes it."},
   call_connected_mcp_tool: {effect:"connector_dependent",boundary:"Discover first. Read-only calls may execute; write-capable calls request approval. Check execution evidence after approval, never treat an approval as execution."},
-  delegate_to_specialist_agent: {effect:"workforce_orchestration",boundary:"Returns one bounded reasoning-only specialist report inside the conversation. The specialist has no tools, approvals, hiring, spending or deployment authority, and JD verifies the report independently."},
+  delegate_to_specialist_agent: {effect:"workforce_orchestration",boundary:"Returns one bounded specialist report inside the conversation. The specialist has no tools, approvals, hiring, spending or deployment authority; for market research, strategy and outreach JD runs a few live web searches first and the report cites them. Search snippets are leads to confirm, not verified facts, and JD verifies the report independently."},
   deploy_specialist_workforce: {effect:"workforce_orchestration",boundary:"Runs bounded read-only specialist assignments inside the conversation. Specialists cannot approve, hire, spend, deploy or create agents, and every deliverable requires independent JD verification before completion. Release-gated."},
   propose_agent_definition: {effect:"saved_internal_record",boundary:"Saves a validated specialist proposal as an immutable registry draft for independent human review. Not evaluated, published, executable, hireable or billable."},
 };
@@ -36,6 +37,7 @@ const readers = new Set([
   "get_attendance_snapshot", "get_recent_announcements", "get_workspace_settings_catalogue",
   "list_connected_mcp_tools", "list_pending_approvals", "list_workspace_apps", "read_workspace_app",
   "search_connected_repository_code", "read_connected_repository_file",
+  "get_business_cloud_data",
 ]);
 export function capabilityEffect(name:string) {
   if (Object.hasOwn(effects,name)) return effects[name];

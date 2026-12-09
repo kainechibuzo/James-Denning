@@ -1,9 +1,11 @@
-import React, { useState } from "react";
+import React, { Suspense, lazy, useState } from "react";
 import { Download } from "lucide-react";
 import { renderMessageContent } from "./chat-renderers.jsx";
-import { formatSpecialistTime, specialistCostText, specialistCoverageText } from "./agent-recommendations.mjs";
+import { formatSpecialistTime, specialistCostText, specialistCoverageText, specialistScopeText } from "./agent-recommendations.mjs";
 
 const known = (value) => value != null && value !== "" && Number.isFinite(Number(value));
+// The Outreach agent's send-and-share panel loads only under its reports.
+const OutreachKit = lazy(() => import("../outreach/OutreachKit.jsx").then((module) => ({ default: module.OutreachKit })));
 
 /**
  * A specialist's full report in the chat. It uses the roster name and badge
@@ -13,7 +15,7 @@ const known = (value) => value != null && value !== "" && Number.isFinite(Number
  * charging is switched off). The report downloads as a PDF; the PDF writer
  * loads only then.
  */
-export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) {
+export function SpecialistReport({ agent, usage = null, onOpenPreview = null, businessId = null, businesses = null }) {
   const [download, setDownload] = useState("idle");
   const seconds = known(usage?.elapsed_seconds) ? usage.elapsed_seconds : agent.seconds;
   const cost = specialistCostText({
@@ -23,7 +25,7 @@ export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) 
   });
   const facts = [
     specialistCoverageText(agent.coverage),
-    agent.scope === "reasoning_only_no_tools" ? "Reasoning only: no outside research and no actions taken" : "Scope recorded by JD",
+    specialistScopeText(agent) || "Scope recorded by JD",
     known(seconds) ? `${formatSpecialistTime(seconds)} of specialist time` : "",
     cost,
   ].filter(Boolean);
@@ -51,6 +53,23 @@ export function SpecialistReport({ agent, usage = null, onOpenPreview = null }) 
         </span>
       </div>
       <div className="jd-agent-deliverable-body">{renderMessageContent(agent.report)}</div>
+      {agent.sources?.length > 0 && (
+        <details className="jd-agent-sources">
+          <summary>Sources ({agent.sources.length})</summary>
+          <ol>
+            {agent.sources.map((source) => (
+              <li key={source.n} value={source.n}>
+                <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {agent.roleId === "outreach_specialist" && (
+        <Suspense fallback={<p className="jd-agent-deliverable-foot" role="status">Loading the outreach kit…</p>}>
+          <OutreachKit agent={agent} businessId={businessId} businesses={businesses} />
+        </Suspense>
+      )}
       <div className="jd-agent-deliverable-foot">{facts.join(" · ")}</div>
       {download === "failed" && <p className="jd-agent-deliverable-error" role="alert">The PDF couldn't be made. Try again.</p>}
     </section>

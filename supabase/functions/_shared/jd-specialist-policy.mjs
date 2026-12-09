@@ -104,6 +104,18 @@ export const SPECIALIST_ROLES = Object.freeze([
       /\b(test plan|quality assurance|qa review|acceptance criteria|regression test|edge cases|release readiness|verification matrix|test coverage)\b/i,
     ],
   }),
+  Object.freeze({
+    id: "outreach_specialist",
+    name: "Outreach Specialist",
+    displayLabel: "Outreach & Distribution Agent",
+    shortCode: "OR",
+    estMinutes: 30,
+    whenToCall: "Finding prospects, partners and buyers from public sources, cold email and follow-up sequences, WhatsApp and social posts, launch announcements, channel plans and outreach tracking.",
+    whenNotToCall: "Sending or posting anything without the owner's approval, buying contact lists, or contacting people who opted out.",
+    signals: [
+      /\b(outreach|cold emails?|email (?:campaign|sequence|blast)s?|prospect(?:s|ing)?|lead generation|leads? lists?|find (?:new )?(?:customers|clients|buyers|distributors|partners|stockists)|distribution channels?|reach out to|newsletters?|whatsapp (?:broadcast|campaign|messages?)|launch (?:announcement|posts?)|social media posts?|linkedin posts?|influencers?)\b/i,
+    ],
+  }),
 ]);
 
 // Direct lookup, greeting, or single-step status checks where JD must answer
@@ -124,7 +136,7 @@ const DIRECT_HANDLING_PATTERNS = [
  * genuine request that happens to start with a question word ("can you research
  * our pricing?") still routes to specialist work.
  */
-const AGENT_SUBJECT = /\b(agents?|specialists?|ai\s+employees?|workforce|research\s+analyst|finance\s+analyst|business\s+advisor|operations\s+planner|product\s+designer|software\s+engineer|frontend\s+developer|front-end\s+developer|security\s+reviewer|quality\s+assurance)\b/i;
+const AGENT_SUBJECT = /\b(agents?|specialists?|ai\s+employees?|workforce|research\s+analyst|finance\s+analyst|business\s+advisor|operations\s+planner|product\s+designer|software\s+engineer|frontend\s+developer|front-end\s+developer|security\s+reviewer|quality\s+assurance|outreach\s+(?:specialist|agent)|distribution\s+agent)\b/i;
 const CAPABILITY_SHAPE = /\b(what\s+can|what\s+does|what\s+do|how\s+does|how\s+do|who\s+is|who\s+are|tell\s+me\s+about|explain|describe|what\s+is|what\s+are|which\s+(agents?|specialists?)|what\s+tools|capabilit(?:y|ies)|good\s+at|when\s+should\s+i\s+use|sounds?\s+(?:nice|good|interesting|useful)|worth\s+(?:using|it)|is\s+(?:it|that)\s+(?:any\s+)?(?:good|useful|worth))\b/i;
 
 /**
@@ -264,7 +276,7 @@ export const DELIVER_FIRST_POLICY = [
 /**
  * Baked-in system doctrine teaching JD exactly when NOT to call specialists,
  * when one specialist (or a team suggestion) adds a deeper second pass, how the
- * eight built-in specialists map to domains, and how approval/quote/roster
+ * nine built-in specialists map to domains, and how approval/quote/roster
  * gates govern execution. JD's own answer always comes first.
  */
 export const SPECIALIST_DECISION_POLICY = [
@@ -280,6 +292,7 @@ export const SPECIALIST_DECISION_POLICY = [
   "     * software_engineer (Frontend Developer): web and mobile app frontends: screens and routes, user flows, components, screen states, forms, accessibility, offline use and speed on low-end phones, starter code. Backend and database design stay in your own answer.",
   "     * security_reviewer (Security Reviewer): threat models, permissions, tenant isolation, RLS boundaries, secrets and abuse cases.",
   "     * quality_assurance (Quality Assurance Analyst): test plans, regression matrices, edge cases and release acceptance criteria.",
+  "     * outreach_specialist (Outreach Specialist): prospect lists from live web search, cold email and follow-up sequences, WhatsApp and social posts, channel plans and outreach tracking. It drafts; every send goes out only after the owner approves it in JD.",
   "   - For broad objectives spanning several disciplines (for example launching a SaaS product, validating and pricing a new venture, or designing and auditing an operational rollout), cover every discipline yourself in one integrated deliverable. If the user wants help organising the work, you may suggest a small specialist team (2-4 complementary roles) and which part each would deepen, as a suggestion rather than a gate.",
   "2. Respect the exact execution gate before invoking a specialist tool:",
   "   - WHEN AN APPROVED PROPOSAL IS LINKED TO THIS RUN: invoke delegate_to_specialist_agent immediately for that exact authorised specialist role, passing the concrete objective and confirmed workspace context, within the approved time allocation and spend cap. Synthesise and verify the returned specialist report into one accountable JD answer.",
@@ -396,6 +409,15 @@ export const SPECIALIST_OFFERS = Object.freeze({
     "Regression checks",
     "Acceptance criteria",
     "Launch checklist",
+  ]),
+  outreach_specialist: offer("Outreach & Distribution Agent", "a prospect list from live search, an email sequence and ready-to-post messages", [
+    "Who to reach",
+    "Prospect list",
+    "Email sequence",
+    "Posts and messages",
+    "Channel plan and schedule",
+    "Compliance and opt-outs",
+    "Tracking and follow-up",
   ]),
 });
 

@@ -7,6 +7,7 @@ import { runAgent } from "../_shared/jd-agent-runtime.ts";
 import { buildJdVisualWorkspace } from "../_shared/jd-visual-workspace.ts";
 import { getJdSecret } from "../_shared/jd-secrets.ts";
 import { selectJdModel } from "../_shared/jd-agent-routing.ts";
+import { webSearchSettings } from "../_shared/jd-agent-web-search.mjs";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -188,11 +189,13 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     // portfolio columns or businesses simply leave the context empty.
     let businessContext = "";
     let businessModel = "";
+    let businessId: string | null = null;
     if (run.conversation_id) {
       try {
         const { data: convoBiz } = await admin.from("jd_conversations")
           .select("business_id").eq("id", run.conversation_id).eq("school_id", schoolId).maybeSingle();
         if (convoBiz?.business_id) {
+          businessId = String(convoBiz.business_id);
           const { data: biz } = await admin.from("jd_businesses")
             .select("name,industry,settings").eq("id", convoBiz.business_id).eq("school_id", schoolId).maybeSingle();
           if (biz) {
@@ -296,6 +299,9 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       responseStyle: ["concise","balanced","detailed"].includes(run.result_json?.response_style) ? run.result_json.response_style : "balanced",
       executionMode: ["ask","plan","execute"].includes(run.result_json?.execution_mode) ? run.result_json.execution_mode : "execute",
       businessContext: businessContext || undefined,
+      // JD's SerpAPI key and limits for search-enabled specialists (off without a key).
+      webSearch: webSearchSettings((name: string) => Deno.env.get(name)),
+      businessId,
       history,
       context: { admin, schoolId, userId: requestedBy, role: String(profile.role || "member"), conversationId: run.conversation_id || undefined, runId },
       apiKey,

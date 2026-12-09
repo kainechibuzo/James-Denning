@@ -16,6 +16,7 @@ export const HIRE_CADENCES = Object.freeze(["once", "hourly", "every_6_hours", "
 export const HIRE_SPECIALISTS = Object.freeze([
   "business_advisor", "research_analyst", "finance_analyst", "operations_planner",
   "product_designer", "software_engineer", "security_reviewer", "quality_assurance",
+  "outreach_specialist",
 ]);
 export const HIRE_BRIEF_MIN = 20;
 export const HIRE_BRIEF_MAX = 2000;

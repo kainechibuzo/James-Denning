@@ -174,9 +174,31 @@ export function extractAgentDeliverables(events = []) {
       // For the downloaded PDF: the brief it worked from and what came with it.
       ...(typeof result.brief === "string" && result.brief.trim() ? { brief: result.brief.trim().slice(0, 8000) } : {}),
       ...(result.context_supplied && typeof result.context_supplied === "object" ? { context: result.context_supplied } : {}),
+      // Live web search: the numbered pages the report cites, and what search did.
+      ...(reportSources(result.sources).length ? { sources: reportSources(result.sources) } : {}),
+      ...(result.web_search && typeof result.web_search === "object" ? { webSearch: { status: String(result.web_search.status || ""), results: Number(result.web_search.results) || 0 } } : {}),
+      // The Outreach agent's emails, posts and prospects (checked by the server).
+      ...(result.outreach_kit && typeof result.outreach_kit === "object" ? { outreachKit: result.outreach_kit } : {}),
     });
   }
   return found;
+}
+
+/** What a specialist could do, in words: reasoning only, or with live web search. */
+export function specialistScopeText(agent) {
+  if (agent?.scope === "reasoning_with_web_search") {
+    const count = agent.sources?.length || agent.webSearch?.results || 0;
+    return `Used live web search (${count} ${count === 1 ? "source" : "sources"}); no actions taken`;
+  }
+  return agent?.scope === "reasoning_only_no_tools" ? "Reasoning only: no outside research and no actions taken" : "";
+}
+
+// A report's numbered sources: https pages only, at most twelve.
+function reportSources(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((item) => Number.isInteger(item?.n) && typeof item?.url === "string" && /^https:\/\//i.test(item.url))
+    .slice(0, 12)
+    .map((item) => ({ n: item.n, title: String(item.title || item.url).slice(0, 200), url: item.url.slice(0, 500) }));
 }
 
 // The server checks each report against the numbered items in its approved
