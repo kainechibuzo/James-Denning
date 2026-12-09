@@ -86,7 +86,7 @@ test("an older server without hiring explains itself and disables hiring", async
     assert.match(document.querySelector(".jd-specialists-notice").textContent, /needs the latest server update/);
     assert.equal(document.querySelector('[role="alert"]'), null, "an unreleased feature is not an error");
     const buttons = [...document.querySelectorAll(".jd-specialist-hire")];
-    assert.equal(buttons.length, 8);
+    assert.equal(buttons.length, 9, "one Hire button for each of the nine specialists");
     assert.ok(buttons.every((button) => button.disabled));
   } finally { env.cleanup(); }
 });
@@ -113,7 +113,7 @@ test("a missing database update is named as such, and Check again picks up the f
     assert.equal(calls.filter((c) => c.action === "agent.hire.list").length, 2, "Check again asks the server once more");
     assert.equal(document.querySelector(".jd-specialists-notice"), null, "the notice clears once hiring is live");
     const buttons = [...document.querySelectorAll(".jd-specialist-hire")];
-    assert.equal(buttons.length, 8);
+    assert.equal(buttons.length, 9, "one Hire button for each of the nine specialists");
     assert.ok(buttons.every((button) => !button.disabled), "every Hire button is enabled");
   } finally { env.cleanup(); }
 });

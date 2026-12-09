@@ -41,3 +41,18 @@ Deno.test("preserves defaults and object additional-property schemas", () => {
   assertEquals(parsed.limit, 10);
   assertEquals(parsed.extra, "value");
 });
+
+Deno.test("keeps the keys of free-form objects such as JD Cloud rows", () => {
+  const schema = jsonSchemaToZod({
+    type: "object",
+    properties: { rows: { type: "array", minItems: 1, maxItems: 50, items: { type: "object" } }, table: { type: "string" } },
+    required: ["rows"],
+    additionalProperties: false,
+  });
+  const parsed = schema.parse({ rows: [{ name: "Ada Obi", email: "ada@example.ng" }], table: "Contacts" });
+  assertEquals(parsed.rows[0], { name: "Ada Obi", email: "ada@example.ng" });
+  assert(!schema.safeParse({ rows: [] }).success);
+  assert(!schema.safeParse({ rows: ["not an object"] }).success);
+  const strict = jsonSchemaToZod({ type: "object", additionalProperties: false });
+  assert(!strict.safeParse({ extra: true }).success, "an object closed to extra keys stays closed");
+});

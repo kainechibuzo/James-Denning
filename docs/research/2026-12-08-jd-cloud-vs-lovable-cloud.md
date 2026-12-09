@@ -1,6 +1,9 @@
 # JD Cloud vs Lovable Cloud: features, an open-source model, and the gaps JD can use
 
-Research only, 8 December 2026. Nothing here is built. It answers three questions:
+Research, 8 December 2026. **Decided 9 December 2026:** JD Cloud starts with business data
+(built: see `docs/jd-cloud/README.md`); backends for the apps JD builds come later through
+Supabase for Platforms (application drafted in `docs/jd-cloud/supabase-for-platforms-application.md`).
+It answers three questions:
 what Lovable Cloud offers, what JD already runs for a business ("JD Cloud" today),
 and where JD can win. An open-source backend (InsForge) is used as the reference for
 what to borrow.

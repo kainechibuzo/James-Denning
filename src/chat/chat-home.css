@@ -331,3 +331,8 @@
 
         }
 
+/* Live web search: the numbered pages a specialist report cites. */
+.jd-agent-sources{margin:10px 0 0;font-size:12px;line-height:1.55;color:var(--jd-muted)}
+.jd-agent-sources summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--jd-text)}
+.jd-agent-sources ol{margin:0;padding-left:22px;display:grid;gap:4px}
+.jd-agent-sources a{color:var(--jd-text);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}

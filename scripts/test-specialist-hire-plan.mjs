@@ -11,14 +11,16 @@ import {
 } from '../src/specialists/hire-plan.mjs';
 import {describeControlPrompt} from '../src/chat/agent-recommendations.mjs';
 
-test('the roster lists all eight specialists with what they add and an example brief', () => {
-  assert.equal(HIRE_ROSTER.length, 8);
+test('the roster lists all nine specialists with what they add and an example brief', () => {
+  assert.equal(HIRE_ROSTER.length, 9);
   for (const entry of HIRE_ROSTER) {
     assert.ok(entry.label && entry.shortCode && entry.summary, entry.id);
     assert.ok(entry.example.length >= 20 && entry.example.length <= 2000, `${entry.id} example is a valid brief`);
   }
   assert.equal(rosterEntry('software_engineer').label, 'Frontend Developer Agent');
   assert.equal(rosterEntry('research_analyst').summary, 'Market size, competitors, customer segments and pricing benchmarks');
+  assert.equal(rosterEntry('outreach_specialist').label, 'Outreach & Distribution Agent');
+  assert.equal(rosterEntry('outreach_specialist').summary, 'A prospect list from live search, an email sequence and ready-to-post messages');
   assert.deepEqual(CADENCE_OPTIONS.map((o) => o.id), ['once', 'continuous', 'hourly', 'every_6_hours', 'daily', 'weekly']);
   assert.deepEqual(DEFAULTS, {cadence: 'daily', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7});
 });

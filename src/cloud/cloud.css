@@ -1,0 +1,98 @@
+/* JD Cloud: a business's own data. Quiet glass: hairline rings (--qg-ring),
+   never borders; neutral tints; near-opaque dialogs; 44 px controls; tables
+   scroll sideways on phones instead of squeezing. */
+
+.jd-cloud { display: grid; gap: 16px; width: min(1100px, 100%); margin: 0 auto; padding: 4px 0 32px; }
+.jd-cloud-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 16px; align-items: start; }
+.jd-cloud-title h1 { margin: 2px 0 4px; font-family: var(--jd-font-display, 'JD Noto Sans Display', 'Segoe UI', sans-serif); font-size: 26px; font-weight: 400; color: var(--jd-ink-heading, #1b1e24); overflow-wrap: anywhere; }
+.jd-cloud-muted { margin: 0; font-size: 13px; line-height: 1.55; color: var(--jd-ink-muted, #62636b); }
+.jd-cloud-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.jd-cloud-usage { list-style: none; margin: 0; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 8px 20px; border: 0; border-radius: 16px;
+  background: var(--jd-paper-sunk, #f1e9dc); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); font-size: 13px; color: var(--jd-ink-muted, #62636b); }
+.jd-cloud-usage strong { color: var(--jd-ink, #22252b); font-variant-numeric: tabular-nums; }
+
+.jd-cloud-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
+.jd-cloud-tables ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.jd-cloud-table-button { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px;
+  border: 0; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 600; text-align: left;
+  background: transparent; color: var(--jd-ink, #22252b); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-cloud-table-button small { font-weight: 500; color: var(--jd-ink-muted, #62636b); font-variant-numeric: tabular-nums; }
+.jd-cloud-table-button.is-active { background: var(--jd-action, #17191c); color: var(--jd-on-action, #fff); box-shadow: none; }
+.jd-cloud-table-button.is-active small { color: inherit; opacity: 0.85; }
+
+.jd-cloud-table { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 0; border-radius: 18px;
+  background: var(--jd-paper-raised, #fcfaf5); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)), var(--qg-lift, 0 1px 2px rgba(0, 0, 0, 0.04)); }
+.jd-cloud-table-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.jd-cloud-table-head h2 { margin: 0 0 2px; font-size: 18px; font-weight: 600; color: var(--jd-ink-heading, #1b1e24); }
+.jd-cloud-search { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-radius: 999px;
+  background: var(--jd-paper, #f6efe4); box-shadow: var(--qg-ring-strong, inset 0 0 0 1px rgba(34, 37, 43, 0.16)); color: var(--jd-ink-muted, #62636b); }
+.jd-cloud-search input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--jd-ink, #22252b); outline: none; }
+.jd-cloud-search:focus-within { outline: 2px solid var(--jd-brass, #9a7b3f); outline-offset: 2px; }
+.jd-cloud-scroll { overflow-x: auto; border-radius: 12px; box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-cloud-scroll table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.jd-cloud-scroll th { position: sticky; top: 0; padding: 10px 12px; text-align: left; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  white-space: nowrap; color: var(--jd-ink-muted, #62636b); background: var(--jd-paper-sunk, #f1e9dc); }
+.jd-cloud-scroll td { padding: 8px 12px; color: var(--jd-ink, #22252b); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  box-shadow: inset 0 1px 0 var(--jd-hairline-soft, rgba(34, 37, 43, 0.08)); }
+.jd-cloud-scroll tr.is-muted td { color: var(--jd-ink-muted, #62636b); }
+.jd-cloud-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-weight: 600; color: var(--jd-ink, #22252b); text-decoration: underline; text-underline-offset: 2px; text-align: left; }
+.jd-cloud-empty { margin: 0; padding: 18px 4px; font-size: 13.5px; line-height: 1.6; color: var(--jd-ink-muted, #62636b); }
+.jd-cloud-note { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--jd-ink-muted, #62636b); }
+.jd-cloud-note ul { margin: 6px 0 0; padding-left: 18px; }
+.jd-cloud-error { margin: 0; padding: 8px 12px; font-size: 13px; line-height: 1.55; color: var(--jd-ink, #22252b); border: 0; border-radius: 0;
+  box-shadow: inset 2px 0 0 var(--jd-rule-red, #8d2f26); }
+.jd-cloud-callout { margin: 0; padding: 8px 12px; font-size: 13px; line-height: 1.55; color: var(--jd-ink, #22252b); border: 0; border-radius: 0;
+  box-shadow: inset 2px 0 0 var(--jd-brass, #9a7b3f); }
+.jd-cloud-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.jd-cloud-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 16px;
+  border: 0; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
+  background: var(--jd-paper-raised, #fcfaf5); color: var(--jd-ink, #22252b); box-shadow: var(--qg-ring-strong, inset 0 0 0 1px rgba(34, 37, 43, 0.16)); }
+.jd-cloud-button.is-primary { background: var(--jd-action, #17191c); color: var(--jd-on-action, #fff); box-shadow: none; }
+.jd-cloud-button.is-quiet { background: transparent; }
+.jd-cloud-button.is-danger { background: transparent; color: var(--jd-ink, #22252b); box-shadow: inset 0 0 0 2px var(--jd-rule-red, #8d2f26); }
+.jd-cloud-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.jd-cloud-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--jd-ink, #22252b); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-cloud-icon:disabled { opacity: 0.45; cursor: not-allowed; }
+:is(.jd-cloud-button, .jd-cloud-icon, .jd-cloud-link, .jd-cloud-table-button):focus-visible,
+.jd-cloud-field :is(input, select, textarea):focus-visible { outline: 2px solid var(--jd-brass, #9a7b3f); outline-offset: 2px; }
+
+.jd-cloud-dialog { width: min(560px, calc(100vw - 24px)); max-height: min(90dvh, 860px); padding: 0; border: 0; border-radius: 20px; overflow: auto;
+  background: var(--jd-paper-raised, #fcfaf5); color: var(--jd-ink, #22252b);
+  box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)), 0 24px 64px rgba(0, 0, 0, 0.24); }
+.jd-cloud-dialog.is-wide { width: min(760px, calc(100vw - 24px)); }
+.jd-cloud-dialog::backdrop { background: rgba(18, 22, 28, 0.5); }
+.jd-cloud-dialog-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; background: var(--jd-paper-raised, #fcfaf5); }
+.jd-cloud-dialog-head h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--jd-ink-heading, #1b1e24); }
+.jd-cloud-dialog-body { padding: 4px 18px 18px; }
+.jd-cloud-form { display: grid; gap: 14px; }
+.jd-cloud-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.jd-cloud-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--jd-ink, #22252b); }
+.jd-cloud-field :is(input, select, textarea) { width: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border: 0; border-radius: 12px;
+  font: inherit; font-size: 14px; font-weight: 400; color: var(--jd-ink, #22252b); background: var(--jd-paper, #f6efe4);
+  box-shadow: var(--qg-ring-strong, inset 0 0 0 1px rgba(34, 37, 43, 0.16)); }
+.jd-cloud-field textarea { resize: vertical; line-height: 1.55; }
+.jd-cloud-columns { display: grid; gap: 10px; margin: 0; padding: 12px; border: 0; border-radius: 14px; box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-cloud-columns legend { padding: 0 4px; font-size: 13px; font-weight: 650; color: var(--jd-ink, #22252b); }
+.jd-cloud-column-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 2fr) auto; gap: 8px; align-items: end; }
+.jd-cloud-map { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+.jd-cloud-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.jd-cloud-spacer { flex: 1 1 auto; }
+
+@media (max-width: 760px) {
+  .jd-cloud-header { grid-template-columns: minmax(0, 1fr); }
+  .jd-cloud-grid { grid-template-columns: minmax(0, 1fr); }
+  .jd-cloud-tables ul { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  .jd-cloud-table-button { width: auto; white-space: nowrap; }
+  .jd-cloud-column-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .jd-cloud-actions .jd-cloud-button { flex: 1 1 auto; }
+}
+
+/* The workspace's input rule (site-design.css) sets 42 px; JD Cloud's
+   controls keep 44 px tap targets, and the search field sits flush in its pill. */
+.jd-cloud.jd-cloud :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) { min-height: 44px; }
+.jd-cloud.jd-cloud .jd-cloud-search input[type='search']:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']) {
+  background: transparent !important; border-radius: 0 !important; box-shadow: none; padding: 0;
+}

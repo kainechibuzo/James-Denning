@@ -4,7 +4,7 @@
 // job status (execution.job.status: the same record the chat restores a
 // report from) or from a report already open in a chat.
 // Pure functions; no network.
-import { extractAgentDeliverables, formatSpecialistTime, specialistCostText, specialistCoverageText } from "../chat/agent-recommendations.mjs";
+import { extractAgentDeliverables, formatSpecialistTime, specialistCostText, specialistCoverageText, specialistScopeText } from "../chat/agent-recommendations.mjs";
 
 export const NO_REPORT_MESSAGE = "This run didn't return a report to download. Open its chat for what it did.";
 
@@ -54,6 +54,7 @@ export function contextLine(context) {
   if (count(context.conversation_messages)) parts.push(plural(context.conversation_messages, "chat message"));
   if (count(context.earlier_reports)) parts.push(plural(context.earlier_reports, "earlier report"));
   if (context.notes === true) parts.push("notes from JD");
+  if (count(context.web_results)) parts.push(plural(context.web_results, "live web search result"));
   return parts.length ? capitalise(listOf(parts)) : "The brief alone";
 }
 
@@ -83,6 +84,8 @@ export function reportFileName(parts, when) {
 const reasoningNote = (label) => `Written by the ${label}, an AI specialist in James-Denning, from the brief and the context listed above. `
   + "It didn't browse the web, contact anyone or take any action, so check figures and facts, especially any marked \"(confirm)\", before relying on them.";
 const generalNote = (label) => `Written by the ${label}, an AI specialist in James-Denning. Check figures and facts before relying on them.`;
+const searchNote = (label) => `Written by the ${label}, an AI specialist in James-Denning, from the brief, the context listed above and live web search results (cited as [S1], [S2] and so on). `
+  + "It didn't contact anyone or take any action. Search snippets are leads, not checked facts, so confirm figures and facts before relying on them.";
 
 function parseResult(toolOutput) {
   try {
@@ -96,8 +99,15 @@ function parseResult(toolOutput) {
 // Which part of a run a report title names, short enough for a file name.
 const partForFile = (part) => (part || "").replace(/ \u00b7 .*$/, "");
 
+/** The report with its numbered web sources listed at the end, as the report cites them. */
+export function reportWithSources(report, sources) {
+  const list = (Array.isArray(sources) ? sources : []).filter((item) => Number.isInteger(item?.n) && typeof item?.url === "string");
+  if (!list.length) return report;
+  return `${String(report || "").trimEnd()}\n\n## Sources\n${list.map((item) => `- [S${item.n}] ${String(item.title || item.url).replace(/\s+/g, " ").trim()}: ${item.url}`).join("\n")}`;
+}
+
 function specialistDocument({ agent, result, facts, subtitle, brief, now, when, filePart = "" }) {
-  const notes = [agent.scope === "reasoning_only_no_tools" ? reasoningNote(agent.label) : generalNote(agent.label)];
+  const notes = [agent.scope === "reasoning_only_no_tools" ? reasoningNote(agent.label) : agent.scope === "reasoning_with_web_search" ? searchNote(agent.label) : generalNote(agent.label)];
   return {
     doc: {
       eyebrow: "Specialist report",
@@ -106,7 +116,7 @@ function specialistDocument({ agent, result, facts, subtitle, brief, now, when, 
       facts: facts.filter((fact) => fact[1]),
       briefLabel: "Brief",
       brief: approvedBrief(result.brief) || brief || "",
-      body: agent.report,
+      body: reportWithSources(agent.report, agent.sources),
       notes,
       footer: [agent.label, agent.part].filter(Boolean).join(" \u00b7 "),
       subject: "Specialist report",
@@ -174,7 +184,7 @@ export function runReportDocument(run, status, { title = "", source = "", now = 
         ["Specialist time", seconds !== null ? formatSpecialistTime(seconds) : ""],
         ["Cost", specialistCostText({ amountMinor: agent.amountMinor, currency: agent.currency, ...(typeof charging === "boolean" ? { chargingEnabled: charging } : {}) })],
         ["Covers", specialistCoverageText(agent.coverage)],
-        ["Scope", agent.scope === "reasoning_only_no_tools" ? "Reasoning only: no outside research and no actions taken" : ""],
+        ["Scope", specialistScopeText(agent)],
         ["Context", contextLine(result.context_supplied)],
         ["Downloaded", when(now)],
       ],
@@ -204,7 +214,7 @@ export function chatReportDocument(agent, usage = null, { now = new Date(), time
       ["Specialist time", seconds !== null ? formatSpecialistTime(seconds) : ""],
       ["Cost", cost],
       ["Covers", specialistCoverageText(agent.coverage)],
-      ["Scope", agent.scope === "reasoning_only_no_tools" ? "Reasoning only: no outside research and no actions taken" : ""],
+      ["Scope", specialistScopeText(agent)],
       ["Context", contextLine(agent.context)],
       ["Downloaded", formatWhen(now, { timeZone })],
     ],

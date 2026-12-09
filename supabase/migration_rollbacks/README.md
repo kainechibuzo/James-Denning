@@ -22,3 +22,6 @@ Never run a rollback automatically. Inspect the paired forward migration, curren
 - `20261208090000_jd_specialist_hire_continuous.rollback.sql`
 - `20261208200000_jd_specialist_run_report_downloads.rollback.sql`
 - `20261208210000_jd_specialist_hire_previous_report.rollback.sql`
+- `20261209100000_jd_outreach_specialist_role.rollback.sql`
+- `20261209101000_jd_agent_web_search.rollback.sql`
+- `20261209102000_jd_cloud_business_data.rollback.sql`

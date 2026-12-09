@@ -4,7 +4,7 @@
 // right, a business memory panel and per-business settings — all honest when
 // the business backend (jd-automation businesses.*) or the portfolio migration
 // is not applied: the workspace says so instead of fabricating state.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Briefcase,
@@ -12,6 +12,7 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  Database,
   FolderKanban,
   Plus,
   RefreshCw,
@@ -23,6 +24,9 @@ import { ChatHome } from "../chat/ChatHome.jsx";
 import { useConfirm } from "../contexts/confirm.jsx";
 import { invokeWithRetry } from "../lib/edge-invoke.mjs";
 import { supabase } from "../supabaseClient.js";
+
+// JD Cloud (the business's own data) loads only when it is opened.
+const CloudPanel = lazy(() => import("../cloud/CloudPanel.jsx").then((module) => ({ default: module.CloudPanel })));
 
 const BACKEND_NOTE =
   "The business backend isn't enabled on this server yet. Apply the pending business portfolio migration, then retry.";
@@ -90,6 +94,8 @@ export function BusinessWorkspace({
   const [projectsError, setProjectsError] = useState("");
 
   const [memoryOpen, setMemoryOpen] = useState(false);
+  // "work" shows the chats; "cloud" shows the business's JD Cloud data instead.
+  const [view, setView] = useState("work");
   const [memories, setMemories] = useState([]);
   const [memoriesLoading, setMemoriesLoading] = useState(false);
   const [memoriesError, setMemoriesError] = useState("");
@@ -288,6 +294,11 @@ export function BusinessWorkspace({
             </div>
           </div>
           <div className="jd-hub-actions business-workspace-actions">
+            <button type="button" className={"jd-chip business-workspace-action" + (view === "cloud" ? " is-active" : "")} aria-label="JD Cloud: this business's data"
+              aria-pressed={view === "cloud"} title="Contacts and tables this business keeps in JD Cloud" onClick={() => setView((current) => (current === "cloud" ? "work" : "cloud"))} disabled={!backendReady}>
+              <Database size={15} aria-hidden="true" />
+              <span>Cloud</span>
+            </button>
             <button type="button" className="jd-chip business-workspace-action" aria-label="Business memory" title="What JD remembers about this business" onClick={() => setMemoryOpen(true)}>
               <Brain size={15} aria-hidden="true" />
               <span>Memory</span>
@@ -305,7 +316,13 @@ export function BusinessWorkspace({
           </div>
         )}
 
-        <div className="business-workspace-grid">
+        {view === "cloud" && current && (
+          <Suspense fallback={<p role="status" style={{ fontSize: 13, color: "var(--jd-ink-muted, #62636b)" }}>Opening JD Cloud…</p>}>
+            <CloudPanel business={current} onClose={() => setView("work")} />
+          </Suspense>
+        )}
+        {/* Hidden, not unmounted, while JD Cloud is open: the chat keeps its place. */}
+        <div className="business-workspace-grid" style={view === "cloud" ? { display: "none" } : undefined}>
           <aside className="business-workspace-side" aria-label="Business threads and initiatives">
             <div className="business-workspace-side-head">
               <h2>Chats</h2>

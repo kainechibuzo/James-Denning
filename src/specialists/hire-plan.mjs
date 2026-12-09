@@ -72,6 +72,7 @@ export const SPECIALIST_EXAMPLES = Object.freeze({
   software_engineer: "Turn our attendance app idea into screens, components and starter code a developer can build from.",
   security_reviewer: "Review how we collect and store customer data and list the risks to fix first.",
   quality_assurance: "Write a test plan and launch checklist for our new mobile app release.",
+  outreach_specialist: "Find 20 logistics buyers in Lagos and write the first email, two follow-ups and a WhatsApp post to reach them.",
 });
 
 export const HIRE_ROSTER = Object.freeze(SPECIALISTS.map((spec) => Object.freeze({

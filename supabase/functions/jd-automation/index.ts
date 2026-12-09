@@ -2,6 +2,7 @@ import { recordChatSubmission } from "../_shared/jd-chat-submission.mjs";
 import { handleChatAttachment } from "../_shared/jd-chat-attachments-service.ts";
 import { handleProjects } from "../_shared/jd-projects-service.ts";
 import { handleBusinesses } from "../_shared/jd-businesses-service.ts";
+import { handleCloud, handleOutreach } from "../_shared/jd-cloud-service.ts";
 import { upsertJdBusinessMemory } from "../_shared/jd-memory-upsert.mjs";
 import { handleAgentRegistry } from "../_shared/jd-agent-registry-service.ts";
 import { handleSkills } from "../_shared/jd-skills-service.ts";
@@ -76,6 +77,10 @@ Deno.serve(async (req) => {
  if(typeof payload.action==="string"&&payload.action.startsWith("chat.attachment."))return handleChatAttachment({payload,admin,profile,actorId:authData.user.id,json});
  if(typeof payload.action==="string"&&payload.action.startsWith("projects."))return handleProjects({payload,admin,profile,actorId:authData.user.id,json});
  if(typeof payload.action==="string"&&payload.action.startsWith("businesses."))return handleBusinesses({payload,admin,profile,actorId:authData.user.id,json});
+ // JD Cloud: a business's own tables and contacts; outreach email through the
+ // person's own email connector, sent only after they approve each batch.
+ if(typeof payload.action==="string"&&payload.action.startsWith("cloud."))return handleCloud({payload,admin,profile,actorId:authData.user.id,json});
+ if(typeof payload.action==="string"&&payload.action.startsWith("outreach."))return handleOutreach({payload,admin,profile,actorId:authData.user.id,json});
  if(payload.action==="software.agents.preview"){
   if(!hasRole(ADMIN_ROLES,profile.role))return json({error:"Workspace administrator required to design agent teams"},403);
   try{return json({design:buildSaasAgentTeam(payload.project)});}catch{return json({error:"Invalid agent project. Check the explicit requirements and remove credentials; no agents were created."},400);}

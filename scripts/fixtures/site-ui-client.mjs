@@ -44,6 +44,20 @@ const automation={
  'businesses.settings.update':{settings:{defaultMode:'plan',responseStyle:'balanced',approvalMode:'standard',memoryEnabled:true}},
  'businesses.memory.list':{memories:[]},'businesses.memory.save':{memory:{id:'synthetic-memory',content:'Synthetic saved fact.',category:'business_context',confidence:'confirmed'}},
  'businesses.memory.forget':{forgotten:true},
+ // JD Cloud (December 2026): a business's Contacts and one owner-designed
+ // table, with synthetic rows only; nothing here is real business data.
+ 'outreach.email.status':{connected:true,server:'Resend',tool:'send-batch-emails',batchLimit:50},
+ 'cloud.overview':{business:{id:'synthetic-business',name:'Synthetic business'},
+  tables:[
+   {id:'synthetic-contacts',name:'Contacts',system_key:'contacts',description:'People and organisations this business works with or reaches out to.',row_count:2,updated_at:'2026-12-09T08:00:00Z',
+    columns:[{key:'name',label:'Name',type:'text'},{key:'email',label:'Email',type:'email'},{key:'phone',label:'Phone',type:'phone'},{key:'company',label:'Organisation',type:'text'},{key:'status',label:'Status',type:'select',options:['new','contacted','replied','customer','opted_out']},{key:'last_contacted',label:'Last contacted',type:'date'}]},
+   {id:'synthetic-orders',name:'Orders',system_key:null,description:'Synthetic orders.',row_count:0,updated_at:'2026-12-09T08:00:00Z',columns:[{key:'customer',label:'Customer',type:'text'},{key:'amount',label:'Amount',type:'number'}]},
+  ],
+  usage:{rows:2,row_limit:10000,tables:2,table_limit:20,opted_out:1,searches_24h:3,emails_sent_30d:12}},
+ 'cloud.rows.list':{table:{id:'synthetic-contacts',name:'Contacts',system_key:'contacts'},total:2,limit:50,offset:0,rows:[
+  {id:'synthetic-row-1',data:{name:'Ngozi Eze',email:'ngozi@synthetic.test',phone:'+234 803 000 0001',company:'Synthetic Freight',status:'contacted',last_contacted:'2026-12-08'},source:'outreach',updated_at:'2026-12-08T10:00:00Z'},
+  {id:'synthetic-row-2',data:{name:'Bisi Ade',email:'bisi@synthetic.test',company:'Synthetic Stores',status:'opted_out'},source:'manual',updated_at:'2026-12-07T10:00:00Z'},
+ ]},
 };
 const business={overview:{counts:{},pipeline_by_currency:[],revenue_won_by_currency:[],approved_expenses_by_currency:[],weighted_pipeline_by_currency:[],renewals:[],data_notice:'Synthetic empty records, not live metrics.'},list:{items:[]},'health.scorecard':{},'performance.predict':{},'cashflow.analytics':{transactions:[]},'cashflow.reconciliation.list':{rows:[]},'sla.policy.list':{policies:[]},'revenue.analytics':{},'budget.analytics':{budgets:[]},'kpi.trends':{months:[],movement:{},series:{new_opportunities:[],won_opportunities_created:[],resolved_support_cases:[],new_customers:[]},limitations:['Synthetic empty KPI fixture.']},'integration.catalog':{integrations:[],service_checks:[],service_alerts:[]}};
 export const supabase={
@@ -166,6 +180,16 @@ export const supabase={
   if(window.__populatedThemeFixture){
    const populated=name==='jd-automation'?populatedAutomation:name==='jd-business-platform'?populatedBusiness:{};
    if(Object.hasOwn(populated,body.action))return{data:structuredClone(populated[body.action])};
+  }
+  // An Outreach & Distribution Agent report with its kit (synthetic only).
+  if(name==='jd-automation'&&window.__outreachFixture&&body.action==='execution.job.status'&&body.jobId==='synthetic-outreach-job'){
+   const result={agent_id:'jd-specialist-outreach_specialist',agent_role:'outreach_specialist',status:'report_returned',execution_scope:'reasoning_with_web_search',actual_seconds:52,actual_amount_minor:2167,currency:'NGN',
+    report:'## Brief and assumptions\nSynthetic outreach brief for the layout audit.\n\n## 1. Who to reach\nSynthetic logistics buyers in Ikeja [S1].',
+    sources:[{n:1,title:'Synthetic Freight | Contact',url:'https://synthetic-freight.test/contact'}],web_search:{status:'used',results:1},
+    outreach_kit:{version:1,emails:[{label:'First email',subject:'Same-day delivery for {company}',body:'Hi {first_name}, this is a synthetic outreach email for the layout audit.',wait_days:0}],
+     posts:[{channel:'whatsapp',text:'Synthetic WhatsApp post for the layout audit.'},{channel:'x',text:'Synthetic post on X #Lagos'},{channel:'instagram',text:'Synthetic caption #Lagos'}],
+     prospects:[{name:'Synthetic Freight',why:'Ships daily in Ikeja',website:'https://synthetic-freight.test/',email:'hello@synthetic-freight.test',phone:'',city:'Ikeja',source:1}]}};
+   return{data:{job:{id:body.jobId,status:'completed'},run:{id:'synthetic-outreach-run',status:'completed'},steps:[{id:'synthetic-outreach-step',tool_key:'delegate_to_specialist_agent',status:'completed',risk_level:'medium',error_message:null,output_json:{tool_output:JSON.stringify({ok:true,result})}}]}};
   }
   if(name==='jd-automation'&&window.__conversationFixture){
    if(body.action==='submit'&&window.__allowTaskRequest&&body.message.startsWith('Review saved operational task '))return{data:{conversationId:'synthetic-conversation',reply:'Synthetic work request received. No real job was executed.'}};
