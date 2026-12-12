@@ -19,6 +19,9 @@
   /* An eased wash: the alpha falls along a curve, so the tint has no visible edge. */
   --jd-billing-wash:linear-gradient(160deg,oklch(0.91 0.022 85 / .62) 0%,oklch(0.91 0.022 85 / .53) 14%,oklch(0.91 0.022 85 / .41) 28%,oklch(0.91 0.022 85 / .27) 43%,oklch(0.91 0.022 85 / .15) 59%,oklch(0.91 0.022 85 / .06) 76%,oklch(0.91 0.022 85 / 0) 100%);
   --jd-billing-ease:cubic-bezier(.22,1,.36,1);
+  /* A query container can't size itself from its content, so it takes the
+     full width explicitly; a flex parent would otherwise shrink it to 0. */
+  container:jd-billing/inline-size;width:100%;
   max-width:1120px;margin:0 auto;padding:4px 0 32px;color:var(--jd-text);
   font-family:var(--jd-font-ui);font-size:14px;line-height:1.55;
 }
@@ -123,7 +126,7 @@
 .jd-billing-plan-option.selected .jd-billing-plan-option-radio svg{opacity:1}
 .jd-billing-plan-option.selected .jd-billing-plan-option-radio svg path{stroke-dasharray:24;stroke-dashoffset:24;animation:jd-billing-draw .3s .04s var(--jd-billing-ease) forwards}
 .jd-billing-plan-option-duration{min-width:0;font-size:15px;font-weight:650;line-height:1.3}
-.jd-billing-plan-option-price{margin-top:8px;font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--jd-ink-heading)}
+.jd-billing-plan-option-price{margin-top:8px;font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--jd-ink-heading)}
 .jd-billing-plan-option-meta{color:var(--jd-text-soft);font-size:13px;line-height:1.45}
 .jd-billing-plan-option-foot{color:var(--jd-muted);font-size:13px;line-height:1.45}
 /* The best saving sticks out over the card's top edge so it reads first. */
@@ -138,7 +141,7 @@
 .jd-billing-summary-row dd{min-width:0;color:var(--jd-text);font-weight:600;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .jd-billing-summary-note{max-width:560px;color:var(--jd-muted);font-size:13px;line-height:1.6}
 .jd-billing-summary-action{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:8px;flex:0 1 300px;min-width:0}
-.jd-billing-summary-total{font-size:32px;font-weight:700;line-height:1.1;letter-spacing:-.03em;color:var(--jd-ink-heading);font-variant-numeric:tabular-nums}
+.jd-billing-summary-total{font-size:32px;font-weight:700;line-height:1.1;letter-spacing:-.03em;color:var(--jd-ink-heading);font-variant-numeric:tabular-nums;white-space:nowrap}
 .jd-billing-summary-caption{color:var(--jd-text-soft);font-size:13px;text-align:right}
 .jd-billing-page .jd-billing-primary{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-top:4px;padding:0 22px;background:var(--jd-action);color:var(--jd-on-action);box-shadow:0 1px 2px oklch(0.27 0.065 255 / .18),0 10px 22px oklch(0.27 0.065 255 / .20);font-size:15px;font-weight:650;white-space:nowrap;transition:transform .18s var(--jd-billing-ease),box-shadow .18s ease}
 :root[data-theme='dark'] .jd-billing-page .jd-billing-primary{box-shadow:0 1px 2px oklch(0.12 0.04 262 / .5),0 10px 22px oklch(0.12 0.04 262 / .45)}
@@ -151,10 +154,10 @@
 /* Usage and how payment works, side by side on wide screens. */
 .jd-billing-lower{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
 .jd-billing-page .jd-billing-kicker svg{flex:none}
-.jd-billing-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.jd-billing-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
 .jd-billing-figures>div{display:grid;gap:4px;align-content:start;min-width:0;padding:12px 14px;border-radius:16px;background:var(--jd-paper);box-shadow:var(--jd-billing-ring)}
 .jd-billing-figures dt{color:var(--jd-muted);font-size:13px;line-height:1.35}
-.jd-billing-figures dd{color:var(--jd-text);font-size:20px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.jd-billing-figures dd{color:var(--jd-text);font-size:20px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
 .jd-billing-usage-note{display:flex;align-items:flex-start;gap:8px;margin-top:14px;color:var(--jd-text-soft);font-size:13px;line-height:1.55}
 .jd-billing-usage-note svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
 .jd-billing-how-list{display:grid;gap:16px;padding:0;list-style:none}
@@ -200,14 +203,24 @@
 @keyframes jd-billing-sweep{0%{background-position:100% 0}100%{background-position:-100% 0}}
 
 @media(max-width:1000px){.jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:430px){.jd-billing-plan-grid{grid-template-columns:1fr}}
 
-@media(max-width:900px){
+/* The layout follows the page's own width, not the screen's. Inside the
+   workspace the sidebar takes about 290px and can be hidden, so a 1024px
+   screen leaves the page less room than a 768px one. The two @media rules
+   above are the fallback for browsers without container queries. */
+@container jd-billing (min-width:900px){.jd-billing-plan-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+@container jd-billing (max-width:899px){
+  .jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .jd-billing-lower{grid-template-columns:minmax(0,1fr)}
 }
 
-@media(max-width:760px){
+/* Too narrow for the total beside the summary: stack them, full width. */
+@container jd-billing (max-width:719px){
   .jd-billing-current,.jd-billing-plans,.jd-billing-usage,.jd-billing-how,.jd-billing-records{padding:18px;border-radius:20px}
   .jd-billing-page .jd-billing-title{font-size:24px}
+  .jd-billing-summary-body{max-width:none}
   .jd-billing-summary-action{flex-basis:100%;align-items:stretch}
   .jd-billing-summary-caption{text-align:left}
   .jd-billing-summary-total{font-size:30px}
@@ -215,7 +228,7 @@
   .jd-billing-page .jd-billing-primary{width:100%}
 }
 
-@media(max-width:560px){
+@container jd-billing (max-width:519px){
   .jd-billing-figures{grid-template-columns:minmax(0,1fr);gap:8px}
   .jd-billing-figures>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
   .jd-billing-figures dd{font-size:17px;text-align:right}
@@ -223,8 +236,8 @@
 }
 
 /* Phones: one plan per row, laid out as a compact line with the price on the right. */
-@media(max-width:430px){.jd-billing-plan-grid{grid-template-columns:1fr}
-  .jd-billing-plan-grid{row-gap:16px}
+@container jd-billing (max-width:419px){
+  .jd-billing-plan-grid{grid-template-columns:1fr;row-gap:16px}
   .jd-billing-page .jd-billing-plan-option{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:2px;padding:14px}
   .jd-billing-plan-option-head{grid-column:1;grid-row:1}
   .jd-billing-plan-option-price{grid-column:2;grid-row:1;margin:0;font-size:20px;text-align:right}
@@ -236,7 +249,7 @@
   .jd-billing-record{padding:12px 14px}
 }
 
-@media(max-width:360px){
+@container jd-billing (max-width:339px){
   .jd-billing-current,.jd-billing-plans,.jd-billing-usage,.jd-billing-how,.jd-billing-records{padding:16px 14px}
   .jd-billing-page .jd-billing-tabs button{padding:0 12px}
 }

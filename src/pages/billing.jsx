@@ -110,9 +110,7 @@ function PlanOption({ plan, selected, onSelect, onKeyDown, buttonRef }) {
     <span className="jd-billing-plan-option-price">{naira(plan.amountMinor)}</span>
     <span className="jd-billing-plan-option-meta">{naira(monthlyEquivalentMinor(plan))} a month</span>
     <span className="jd-billing-plan-option-foot">
-      {savings > 0
-        ? `Save ${savings}% · ${naira(plan.savingsMinor)} less than monthly`
-        : "Standard monthly price"}
+      {savings > 0 ? `Save ${naira(plan.savingsMinor)} (${savings}%)` : "Standard monthly price"}
     </span>
   </button>;
 }
