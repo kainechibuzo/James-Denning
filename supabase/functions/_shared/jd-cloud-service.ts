@@ -4,6 +4,10 @@
 // cloud.*     reads and writes a business's tables through the jd_cloud_*
 //             database functions, which check the person, the business and
 //             every value. Owners, admins and managers only.
+// cloud.plan.* JD Cloud plans (Free, Growth, Scale; jd-cloud-plans.mjs): a
+//             quote made by the database from its own price list, then an
+//             owner's or admin's approval, like specialist time. Nothing is
+//             charged while charging is off.
 // outreach.*  sends an approved email batch through the person's own email
 //             connector in JD Connect (Resend's send-batch-emails tool): the
 //             database holds back anyone who opted out, JD Connect creates the
@@ -13,6 +17,7 @@
 // Nothing here sends email from JD's own domain, and nothing is sent without
 // an approval resolved by a signed-in person.
 import { OUTREACH_LIMITS, mergeFields, validEmail, withOptOut } from "./jd-outreach-kit.mjs";
+import { CLOUD_PAID_PLANS, CLOUD_PLAN_CHARGING_ENABLED } from "./jd-cloud-plans.mjs";
 
 type Json = (body: unknown, status?: number) => Response;
 type Input = { payload: any; admin: any; profile: { id: string; school_id: string; role: string }; actorId: string; json: Json };
@@ -36,6 +41,8 @@ function answer(json: Json, error: any, fallback: string) {
   }
   if (code === "42501") return json({ error: message || "You don't have access to this business's data.", code: "forbidden" }, 403);
   if (code === "54000") return json({ error: message, code: "limit_reached" }, 409);
+  if (code === "40001") return json({ error: `${message.replace(/\.$/, "")}.`, code: "stale" }, 409);
+  if (code === "P0002") return json({ error: "That quote isn't available any more. Ask for a new one.", code: "not_found" }, 404);
   if (code === "22023" || code === "23505" || code === "55000") return json({ error: message, code: "invalid" }, 400);
   return json({ error: fallback, code: "failed" }, 500);
 }
@@ -97,6 +104,35 @@ export async function handleCloud({ payload, admin, profile, actorId, json }: In
     if (action === "cloud.export") {
       const { data, error } = await call(admin, "jd_cloud_export", { p_actor: actorId, p_business: business });
       return error ? answer(json, error, "Could not export this business's data.") : json(data);
+    }
+    if (action === "cloud.plan.quote") {
+      if (!isUuid(payload.requestId)) return json({ error: "A request identifier is required.", code: "invalid" }, 400);
+      if (!CLOUD_PAID_PLANS.some((plan) => plan.key === payload.plan)) return json({ error: "Choose the Growth or Scale plan.", code: "invalid" }, 400);
+      const source = ["cloud", "chat", "limit"].includes(payload.source) ? payload.source : "cloud";
+      const { data, error } = await call(admin, "jd_cloud_plan_quote", {
+        p_actor: actorId, p_business: business, p_plan: payload.plan, p_request: payload.requestId, p_source: source,
+      });
+      return error ? answer(json, error, "Could not prepare the quote.") : json({ quote: data, charging: CLOUD_PLAN_CHARGING_ENABLED });
+    }
+    if (action === "cloud.plan.approve" || action === "cloud.plan.decline") {
+      if (!["owner", "admin"].includes(String(profile.role))) {
+        return json({ error: "Only a workspace owner or admin can approve or decline a JD Cloud plan.", code: "forbidden" }, 403);
+      }
+      if (!isUuid(payload.quoteId) || payload.confirm !== true) return json({ error: "Confirm which quote you're deciding.", code: "invalid" }, 400);
+      const { data, error } = await call(admin, "jd_cloud_plan_decide", {
+        p_actor: actorId, p_quote: payload.quoteId, p_decision: action === "cloud.plan.approve" ? "approve" : "decline",
+      });
+      if (error) return answer(json, error, "Could not record your decision. Nothing was changed.");
+      if (!data || data.business_id !== business) return json({ error: "JD couldn't confirm the result. Reload before trying again.", code: "failed" }, 502);
+      return json({ receipt: data, charging: CLOUD_PLAN_CHARGING_ENABLED });
+    }
+    if (action === "cloud.plan.cancel") {
+      if (!["owner", "admin"].includes(String(profile.role))) {
+        return json({ error: "Only a workspace owner or admin can change the JD Cloud plan.", code: "forbidden" }, 403);
+      }
+      if (payload.confirm !== true) return json({ error: "Confirm before switching back to Free.", code: "invalid" }, 400);
+      const { data, error } = await call(admin, "jd_cloud_plan_cancel", { p_actor: actorId, p_business: business });
+      return error ? answer(json, error, "Could not change the plan. Nothing was changed.") : json(data);
     }
     if (action === "cloud.optout") {
       const addresses = Array.isArray(payload.addresses) ? payload.addresses.map((value: unknown) => text(value, 254)).filter(Boolean).slice(0, 500) : [];

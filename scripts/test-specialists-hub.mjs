@@ -66,8 +66,14 @@ const flush = () => act(async () => { for (let i = 0; i < 6; i += 1) await new P
 const byText = (selector, text) => [...document.querySelectorAll(selector)].find((el) => el.textContent.trim() === text);
 const failure = (message, extra = {}) => ({ data: null, error: { message: "Edge Function returned a non-2xx status code", context: { json: async () => ({ error: message, ...extra }) } } });
 const listing = (over = {}) => ({ data: { hiring: { hires: [], can_hire: true, rate_minor_per_hour: 150000, currency: "NGN", spend_ceiling_seconds: 3600, subscription_status: "active", charging_enabled: false, ...over } } });
+// The next round is ten days away and the hire ends in a month, whatever day
+// the suite runs, so the card always shows the round as a date.
+const DAY_MS = 86400000;
+const atNine = (days) => { const at = new Date(Date.now() + days * DAY_MS); at.setUTCHours(9, 0, 0, 0); return at; };
+const NEXT_ROUND = atNine(10);
+const NEXT_ROUND_TEXT = `Next round on ${NEXT_ROUND.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`;
 const HIRE = { hire_id: "hire-1", status: "active", specialist_role: "software_engineer", brief: "Plan the architecture and a staged build for our attendance SaaS MVP.",
-  cadence: "weekly", round_seconds: 3600, daily_cap_seconds: 3600, ends_at: "2027-01-05T09:00:00Z", next_run_at: "2026-12-13T09:00:00Z", used_today_seconds: 0,
+  cadence: "weekly", round_seconds: 3600, daily_cap_seconds: 3600, ends_at: atNine(30).toISOString(), next_run_at: NEXT_ROUND.toISOString(), used_today_seconds: 0,
   conversation_id: "conv-1", last_round: { round_number: 2, run_status: "completed" }, updated_at: "2026-12-06T09:00:00Z" };
 
 async function render(env, impl, { withConfirm = false, notify = () => {}, onOpenChat = () => {} } = {}) {
@@ -184,7 +190,7 @@ test("stopping a hire asks first; cancelling sends nothing", async () => {
       if (body.action === "agent.hire.stop") { current = { ...HIRE, status: "stopped" }; return { data: { hire: current, round: null } }; }
       return failure("unexpected");
     }, { withConfirm: true, notify: (message) => notes.push(message) });
-    assert.equal(document.querySelector(".jd-hire-status").textContent, "Next round on Sun 13 Dec");
+    assert.equal(document.querySelector(".jd-hire-status").textContent, NEXT_ROUND_TEXT);
     await act(async () => { Simulate.click(document.querySelector('[aria-label="Stop Frontend Developer Agent"]')); });
     await flush();
     assert.ok(document.querySelector('[role="dialog"][aria-label="Stop Frontend Developer Agent?"]'));

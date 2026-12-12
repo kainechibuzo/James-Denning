@@ -163,6 +163,10 @@
 .jd-specialist-offer-meta{display:flex;flex-wrap:wrap;gap:6px 14px;padding-left:45px;font-size:12.5px;color:var(--jd-ink-soft)}
 .jd-specialist-offer-meta>span{display:inline-flex;align-items:center;gap:5px}
 .jd-specialist-offer .jd-specialist-actions{padding-left:45px}
+/* A quote has no badge to indent past: its buttons line up with its figures. */
+.jd-specialist-offer .jd-agent-quote .jd-specialist-actions{padding-left:0}
+/* JD Cloud plan quotes (chat and the JD Cloud panel): button edges are rings. */
+.jd-cloud-quote :is(.jd-specialist-secondary-btn,.jd-specialist-ghost-btn){border-color:transparent;box-shadow:inset 0 0 0 1px var(--jd-hairline-strong)}
 .jd-specialist-link-btn{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:8px 6px!important;border:0!important;background:transparent!important;color:var(--jd-ink-soft)!important;font-family:var(--jd-font-ui)!important;font-size:13px!important;text-decoration:none;cursor:pointer}
 .jd-specialist-link-btn:hover:not(:disabled){color:var(--jd-ink)!important;text-decoration:underline;text-underline-offset:3px}
 .jd-specialist-link-btn[aria-expanded="true"] svg{transform:rotate(180deg)}

@@ -63,7 +63,7 @@ jobs:
       - name: Test Businesses hub and planned-business set-up
         run: npm run test:businesses
 
-      - name: Test JD Cloud business data, outreach email and live web search
+      - name: Test JD Cloud data and plans, the company builder, outreach email and live web search
         run: npm run test:cloud
 
       - name: Test production Edge Function source catch-up planner
@@ -342,7 +342,8 @@ jobs:
               node scripts/test-settings-layout.mjs &&
               node scripts/test-agent-studio-layout.mjs &&
               node scripts/test-foundation-layout.mjs &&
-              node scripts/test-agent-registry-layout.mjs
+              node scripts/test-agent-registry-layout.mjs &&
+              node scripts/test-launch-cards-layout.mjs
           - name: site and theme layouts
             command: >-
               npm run test:reference-layout &&

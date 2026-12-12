@@ -1537,6 +1537,15 @@ function AppInner(){
       .catch(() => {});
   }, [user?.id, user?.role, selectedSchool?.id]);
 
+  // The company builder's "Open business" card: the business it just set up
+  // may not be in the list yet, so the list is reloaded first when needed.
+  const openBusinessById = async (id) => {
+    let list = businesses;
+    if (!list.some((b) => b.id === id)) list = (await loadBusinesses()) || list;
+    const business = list.find((b) => b.id === id);
+    if (!business) { notify("That business couldn't be opened. Find it under Businesses.", "error"); return; }
+    setActiveProject(null); setAssistantRequest(null); setActiveBusiness(business); setRootTab("businesses"); setPage("businesses");
+  };
   const openProject = (project, pane = "chat") => {
     setActiveProject(project);
     setProjectPane(pane === "chat" && isDesktopSplit ? "split" : pane);
@@ -2128,6 +2137,9 @@ function AppInner(){
                 onCreateProject={["owner","admin","manager"].includes(role) ? (promptText)=>{setCreateProjectError("");setProjectDraft(promptText||"");setShowNewProject(true);} : null}
                 onReturnHome={()=>setAssistantRequest(null)}
                 onSubviewChange={setChatSubviewOpen}
+                onOpenBusiness={(id)=>{void openBusinessById(id);}}
+                onOpenSpecialists={()=>{setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);setPage("specialists");}}
+                onBusinessesChanged={()=>{void loadBusinesses();}}
               />
             )
           ) : <AccessDenied/>)}
