@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {handleSpecialistHires, hireCreateArguments, hireErrorResponse, hireWorkItems, HIRE_CADENCES} from '../supabase/functions/_shared/jd-specialist-hires.mjs';
+import {handleSpecialistHires, hireCreateArguments, hireErrorResponse, hireWorkItems, withRoundErrors, HIRE_CADENCES} from '../supabase/functions/_shared/jd-specialist-hires.mjs';
 import {specialistDeliverablesLine, SPECIALIST_OFFERS} from '../supabase/functions/_shared/jd-specialist-policy.mjs';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
@@ -171,6 +171,58 @@ test('pause, resume and stop need explicit confirmation; a due resume dispatches
   assert.equal(resumed.body.round.round_number, 4);
   assert.equal(admin.calls.find(([name]) => name === 'jd_specialist_hire_set_status')[1].p_actor, ACTOR);
   assert.equal((await handleSpecialistHires({payload: {action: 'agent.hire.delete', ...base}, admin, actorId: ACTOR, profile: profile(), json, enabled: true})).status, 400);
+});
+
+// The page says "JD's AI credit ran out" only if it knows why a round failed:
+// the run's error code, read here for failed latest rounds only.
+test('hires go out with why their latest round failed, read from the run within the workspace', async () => {
+  const RUN = '55555555-5555-4555-8555-555555555555';
+  const OTHER = '66666666-6666-4666-8666-666666666666';
+  const queries = [];
+  const runs = (rows) => (table) => {
+    const query = {table, filters: []};
+    queries.push(query);
+    const builder = {
+      select: (columns) => { query.columns = columns; return builder; },
+      eq: (column, value) => { query.filters.push(['eq', column, value]); return builder; },
+      in: async (column, values) => { query.filters.push(['in', column, values]); return {data: rows, error: null}; },
+    };
+    return builder;
+  };
+  const failed = {hire_id: HIRE, status: 'paused', status_reason: 'rounds_failing', last_round: {round_number: 3, run_id: RUN, run_status: 'failed'}};
+  const fine = {hire_id: 'h2', status: 'active', last_round: {round_number: 1, run_id: OTHER, run_status: 'completed'}};
+  const from = runs([{id: RUN, error_code: 'provider_out_of_credit'}]);
+  const listAdmin = {...fakeAdmin({jd_specialist_hire_list: () => ({data: {hires: [failed, fine], can_hire: true, continuous_capable: true}, error: null})}), from};
+  const listed = await handleSpecialistHires({payload: {action: 'agent.hire.list'}, admin: listAdmin, actorId: ACTOR, profile: profile(), json, enabled: true});
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.body.hiring.hires[0].last_round, {...failed.last_round, error_code: 'provider_out_of_credit'});
+  assert.equal(listed.body.hiring.hires[1], fine, 'a hire whose round did not fail goes out untouched');
+  assert.equal(listed.body.hiring.continuous_available, true, 'everything else passes through');
+  assert.deepEqual(queries, [{table: 'jd_automation_runs', columns: 'id,error_code:result_json->>error_code,detail:result_json->>message', filters: [['eq', 'school_id', 'school'], ['in', 'id', [RUN]]]}],
+    'one read, of failed rounds only, scoped to the workspace');
+
+  // Resuming answers with the same detail, so the card doesn't flicker back.
+  const resumeAdmin = {...fakeAdmin({jd_specialist_hire_set_status: () => ({data: {...failed, status: 'active', next_run_at: new Date(Date.now() + 3600000).toISOString()}, error: null})}), from};
+  const resumed = await handleSpecialistHires({payload: {action: 'agent.hire.resume', confirm: true, requestId: REQUEST, hireId: HIRE}, admin: resumeAdmin, actorId: ACTOR, profile: profile(), json, enabled: true});
+  assert.deepEqual([resumed.status, resumed.body.hire.status, resumed.body.hire.last_round.error_code], [200, 'active', 'provider_out_of_credit']);
+
+  // Rounds that failed before the code existed (10 December 2026) were saved as
+  // provider_request_rejected, with the provider's HTTP 402 in their message.
+  const before = (detail) => withRoundErrors({from: runs([{id: RUN, error_code: 'provider_request_rejected', detail}])}, 'school', [failed]);
+  assert.equal((await before('Model provider returned HTTP 402 after 1 attempt(s): {"error":{"message":"This request\'s maximum cost exceeds your available credits."}}'))[0].last_round.error_code,
+    'provider_out_of_credit');
+  assert.equal((await before('Model provider returned HTTP 400 after 1 attempt(s): malformed request'))[0].last_round.error_code, 'provider_request_rejected', 'other refusals keep their code');
+  assert.equal((await before(null))[0].last_round.error_code, 'provider_request_rejected');
+
+  // Best effort: a failed or odd lookup leaves the hires as the database sent them.
+  assert.deepEqual(await withRoundErrors({from: () => ({select: () => ({eq: () => ({in: async () => ({data: null, error: {message: 'boom'}})})})})}, 'school', [failed]), [failed]);
+  assert.deepEqual(await withRoundErrors({from: () => { throw new Error('offline'); }}, 'school', [failed]), [failed]);
+  assert.deepEqual(await withRoundErrors({from: runs([{id: RUN, error_code: "'; drop table x; --"}])}, 'school', [failed]), [failed], 'only plain codes are passed on');
+  queries.length = 0;
+  assert.deepEqual(await withRoundErrors({from: runs([])}, 'school', [fine, {hire_id: 'h3', last_round: null}, {hire_id: 'h4', last_round: {run_id: 'not-a-uuid', run_status: 'failed'}}]),
+    [fine, {hire_id: 'h3', last_round: null}, {hire_id: 'h4', last_round: {run_id: 'not-a-uuid', run_status: 'failed'}}]);
+  assert.equal(queries.length, 0, 'nothing is read when no latest round failed');
+  assert.deepEqual(await withRoundErrors({}, 'school', [failed]), [failed], 'an admin client without table reads changes nothing');
 });
 
 test('database outcomes read as plain language, never as SQL', () => {

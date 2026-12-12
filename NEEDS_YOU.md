@@ -1,26 +1,40 @@
-## December 2026: the company builder and JD Cloud plans
+## JD's AI credit (OpenRouter): needed now
 
-These go live in two steps after the pull request is merged. The app part goes live through
-Vercel on merge.
+Every JD reply and every specialist round is paid for from one OpenRouter account
+(`OPENROUTER_API_KEY`). When its credit runs out, OpenRouter refuses each request with HTTP 402
+and JD cannot answer anything. This happened from 9 December 2026: every reply failed.
 
-1. **Approve one database migration** (JD applies it after you say yes):
-   `20261211100000_jd_cloud_plans_and_launch.sql`. It adds the JD Cloud plans, their quotes and
-   the plan limits:
-   - Free: 5 tables and 1,000 rows;
-   - Growth: ₦5,000 a month, 20 tables and 10,000 rows;
-   - Scale: ₦15,000 a month, 50 tables and 100,000 rows.
+1. **Add credit**: openrouter.ai → Credits. From December 2026's runs, a JD reply costs about
+   1 US cent on average (the largest about 3 cents) with Gemini 3.1 Flash Lite, so $10 covers
+   roughly 1,000 replies. Specialist rounds and the Launch Manager use more.
+2. **If replies still fail after a top-up**, check that the API key has no lower credit limit of
+   its own (OpenRouter → Keys).
+3. **Resume paused hires** on the Specialists page. Hires whose rounds fail three times in a row
+   pause, and they don't restart by themselves.
 
-   Nothing is charged while charging is off.
-2. **Run the functions deploy**: Actions → **JD Production Functions Direct Release** → Run
-   workflow.
-   - This one run also delivers the earlier server changes from pull requests #225 and #226 (the
-     Outreach agent, live search and notes per business).
-   - It also delivers this release's company builder, JD's list of its own tools, and JD Cloud
-     plan quotes in the chat.
+After the pull request that adds this section is merged and the functions deploy has run
+(Actions → **JD Production Functions Direct Release** → Run workflow), people see why:
+- in chat: "JD can't answer right now because its AI credit has run out, so nothing was done.
+  Please send this again later." Before, they were told the AI service had turned the request
+  down and an admin should check the model settings;
+- on the Specialists page: "Paused: JD's AI credit ran out" on a hire, and "JD's AI credit had
+  run out" on a reply that failed.
 
-Still needed from before:
-- **The `SERPAPI_API_KEY` secret.** Without it, JD can't search the web when it suggests ideas.
-- **An OpenRouter top-up.** Replies fail with "402" when the balance runs out.
+Replies that failed before then keep their old wording.
+
+## December 2026: the company builder and JD Cloud plans (done)
+
+- The database migration `20261211100000_jd_cloud_plans_and_launch.sql` was applied on
+  12 December 2026, after approval, with its migration-history row:
+  - Free: 5 tables and 1,000 rows;
+  - Growth: ₦5,000 a month, 20 tables and 10,000 rows;
+  - Scale: ₦15,000 a month, 50 tables and 100,000 rows.
+
+  Nothing is charged while charging is off.
+- The functions deploy ran on 12 December 2026 (07:11 UTC) on the merged code. It delivered the
+  company builder, JD's list of its own tools and JD Cloud plan quotes in the chat, along with the
+  earlier server changes from pull requests #225 and #226.
+- `SERPAPI_API_KEY` is set, and live searches worked on 10 December 2026.
 
 Details: `docs/company-builder.md` and `docs/jd-cloud/README.md`.
 

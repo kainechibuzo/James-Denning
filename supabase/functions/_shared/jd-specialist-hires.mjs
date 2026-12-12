@@ -107,6 +107,46 @@ export function hireWorkItems(work) {
   return { items };
 }
 
+const FAILED_RUN = new Set(["failed", "cancelled"]);
+// The provider's refusal when JD's AI credit has run out, as the worker saves it
+// (see isProviderOutOfCredit in jd-execution-worker-helpers.ts).
+const OUT_OF_CREDIT_DETAIL = /Model provider returned HTTP 402\b/;
+
+/**
+ * Why each hire's latest round failed: its run's error code (for example
+ * "provider_out_of_credit" when JD's AI credit ran out), added to last_round so
+ * the page can say so instead of only "the last 3 rounds failed". Rounds that
+ * failed before that code existed were saved as "provider_request_rejected";
+ * their saved provider reply still shows the HTTP 402, so they read the same.
+ * Read-only and best effort: if the lookup fails, the hires go out as the
+ * database sent them.
+ * @param {any} admin
+ * @param {string} schoolId
+ * @param {any[]} hires
+ * @returns {Promise<any[]>}
+ */
+export async function withRoundErrors(admin, schoolId, hires) {
+  const list = Array.isArray(hires) ? hires : [];
+  const runIds = [...new Set(list.map((hire) => hire?.last_round)
+    .filter((round) => round && FAILED_RUN.has(round.run_status) && isUuid(round.run_id))
+    .map((round) => round.run_id))];
+  if (!runIds.length || typeof admin?.from !== "function") return list;
+  try {
+    const { data, error } = await admin.from("jd_automation_runs").select("id,error_code:result_json->>error_code,detail:result_json->>message")
+      .eq("school_id", schoolId).in("id", runIds);
+    if (error || !Array.isArray(data)) return list;
+    const codes = new Map(data.filter((row) => isUuid(row?.id) && typeof row.error_code === "string" && /^[a-z_]{1,64}$/.test(row.error_code))
+      .map((row) => [row.id, row.error_code === "provider_request_rejected" && OUT_OF_CREDIT_DETAIL.test(String(row.detail || ""))
+        ? "provider_out_of_credit" : row.error_code]));
+    return list.map((hire) => {
+      const code = codes.get(hire?.last_round?.run_id);
+      return code ? { ...hire, last_round: { ...hire.last_round, error_code: code } } : hire;
+    });
+  } catch {
+    return list;
+  }
+}
+
 /**
  * @param {{ payload: any, admin: any, actorId: string, profile: any, json: (body: any, status?: number) => any,
  *   enabled?: boolean, wakeWorker?: () => void }} options
@@ -146,12 +186,15 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       return fallback;
     }
   };
+  // One hire as the page shows it, with why its latest round failed.
+  const shown = async (hire) => (await withRoundErrors(admin, profile.school_id, [hire]))[0];
   try {
     if (action === "agent.hire.list") {
       const hiring = await rpc("jd_specialist_hire_list", { p_actor: actorId });
+      const hires = Array.isArray(hiring.hires) ? await withRoundErrors(admin, profile.school_id, hiring.hires) : hiring.hires;
       // Continuous hires need this server (it writes their plan) and a
       // database that takes them; the page offers them only when both are live.
-      return json({ hiring: { ...hiring, continuous_available: hiring.continuous_capable === true } });
+      return json({ hiring: { ...hiring, hires, continuous_available: hiring.continuous_capable === true } });
     }
     if (action === "agent.hire.create") {
       if (!["owner", "admin"].includes(profile.role)) return json({ error: "Only a workspace owner or admin can approve specialist time." }, 403);
@@ -169,7 +212,7 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       const hire = await rpc("jd_specialist_hire_set_status", { p_actor: actorId, p_request: payload.requestId, p_hire: payload.hireId, p_action: change });
       const due = change === "resume" && hire.status === "active" && hire.next_run_at && Date.parse(hire.next_run_at) <= Date.now();
       const round = due ? await dispatchNow(hire.hire_id) : null;
-      return json({ hire: round ? await latest(hire.hire_id, hire) : hire, round });
+      return json({ hire: await shown(round ? await latest(hire.hire_id, hire) : hire), round });
     }
     if (action === "agent.hire.add_work") {
       if (!["owner", "admin"].includes(profile.role)) return json({ error: "Only a workspace owner or admin can add work to a hire." }, 403);
@@ -182,7 +225,7 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       // Back from standby, its next part starts now rather than at the next tick.
       const due = hire.status === "active" && hire.next_run_at && Date.parse(hire.next_run_at) <= Date.now();
       const round = due ? await dispatchNow(hire.hire_id) : null;
-      return json({ hire: round ? await latest(hire.hire_id, hire) : hire, round });
+      return json({ hire: await shown(round ? await latest(hire.hire_id, hire) : hire), round });
     }
     return json({ error: "Unsupported hire action" }, 400);
   } catch (failure) {

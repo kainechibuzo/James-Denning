@@ -210,6 +210,26 @@ test('a continuous hire reads as the part it is on, the review, or standby', () 
   assert.equal(planSummary(hire()), '');
 });
 
+// 10 December 2026: two hires paused as "the last 3 rounds failed" when every
+// round had hit OpenRouter's HTTP 402 (JD's AI credit had run out). The server
+// now adds the failed run's error code, and the card says what happened.
+test('a hire whose rounds hit JD running out of AI credit says so', () => {
+  const now = new Date(2026, 11, 10, 9, 0, 0);
+  const noCredit = {round_number: 3, run_status: 'failed', proposal_status: 'approved', kind: 'part', part_number: 1, error_code: 'provider_out_of_credit'};
+  assert.deepEqual(hireStatus(continuous({status: 'paused', status_reason: 'rounds_failing', last_round: noCredit}), now),
+    {tone: 'attention', label: "Paused: JD's AI credit ran out", detail: "Its rounds couldn't run because JD's AI credit had run out. Resume it to try again."});
+  assert.deepEqual(hireStatus(continuous({last_round: noCredit}), now),
+    {tone: 'attention', label: 'Next: part 1 of 3', detail: "The last part couldn't run because JD's AI credit had run out. It will run again."});
+  assert.equal(hireStatus(hire({last_round: {round_number: 2, run_status: 'failed', error_code: 'provider_out_of_credit'}}), now).detail,
+    "The last round couldn't run because JD's AI credit had run out.");
+  // Any other failure keeps the general wording; a pause the owner chose stays
+  // theirs; a code on a round that did not fail is ignored.
+  assert.equal(hireStatus(hire({status: 'paused', status_reason: 'rounds_failing', last_round: {round_number: 3, run_status: 'failed', error_code: 'provider_request_rejected'}}), now).label,
+    'Paused: the last 3 rounds failed');
+  assert.equal(hireStatus(hire({status: 'paused', status_reason: 'paused_by_user', last_round: noCredit}), now).label, 'Paused');
+  assert.equal(hireStatus(hire({last_round: {round_number: 2, run_status: 'completed', error_code: 'provider_out_of_credit'}}), now).detail, 'Round 2');
+});
+
 test('a continuous hire takes more work while running or paused, through an explicit request', () => {
   assert.deepEqual(hireActions(continuous()), ['add_work', 'pause', 'stop']);
   assert.deepEqual(hireActions(continuous({status: 'paused'})), ['add_work', 'resume', 'stop']);

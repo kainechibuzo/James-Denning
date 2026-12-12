@@ -273,6 +273,8 @@ const PAUSE_REASONS = Object.freeze({
 });
 
 const WORKING = new Set(["queued", "planning", "running", "awaiting_approval"]);
+// The worker's error code when JD's AI account has run out of credit.
+const OUT_OF_CREDIT = "provider_out_of_credit";
 
 // "Round 3" (or "Part 3 of 10", "Review of the parts"), or once it has
 // settled "Round 3 · 52 s of specialist time".
@@ -339,7 +341,12 @@ export function hireStatus(hire, now = new Date()) {
     return { tone: "working", label: "Working now", detail: roundNote };
   }
   const lastFailed = last && ["failed", "cancelled"].includes(last.run_status);
-  const failNote = lastFailed ? (plan ? "The last part failed and will run again. Open its chat for details." : "The last round failed. Open its chat for details.") : "";
+  // The server adds the failed run's error code; out of AI credit is said
+  // plainly, because nothing about the hire itself is wrong.
+  const outOfCredit = Boolean(lastFailed && last.error_code === OUT_OF_CREDIT);
+  const failNote = !lastFailed ? ""
+    : outOfCredit ? (plan ? "The last part couldn't run because JD's AI credit had run out. It will run again." : "The last round couldn't run because JD's AI credit had run out.")
+    : plan ? "The last part failed and will run again. Open its chat for details." : "The last round failed. Open its chat for details.";
   if (hire?.status === "active") {
     if (plan && hire.waiting_reason === "standby") {
       return { tone: "scheduled", label: "Plan done · on standby", detail: `All ${plan.total} parts are in its chat. Add work to start it again.` };
@@ -355,6 +362,9 @@ export function hireStatus(hire, now = new Date()) {
     return { tone: lastFailed ? "attention" : "scheduled", label: `Next round ${formatWhen(hire.next_run_at, now)}`, detail: failNote || roundNote };
   }
   if (hire?.status === "paused") {
+    if (hire.status_reason === "rounds_failing" && outOfCredit) {
+      return { tone: "attention", label: "Paused: JD's AI credit ran out", detail: "Its rounds couldn't run because JD's AI credit had run out. Resume it to try again." };
+    }
     return { tone: hire.status_reason === "paused_by_user" ? "paused" : "attention", label: PAUSE_REASONS[hire.status_reason] || "Paused", detail: failNote };
   }
   if (hire?.status === "stopped") return { tone: "ended", label: "Stopped", detail: roundNote };

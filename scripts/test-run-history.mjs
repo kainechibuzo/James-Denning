@@ -44,6 +44,9 @@ test('failed runs read with the worker\'s current sentence, even if they were st
  const stale='The model provider rejected JD\u2019s request. The run was stopped without retrying; review the provider configuration and start a new request after the issue is fixed.';
  assert.equal(friendlyRunFailure('provider_request_rejected',stale),RUN_FAILURE_COPY.provider_request_rejected);
  assert.doesNotMatch(friendlyRunFailure('provider_request_rejected',stale),/provider configuration/);
+ // JD's AI credit running out is said plainly, not as a settings problem.
+ assert.match(friendlyRunFailure('provider_out_of_credit','Stored.'),/^JD can\u2019t answer right now because its AI credit has run out/);
+ assert.doesNotMatch(RUN_FAILURE_COPY.provider_out_of_credit,/settings|provider|admin/i);
  assert.equal(friendlyRunFailure('worker_execution_failed','Kept as stored.'),'Kept as stored.');
  assert.equal(friendlyRunFailure(null,'Normal reply.'),'Normal reply.');
  assert.equal(friendlyRunFailure('toString','Normal reply.'),'Normal reply.','only own keys are copy');
