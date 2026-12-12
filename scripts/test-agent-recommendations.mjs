@@ -202,7 +202,9 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.match(runtime,/tool.name !== "deploy_specialist_workforce"/);
   assert.match(runtime,/Multi-agent workforce deployment is blocked/);
   assert.match(runtime,/linkedSpecialistProposal/);
-  assert.match(runtime,/tool_choice: linkedSpecialistRole \? \{ type: "function", name: "delegate_to_specialist_agent" \} : "auto"/);
+  // An approved specialist run forces its delegation; otherwise only the
+  // company builder forces its first tools (forcedChoice), else "auto".
+  assert.match(runtime,/tool_choice: linkedSpecialistRole \? \{ type: "function", name: "delegate_to_specialist_agent" \} : forcedChoice\(\) \|\| "auto"/);
   assert.match(runtime,/linkedSpecialistProposal\?\.task \|\| args\.task/);
   assert.match(runtime,/jd_specialist_run_settle/);
   assert.match(runtime,/specialistAbort\.abort/);

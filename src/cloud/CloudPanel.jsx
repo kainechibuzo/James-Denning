@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, Download, FileUp, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { callJd } from "./cloud-client.mjs";
+import { CloudPlan } from "./CloudPlan.jsx";
 import {
   CLOUD_LIMITS, COLUMN_TYPES, CONTACT_LABELS, cellText, downloadText, draftColumns, exportFileName,
   mapHeaders, parseCsv, rowsFromCsv, toCsv,
@@ -242,7 +243,7 @@ function ImportDialog({ table, business, onClose, onImported }) {
   );
 }
 
-function TableView({ table, business, onChanged, onEditTable }) {
+function TableView({ table, business, onChanged, onEditTable, rowLimit = CLOUD_LIMITS.rows }) {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState("");
@@ -279,7 +280,9 @@ function TableView({ table, business, onChanged, onEditTable }) {
     setExporting(true); setNotice("");
     try {
       const all = [];
-      for (let offset = 0; offset < CLOUD_LIMITS.rows; offset += 1000) {
+      // Up to the business's plan limit (Scale holds 100,000 rows).
+      const cap = Math.max(Number(rowLimit) || 0, table.row_count || 0, 1000);
+      for (let offset = 0; offset < cap; offset += 1000) {
         const page = await callJd({ action: "cloud.rows.list", businessId: business.id, tableId: table.id, limit: 1000, offset }, { timeoutMs: 30000 });
         all.push(...page.rows.map((row) => row.data));
         if (all.length >= page.total || !page.rows.length) break;
@@ -347,7 +350,7 @@ function TableView({ table, business, onChanged, onEditTable }) {
  * with import, export and the usage of its allowances. JD's agents read and
  * write the same data; everything can be exported at any time.
  */
-export function CloudPanel({ business, onClose }) {
+export function CloudPanel({ business, onClose, role = null }) {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
@@ -401,6 +404,7 @@ export function CloudPanel({ business, onClose }) {
           <li><strong>{usage.opted_out}</strong> opted out</li>
         </ul>
       )}
+      {overview?.plan && <CloudPlan overview={overview} role={role} onChanged={(message) => { if (message) setNotice(message); void refresh(); }} />}
       {notice && <p className="jd-cloud-note" role="status">{notice}</p>}
       {error && <p className="jd-cloud-error" role="alert">{error} <button type="button" className="jd-cloud-link" onClick={() => void refresh()}>Retry</button></p>}
       {!overview && !error && <p className="jd-cloud-note" role="status">Opening JD Cloud…</p>}
@@ -417,7 +421,7 @@ export function CloudPanel({ business, onClose }) {
               ))}
             </ul>
           </nav>
-          {table && <TableView key={table.id} table={table} business={business} onChanged={() => void refresh()} onEditTable={() => setTableDialog(table)} />}
+          {table && <TableView key={table.id} table={table} business={business} rowLimit={usage?.row_limit} onChanged={() => void refresh()} onEditTable={() => setTableDialog(table)} />}
         </div>
       )}
       {tableDialog && (

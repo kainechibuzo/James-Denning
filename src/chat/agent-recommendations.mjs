@@ -323,9 +323,12 @@ export const SPECIALIST_OFFER_SUMMARY = Object.freeze(Object.fromEntries(
 
 // Internal control prompts the chat sends on the user's behalf. They are kept
 // verbatim for the server, but the thread shows them as compact event chips.
+// "[JD BUILD BUSINESS]" is the company builder's Build tap (equal to
+// LAUNCH_CONTROL_PREFIX in jd-launch-control.mjs).
 const CONTROL_PROMPTS = [
   { kind: "approved_specialist", prefix: "[JD APPROVED SPECIALIST RUN]" },
   { kind: "team_plan", prefix: "[JD TEAM PLANNING PREVIEW]" },
+  { kind: "build_business", prefix: "[JD BUILD BUSINESS]" },
 ];
 
 export function describeControlPrompt(content) {
@@ -345,6 +348,10 @@ export function describeControlPrompt(content) {
     const step = plan || (round ? `round ${round}` : "");
     // The approved minutes are a spending cap, not how long it works.
     return { kind: match.kind, label: `Approved: ${label}${step ? ` · ${step}` : ""}${minutes ? ` · ${minutes} min cap` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
+  }
+  if (match.kind === "build_business") {
+    const name = ((text.match(/\nBusiness: ([^\n]{1,140})/) || [])[1] || "").trim();
+    return { kind: match.kind, label: name ? `Build: ${name}` : "Build this business", detail: "", name };
   }
   const team = (text.match(/for the (.+?) \(\d+ proposed specialists/) || [])[1] || "specialist team";
   return { kind: match.kind, label: `Team plan requested: ${team}`, detail: "" };

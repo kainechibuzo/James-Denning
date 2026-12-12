@@ -200,7 +200,13 @@ export function friendlyActivityLabel(name) {
     delegate_to_specialist_agent: "Delegating the requested analysis to a specialist",
     deploy_specialist_workforce: "Assigning work to the specialist team",
     research_analyst: "Research analyst reviewing the assigned task",
-    workforce_deployed: "Specialist assignments recorded"
+    workforce_deployed: "Specialist assignments recorded",
+    search_the_web: "Searching the web",
+    suggest_business_ideas: "Choosing three business ideas",
+    launch_business: "Setting up your business",
+    create_business_cloud_table: "Adding a JD Cloud table",
+    quote_jd_cloud_plan: "Preparing a JD Cloud plan quote",
+    get_jd_capability_inventory: "Checking what JD can do"
   };
   const key = String(name || "").trim();
   if (labels[key]) return labels[key];

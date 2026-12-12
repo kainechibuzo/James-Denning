@@ -1,3 +1,29 @@
+## December 2026: the company builder and JD Cloud plans
+
+These go live in two steps after the pull request is merged. The app part goes live through
+Vercel on merge.
+
+1. **Approve one database migration** (JD applies it after you say yes):
+   `20261211100000_jd_cloud_plans_and_launch.sql`. It adds the JD Cloud plans, their quotes and
+   the plan limits:
+   - Free: 5 tables and 1,000 rows;
+   - Growth: ₦5,000 a month, 20 tables and 10,000 rows;
+   - Scale: ₦15,000 a month, 50 tables and 100,000 rows.
+
+   Nothing is charged while charging is off.
+2. **Run the functions deploy**: Actions → **JD Production Functions Direct Release** → Run
+   workflow.
+   - This one run also delivers the earlier server changes from pull requests #225 and #226 (the
+     Outreach agent, live search and notes per business).
+   - It also delivers this release's company builder, JD's list of its own tools, and JD Cloud
+     plan quotes in the chat.
+
+Still needed from before:
+- **The `SERPAPI_API_KEY` secret.** Without it, JD can't search the web when it suggests ideas.
+- **An OpenRouter top-up.** Replies fail with "402" when the balance runs out.
+
+Details: `docs/company-builder.md` and `docs/jd-cloud/README.md`.
+
 ## December 2026: Outreach agent, live web search and JD Cloud
 
 These go live in four steps after the pull request is merged:

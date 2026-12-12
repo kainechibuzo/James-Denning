@@ -216,9 +216,26 @@ export async function runWebSearch(input) {
   if (!queries.length) return outcome("skipped");
   if (left() < 3000) return outcome("skipped");
 
+  return reserveRunSettle({
+    queries,
+    key: settings.key,
+    reserve: input.reserve,
+    settle: input.settle,
+    fetchImpl: input.fetchImpl,
+    timeoutMs: () => Math.max(1500, Math.min(8000, left() - 500)),
+    outcome,
+  });
+}
+
+/**
+ * Reserve the queries against the allowances, run the reserved ones, settle
+ * every reservation and number the sources. A search that may have run is
+ * never retried for free: a failed settle leaves its reservation counted.
+ */
+async function reserveRunSettle({ queries, key, reserve, settle, fetchImpl, timeoutMs, outcome }) {
   let reservation;
   try {
-    reservation = await input.reserve(queries);
+    reservation = await reserve(queries);
   } catch {
     return outcome("failed");
   }
@@ -228,14 +245,14 @@ export async function runWebSearch(input) {
   const limit = Number.isInteger(reservation?.limit) ? reservation.limit : null;
   if (!reserved.length) return outcome("limit_reached", { used, limit });
 
-  const timeoutMs = Math.max(1500, Math.min(8000, left() - 500));
+  const wait = typeof timeoutMs === "function" ? timeoutMs() : timeoutMs;
   const results = await Promise.all(reserved.map(async (item) => {
     try {
       const result = await searchSerpApi({
         request: { query: item.query, country: "ng", language: "en", limit: RESULTS_PER_QUERY },
-        key: settings.key,
-        fetchImpl: input.fetchImpl || fetch,
-        timeoutMs,
+        key,
+        fetchImpl: fetchImpl || fetch,
+        timeoutMs: wait,
       });
       return { ...item, status: String(result?.status || "provider_error"), sources: Array.isArray(result?.sources) ? result.sources : [], retrievedAt: result?.retrievedAt || null };
     } catch {
@@ -243,7 +260,7 @@ export async function runWebSearch(input) {
     }
   }));
   try {
-    await input.settle(results.map((item) => ({ id: item.id, status: settleStatus(item.status), results: item.sources.length })));
+    await settle(results.map((item) => ({ id: item.id, status: settleStatus(item.status), results: item.sources.length })));
   } catch {
     // The reservation stays counted: a search that may have run is never retried for free.
   }
@@ -261,4 +278,49 @@ export async function runWebSearch(input) {
     used: used === null ? null : used + reserved.length,
     limit,
   };
+}
+
+/** Queries JD's own search_the_web tool runs at most in one reply. */
+export const DIRECT_SEARCH_PER_TURN = 6;
+
+/**
+ * JD's own search (the search_the_web tool): JD chose the queries, so there is
+ * no planning call. Reserves them against the same allowances as specialists'
+ * searches, runs them and settles every reservation.
+ *
+ * @param {{
+ *   queries: unknown,
+ *   settings: { key: string, perRun?: number, businessDaily: number, platformDaily: number } | null | undefined,
+ *   reserve: (queries: string[]) => Promise<{ reserved?: Array<{ id: string, query: string }>, used?: number, limit?: number }>,
+ *   settle: (outcomes: Array<{ id: string, status: string, results: number }>) => Promise<unknown>,
+ *   max?: number, fetchImpl?: typeof fetch, timeoutMs?: number,
+ * }} input
+ * @returns {Promise<{ status: string, note: string, queries: Array<{ query: string, status: string, results: number }>, sources: Array<{ n: number, title: string, url: string, snippet: string, query: string }>, retrievedAt: string | null, used: number | null, limit: number | null }>}
+ */
+export async function searchNow(input) {
+  const outcome = (status, extra = {}) => ({
+    status,
+    note: WEB_SEARCH_NOTES[status] || "",
+    queries: [],
+    sources: [],
+    retrievedAt: null,
+    used: null,
+    limit: null,
+    ...extra,
+  });
+  const settings = input?.settings || null;
+  if (!settings || !validResearchKey(settings.key)) return outcome("unavailable");
+  if (!(settings.businessDaily > 0) || !(settings.platformDaily > 0)) return outcome("limit_reached");
+  const max = Math.max(0, Math.min(3, Number.isInteger(input?.max) ? input.max : 3));
+  const queries = cleanQueries(input?.queries, max);
+  if (!queries.length) return outcome("invalid", { note: "" });
+  return reserveRunSettle({
+    queries,
+    key: settings.key,
+    reserve: input.reserve,
+    settle: input.settle,
+    fetchImpl: input.fetchImpl,
+    timeoutMs: Math.max(1500, Math.min(10000, Number(input?.timeoutMs) || 8000)),
+    outcome,
+  });
 }

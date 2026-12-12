@@ -13,6 +13,9 @@ export const COLUMN_TYPES = Object.freeze([
   { id: "select", label: "Choice" },
   { id: "checkbox", label: "Yes / no" },
 ]);
+// Fixed limits for every plan (columns, rows per save, choices). A business's
+// table and row limits come from its JD Cloud plan (overview.usage); rows and
+// tables here are only the fallback for an older server without plans.
 export const CLOUD_LIMITS = Object.freeze({ rows: 10000, tables: 20, columns: 40, rowsPerSave: 500, choices: 30 });
 
 /** Contact statuses and lawful bases, in plain words. */

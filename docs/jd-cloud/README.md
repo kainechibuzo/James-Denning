@@ -12,7 +12,7 @@ header.
 | Part | What it does |
 | --- | --- |
 | Contacts | A built-in table of people and organisations: name, email, phone, organisation, role, website, city, status (new, contacted, replied, customer, opted out), lawful basis (consent, legitimate interest, existing customer, not recorded), source, tags, notes, last contacted. |
-| Your own tables | Up to 19 more tables you design (orders, stock, suppliers, deliveries…). Columns can be text, long text, number, date, email, phone, web address, a choice from a list, or yes/no. |
+| Your own tables | Tables you design (orders, stock, suppliers, deliveries…), as many as the business's plan holds. Columns can be text, long text, number, date, email, phone, web address, a choice from a list, or yes/no. |
 | Import and export | Import CSV, export any table as CSV, or export everything (all tables, all rows and the opt-out list) as one JSON file. The business can take its data with it at any time. |
 | Opt-outs | An opt-out list per business. Opting out sticks: an import or an edit cannot opt someone back in. Only a deliberate "They asked to hear from us again" removes an address. |
 | Usage | Rows used against the allowance, tables, live web searches in the last 24 hours, outreach emails in the last 30 days, and the number of opt-outs. |
@@ -21,15 +21,38 @@ header.
 
 **Who can use it:** workspace owners, admins and managers.
 
-**Beta limits per business:**
-- 20 tables;
+**Plans per business** (you chose monthly plans on 11 December 2026). Table counts include
+Contacts:
+
+| Plan | Price | Tables | Rows |
+| --- | --- | --- | --- |
+| Free | ₦0 | 5 | 1,000 |
+| Growth | ₦5,000 a month | 20 | 10,000 |
+| Scale | ₦15,000 a month | 50 | 100,000 |
+
+**Fixed limits on every plan:**
 - 40 columns per table;
-- 10,000 rows;
 - 8 KB per row;
 - 500 rows per save (imports are chunked automatically).
 
-**Charging:** charging is off, like specialist time. The usage figures are what a future naira
-allowance would count.
+**Getting a bigger plan** works like specialist time: a quote, then one tap on Approve.
+- **Where quotes come from:**
+  - JD prepares one in the chat (`quote_jd_cloud_plan`) when a business needs more room or the
+    owner asks;
+  - the Cloud panel shows the plan and offers the next plan up, prominently once the business is
+    at its limit.
+- **Who can do what:** owners, admins and managers can ask for a quote; only owners and admins
+  approve or decline it.
+- **Expiry:** a quote holds for 7 days, and a new quote replaces an open one.
+- **Checks on approval:** the database checks again that the business's data fits the plan and
+  that the price list has not changed.
+- **Going back to Free:** an owner or admin can switch back to Free from the Cloud panel. It works
+  only when the data fits, and nothing is deleted.
+
+**Charging:** charging is off, like specialist time. Approved plans are recorded as "not charged"
+until charging is switched on. Businesses that existed before the plans keep their data; a
+business over the Free limits keeps everything and cannot add more until it moves to a bigger
+plan.
 
 ## How it is built
 
@@ -39,6 +62,16 @@ allowance would count.
 - **Server**: `cloud.*` and `outreach.*` actions in `jd-automation`, handled by `supabase/functions/_shared/jd-cloud-service.ts`.
 - **App**: `src/cloud/` (the Cloud screen, CSV, calls) and `src/outreach/` (the Outreach kit and the send dialog).
 - **Live search allowance**: migration `20261209101000_jd_agent_web_search.sql`, used by `supabase/functions/_shared/jd-agent-web-search.mjs`.
+- **Plans**:
+  - migration `20261211100000_jd_cloud_plans_and_launch.sql`:
+    - the price list `jd_cloud_plan_catalogue()`;
+    - `jd_cloud_plan_quotes` and `jd_cloud_business_plans`;
+    - `jd_cloud_plan_quote`, `_decide` and `_cancel`;
+    - the limits in `jd_cloud_table_save` and `jd_cloud_rows_save` now come from the plan;
+  - `supabase/functions/_shared/jd-cloud-plans.mjs` is the same price list for the server and the
+    app;
+  - `src/cloud/CloudPlan.jsx` and `src/cloud/CloudPlanQuote.jsx`.
+- **Company builder**: JD sets up a new business's tables. See [`../company-builder.md`](../company-builder.md).
 
 Every rule that matters is enforced in the database, so no client can skip it:
 - who may act;
@@ -63,8 +96,8 @@ field per person for this. Region choice is a location control, not compliance o
 
 1. **Files and forms** (next): file storage per business (private buckets, signed links)
    and simple forms whose answers land in a table.
-2. **Naira allowance**: an allowance inside the Builder plans plus naira top-ups through
-   Paystack once charging is switched on. The usage figures above are the meter.
+2. **Charging the plans**: Paystack billing for Growth and Scale once charging is switched on.
+   The approved plans and the usage figures above are what it will bill.
 3. **Backends for apps JD builds**: a Supabase project per app through Supabase for
    Platforms, with a claim flow so an owner can move the project into their own Supabase
    organisation. This needs Supabase's approval first; the application is drafted in
@@ -72,7 +105,14 @@ field per person for this. Region choice is a location control, not compliance o
 
 ## Going live
 
-The steps in order:
+**The plans (11 December 2026):**
+1. Apply `20261211100000_jd_cloud_plans_and_launch.sql`, with your approval, after merge.
+2. Run **JD Production Functions Direct Release**.
+
+Until both are done, the Cloud panel shows no plan, and the old limits (20 tables, 10,000 rows)
+still apply.
+
+**The first release** (9 December 2026). The steps in order:
 
 1. **Database:** apply the three December 9 migrations (with your approval, after merge).
    They are:

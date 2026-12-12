@@ -336,7 +336,7 @@ export function BusinessWorkspace({
 
         {view === "cloud" && current && (
           <Suspense fallback={<p role="status" style={{ fontSize: 13, color: "var(--jd-ink-muted, #62636b)" }}>Opening JD Cloud…</p>}>
-            <CloudPanel business={current} onClose={() => setView("work")} />
+            <CloudPanel business={current} role={user?.role || null} onClose={() => setView("work")} />
           </Suspense>
         )}
         {/* Hidden, not unmounted, while JD Cloud is open: the chat keeps its place. */}

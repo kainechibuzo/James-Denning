@@ -28,9 +28,19 @@ const AgentUsage = lazyChatModule(() => import("./AgentUsage.jsx"), "AgentUsage"
 const RunMonitor = lazyChatModule(() => import("./RunMonitor.jsx"), "RunMonitor");
 const WorkforceControlCentre = lazyChatModule(() => import("./WorkforceControlCentre.jsx"), "WorkforceControlCentre");
 const JDDepartments = lazyChatModule(() => import("./JDDepartments.jsx"), "JDDepartments");
+const LaunchCards = lazyChatModule(() => import("./LaunchCards.jsx"), "LaunchCards");
+// Replies from these tools carry cards (ideas, a business set up, a JD Cloud
+// plan quote): equal to LAUNCH_CARD_TOOLS in jd-launch-control.mjs.
+const LAUNCH_CARD_TOOLS = ["suggest_business_ideas", "launch_business", "quote_jd_cloud_plan"];
+const hasLaunchCards = (item) => (item?.toolEvents || []).some((event) => LAUNCH_CARD_TOOLS.includes(event?.name) && event?.status === "completed");
+// A reopened chat keeps only each step's name and status, so its cards are
+// fetched back from the run, as specialist reports are.
+const needsLaunchCards = (item) => item?.role === "assistant" && Boolean(item.jobId)
+  && (item.toolEvents || []).some((event) => LAUNCH_CARD_TOOLS.includes(event?.name) && event?.status === "completed" && !event?.toolOutput);
+const builtLaunch = (item) => (item?.toolEvents || []).some((event) => (event?.name === "suggest_business_ideas" || event?.name === "launch_business") && event?.status === "completed");
 
 
-export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, businessBlueprints = null, onAdoptBlueprint = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null, compactWelcome = false, onConversationsChange = null}) {
+export function ChatHome({navigationRequest, user, organizationName = "Your organisation", organizationId = user?.school_id, project = null, recentProjects = [], initialExecutionMode = "execute", initialDraft = "", initialConversationId = null, businessId = null, businesses = null, businessBlueprints = null, onAdoptBlueprint = null, onBusinessChange = null, onManageBusinesses = null, initialResponseStyle = null, onOpenPreview = null, onOpenProject = null, onCreateProject = null, onReturnHome = null, onSubviewChange = null, compactWelcome = false, onConversationsChange = null, onOpenBusiness = null, onOpenSpecialists = null, onBusinessesChanged = null}) {
   const [draft, setDraft] = useState(initialDraft || "");
   const [responseStyle, setResponseStyle] = useState(["concise","balanced","detailed"].includes(initialResponseStyle) ? initialResponseStyle : "balanced");
   const [executionMode, setExecutionMode] = useState(["ask","plan","execute"].includes(initialExecutionMode) ? initialExecutionMode : "execute");
@@ -241,7 +251,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         if (statusError || data?.error || !Array.isArray(data?.steps)) return;
         if (!historyAlive.current || conversationSequence.current !== version) return;
         const toolEvents = toolEventsFromSteps(data.steps);
-        if (!extractAgentDeliverables(toolEvents).length) return;
+        if (!extractAgentDeliverables(toolEvents).length && !toolEvents.some((event) => LAUNCH_CARD_TOOLS.includes(event?.name) && event?.toolOutput)) return;
         setMessages((current) => current.map((item) => (item.jobId === message.jobId
           ? { ...item, toolEvents, specialistUsage: data.specialistUsage || item.specialistUsage || null }
           : item)));
@@ -287,7 +297,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
       job: item.content_json?.job || null
     })).filter((item) => item.role === "user" || item.role === "assistant");
     setMessages(current=>before?[...loadedMessages.filter(m=>!current.some(existing=>existing.id===m.id)),...current]:loadedMessages);
-    void restoreSpecialistReports(loadedMessages.filter(needsSpecialistReport), version);
+    void restoreSpecialistReports(loadedMessages.filter((item) => needsSpecialistReport(item) || needsLaunchCards(item)), version);
     setHistoryOpen(false);
     setShowReview(false);
     onReturnHome?.();
@@ -367,8 +377,8 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     return () => { stopped = true; if (timer) clearTimeout(timer); };
   }, [pendingJobKey]);
 
-  const send = async (override, targetConversationId = null, interaction = null, requestId = null, agentApprovalId = null) => {
-    const confirmedAttachmentIds = buildAttachmentIds(attachments);
+  const send = async (override, targetConversationId = null, interaction = null, requestId = null, agentApprovalId = null, options = null) => {
+    const confirmedAttachmentIds = options?.withoutAttachments ? [] : buildAttachmentIds(attachments);
     const message = (override ?? draft).trim();
     if (!message || queuePaused) return false;
     const storageKey=pendingKey(message,targetConversationId||conversationIdRef.current);
@@ -395,7 +405,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
         conversationCreationRef.current.unlock = unlock;
       }
       const { data, error: invokeError } = await supabase.functions.invoke("jd-automation", {
-        body: { action: "submit", message, responseStyle, executionMode, ...(project?.id ? { projectId: project.id } : {}), ...(businessId ? { businessId } : {}), conversationId: requestConversationId || conversationIdRef.current || conversationId, idempotencyKey, ...(interaction?{interaction}:{}), ...(agentApprovalId?{agentApprovalId}:{}), ...(confirmedAttachmentIds.length ? { attachmentIds: confirmedAttachmentIds } : {}) },
+        body: { action: "submit", message, responseStyle, executionMode: options?.executionMode || executionMode, ...(project?.id ? { projectId: project.id } : {}), ...(businessId ? { businessId } : {}), conversationId: requestConversationId || conversationIdRef.current || conversationId, idempotencyKey, ...(interaction?{interaction}:{}), ...(agentApprovalId?{agentApprovalId}:{}), ...(confirmedAttachmentIds.length ? { attachmentIds: confirmedAttachmentIds } : {}) },
       });
       if (invokeError) throw invokeError;
       if (!data || data.error) throw new Error(data?.error||"JD returned an empty response.");
@@ -471,6 +481,22 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
       await launchApprovedAgent(item,{...proposal,status:"approved"});
     }catch(error){setAgentProposals(current=>({...current,[item.id]:{...proposal,error:friendlyQuoteError(error?.message,"decision")}}));}
   };
+
+  // The company builder: a Build tap sends the idea in Execute mode (a
+  // business's chat may default to Plan, which cannot create anything), and
+  // a finished launch refreshes the business list once.
+  const buildingNames = useMemo(() => messages
+    .filter((m) => m.role === "user")
+    .map((m) => describeControlPrompt(m.content))
+    .filter((control) => control?.kind === "build_business" && control.name)
+    .map((control) => control.name.toLowerCase()), [messages]);
+  const buildIdea = (text) => send(text, null, null, newRequestId(), null, { executionMode: "execute", withoutAttachments: true });
+  const launchesSeen = useRef(new Set());
+  const noteLaunched = useCallback((id) => {
+    if (!id || launchesSeen.current.has(id)) return;
+    launchesSeen.current.add(id);
+    onBusinessesChanged?.(id);
+  }, [onBusinessesChanged]);
 
   const cancelExecution = async (item) => {
     if(!item?.jobId)return;
@@ -669,7 +695,8 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
               {/* The specialist's report first; JD's take on it follows and ends with JD's question. */}
               {item.role==="assistant" && extractAgentDeliverables(item.toolEvents).map((agent,agentIndex)=><SpecialistReport key={agent.id+"-"+agentIndex} agent={agent} usage={item.specialistUsage} onOpenPreview={onOpenPreview} businessId={businessId} businesses={businesses}/>)}
               {item.role==="assistant" && item.streaming ? <div className="jd-stream-text">{streamText(item.content)}</div> : item.role==="assistant"&&validateResponse(item.response) ? <StructuredResponse response={item.response} messageId={item.id} scope={taskScope} role={user?.role} answers={messages.filter(m=>m.role==="user"&&m.interaction).map(m=>m.interaction)} disabled={sending||queuePaused} renderMarkdown={renderMessageContent} onReview={()=>setShowReview(true)} onConnectService={entry=>{setSelectedConnectorId(entry?.id||null);setShowConnectors(true);}} onAnswer={(interaction,requestId)=>{const block=item.response.blocks.find(b=>b.id===interaction.blockId);return send(answerText(block,interaction.values),conversationId,interaction,requestId);}}/> : controlPrompt ? <div className="jd-control-chip" role="note" title={controlPrompt.detail||undefined}><Check size={13} aria-hidden="true"/><span>{controlPrompt.label}</span></div> : item.content ? renderMessageContent(item.role==="assistant"?decodeResponse(item.content).content:item.content) : null}
-              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const userTexts=messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content);const recommendation=resolveSpecialistOffer(userTexts)||((item.jobStatus||item.run?.status)==="failed"&&!item.streaming?specialistRetryOffer(userTexts[userTexts.length-1]):null);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||recommendation.seconds||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
+              {item.role==="assistant" && !item.streaming && hasLaunchCards(item) && <Suspense fallback={null}><LaunchCards events={item.toolEvents} role={user?.role} building={buildingNames} onBuild={buildIdea} onOpenBusiness={onOpenBusiness} onOpenSpecialists={onOpenSpecialists} onLaunched={noteLaunched}/></Suspense>}
+              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !builtLaunch(item) && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const userTexts=messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content);const recommendation=resolveSpecialistOffer(userTexts)||((item.jobStatus||item.run?.status)==="failed"&&!item.streaming?specialistRetryOffer(userTexts[userTexts.length-1]):null);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||recommendation.seconds||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
               {item.role === "assistant" && !item.streaming && item.toolEvents?.length > 0 && !contextualWorkspace(item.visualWorkspace)?.blocks?.some(b=>b.type==="timeline") && (
                 <div className="jd-execution-drawers">
                   <details className="jd-execution-drawer">

@@ -26,6 +26,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { runAgent } from "../_shared/jd-agent-runtime.ts";
 import { getJdSecret } from "../_shared/jd-secrets.ts";
 import { buildConversationBranchMessages } from "../_shared/jd-conversation-branch.ts";
+import { isBuildButtonMessage } from "../_shared/jd-launch-control.mjs";
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 
@@ -36,7 +37,9 @@ const ADMIN_ROLES = ["owner","admin"] as const;
 const ASSIGNEE_ROLES = ["owner","admin","manager","staff","finance","hr","contractor"] as const;
 const hasRole = (roles: readonly string[], role: unknown) => roles.includes(String(role));
 const highImpact = [/\b(pay|payment|transfer|refund|purchase|withdraw|charge)\b/i,/\b(send|email|message|notify|publish|announce)\b/i,/\b(delete|remove|erase|purge|terminate)\b/i,/\b(permission|role|access|invite|disable account)\b/i,/\b(sign|submit|file|approve contract|legal)\b/i];
-const needsApproval = (text:string) => highImpact.some((p)=>p.test(text));
+// A Build tap from the company builder only sets things up inside JD, so its
+// exact message (an idea's own words may say "pay" or "message") is routine.
+const needsApproval = (text:string) => !isBuildButtonMessage(text) && highImpact.some((p)=>p.test(text));
 
 Deno.serve(async (req) => {
  if(req.method==="OPTIONS") return new Response("ok",{headers:cors});
