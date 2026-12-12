@@ -56,6 +56,7 @@
     "test:connector-oauth": "node --experimental-strip-types --test scripts/test-connector-oauth.mjs scripts/test-connector-oauth-database.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-errors.mjs",
     "test:connector-tokens": "node --experimental-strip-types --test scripts/test-connector-tokens.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-database.mjs",
     "test:billing": "node --test scripts/test-billing-config.mjs scripts/test-billing-foundation.mjs scripts/test-billing-ui.mjs scripts/test-builder-pricing.mjs scripts/test-builder-checkout.mjs scripts/test-builder-billing-endpoint.mjs",
+    "test:billing-layout": "node scripts/test-billing-layout.mjs",
     "test:responses": "node --test scripts/test-response-protocol.mjs scripts/test-conversation-interactions-database.mjs scripts/test-interactive-chat-ui.mjs",
     "test:responses:layout": "node scripts/test-response-engine-layout.mjs",
     "test:discovery": "node --experimental-strip-types --test scripts/test-discovery-autonomy.mjs",

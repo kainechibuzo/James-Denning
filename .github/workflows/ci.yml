@@ -343,7 +343,8 @@ jobs:
               node scripts/test-agent-studio-layout.mjs &&
               node scripts/test-foundation-layout.mjs &&
               node scripts/test-agent-registry-layout.mjs &&
-              node scripts/test-launch-cards-layout.mjs
+              node scripts/test-launch-cards-layout.mjs &&
+              node scripts/test-billing-layout.mjs
           - name: site and theme layouts
             command: >-
               npm run test:reference-layout &&

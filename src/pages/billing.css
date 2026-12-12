@@ -1,105 +1,249 @@
-.jd-billing-page{max-width:1160px;margin:0 auto;padding:4px 0 34px;color:var(--jd-text);font-family:JD Inter,Inter,system-ui,sans-serif}.jd-billing-page *{box-sizing:border-box}.jd-billing-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:24px}.jd-billing-heading{min-width:0}.jd-billing-eyebrow,.jd-billing-kicker{display:flex;align-items:center;gap:8px;color:var(--jd-muted);font-size:10px;font-weight:800;letter-spacing:.14em}.jd-billing-heading h1{margin:11px 0 7px;font-size:clamp(28px,4vw,38px);line-height:1.08;letter-spacing:-1.6px;font-weight:750}.jd-billing-heading h1 span{font-family:var(--jd-font-display);font-weight:600;font-style:normal}.jd-billing-heading>p{margin:0;color:var(--jd-muted);font-size:13px;line-height:1.6}.jd-billing-workspace{display:inline-flex;align-items:center;gap:8px;margin-top:13px;color:var(--jd-text-soft);font-size:11px}.jd-billing-workspace-dot{width:7px;height:7px;border-radius:50%;background:var(--jd-text-soft)}.jd-billing-refresh,.jd-billing-secondary,.jd-billing-text-button,.jd-billing-primary,.jd-billing-danger{font:inherit;cursor:pointer}.jd-billing-refresh{display:inline-flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid var(--jd-border);border-radius:10px;background:var(--jd-card);color:var(--jd-text);font-size:12px;font-weight:700}.jd-billing-page button:disabled{opacity:.55;cursor:not-allowed}.jd-billing-tabs{display:flex;gap:5px;padding:4px;border:1px solid var(--jd-border);border-radius:12px;background:var(--jd-card);width:max-content;max-width:100%;margin-bottom:15px}.jd-billing-tabs button{display:flex;align-items:center;gap:8px;border:0;border-radius:8px;padding:9px 13px;background:transparent;color:var(--jd-muted);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}.jd-billing-tabs button.active{background:var(--jd-soft);color:var(--jd-text);box-shadow:inset 0 0 0 1px var(--jd-border)}.jd-billing-tabs button span{font-size:10px;padding:2px 6px;border-radius:20px;background:var(--jd-soft);color:var(--jd-muted)}.jd-billing-hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,.85fr);gap:14px}.jd-billing-plan-card{position:relative;overflow:hidden;min-height:315px;padding:24px;border-radius:19px;border:1px solid #303034;background:radial-gradient(ellipse at 95% 5%,#333338 0,transparent 43%),linear-gradient(135deg,#171719,#080809 72%);color:#f7f7f8;display:flex;flex-direction:column}.jd-billing-plan-card:after{content:"";position:absolute;width:280px;height:280px;right:-135px;bottom:-190px;border:1px solid #ffffff18;border-radius:50%;box-shadow:0 0 0 24px #ffffff08,0 0 0 48px #ffffff05;pointer-events:none}.jd-billing-plan-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.jd-billing-plan-card .jd-billing-kicker{color:#a8a8b0}.jd-billing-status{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--jd-border);border-radius:99px;background:var(--jd-soft);color:var(--jd-text);font-size:11px;font-weight:700;white-space:nowrap}.jd-billing-status-dot{width:7px;height:7px;border-radius:50%;background:#9b9ba3}.jd-billing-status.status-active .jd-billing-status-dot{background:#68b78b}.jd-billing-plan-card .jd-billing-status{border-color:#ffffff2a;background:#ffffff12;color:#f7f7f8}.jd-billing-plan-card .jd-billing-status-dot{background:#bdbdc4}.jd-billing-plan-name{font-size:20px;font-weight:700;letter-spacing:-.5px;margin-top:28px}.jd-billing-plan-name span{color:#a5a5ad;font-weight:400}.jd-billing-price{font-size:clamp(38px,5vw,49px);font-weight:750;letter-spacing:-2.4px;margin-top:6px;line-height:1.1}.jd-billing-price span{font-size:13px;letter-spacing:0;color:#a7a7af;font-weight:500}.jd-billing-plan-copy{max-width:600px;margin:13px 0 20px;color:#bcbcc3;font-size:12px;line-height:1.65}.jd-billing-plan-bottom{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:auto;padding-top:15px;border-top:1px solid #ffffff20;position:relative;z-index:1}.jd-billing-renewal{display:flex;align-items:center;gap:8px;color:#c6c6cd;font-size:11px;line-height:1.5}.jd-billing-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:11px 14px;border:1px solid #f2f2f4;border-radius:9px;background:#f5f5f6;color:#101012;font-size:11px;font-weight:800;white-space:nowrap}.jd-billing-trial-live{display:inline-flex;align-items:center;gap:7px;color:#e0e0e4;font-size:11px;font-weight:650}.jd-billing-plan-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.jd-billing-secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 11px;border:1px solid var(--jd-border);border-radius:9px;background:var(--jd-card);color:var(--jd-text);font-size:11px;font-weight:700}.jd-billing-plan-card .jd-billing-secondary{background:#ffffff12;border-color:#ffffff38;color:#f7f7f8}.jd-billing-text-button{padding:8px 4px;border:0;background:transparent;color:#c8c8cf;font-size:11px;font-weight:650}.jd-billing-gate-note{margin-top:13px;color:#c6c6cd;font-size:10px;line-height:1.55;position:relative;z-index:1}.jd-billing-usage-card{display:flex;flex-direction:column;padding:23px;border:1px solid var(--jd-border);border-radius:19px;background:var(--jd-card);min-height:315px}.jd-billing-usage-icon,.jd-billing-detail-icon{width:37px;height:37px;display:grid;place-items:center;border-radius:12px;background:var(--jd-soft);border:1px solid var(--jd-border);margin-bottom:17px}.jd-billing-usage-card .jd-billing-kicker{margin-bottom:10px}.jd-billing-usage-price{font-size:38px;font-weight:750;letter-spacing:-1.8px}.jd-billing-usage-price span{font-size:12px;font-weight:500;letter-spacing:0;color:var(--jd-muted)}.jd-billing-usage-card>p{margin:7px 0 15px;color:var(--jd-muted);font-size:11px;line-height:1.6}.jd-billing-usage-rules{display:grid;gap:10px;padding-top:13px;border-top:1px solid var(--jd-border);font-size:11px}.jd-billing-usage-rules>div{display:flex;align-items:center;gap:8px}.jd-billing-usage-rules svg{color:var(--jd-muted);flex-shrink:0}.jd-billing-usage-foot{margin-top:auto;padding-top:14px;color:var(--jd-muted);font-size:10px;line-height:1.5}.jd-billing-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.jd-billing-detail-card{display:flex;gap:12px;padding:17px;border:1px solid var(--jd-border);border-radius:14px;background:var(--jd-card)}.jd-billing-detail-icon{flex-shrink:0;margin:0}.jd-billing-detail-card h3{margin:1px 0 5px;font-size:12px;font-weight:750}.jd-billing-detail-card p{margin:0;color:var(--jd-muted);font-size:10.5px;line-height:1.65}.jd-billing-cancel-panel{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-top:14px;padding:17px;border:1px solid #9a6666;border-radius:14px;background:var(--jd-card)}.jd-billing-cancel-panel strong{font-size:13px}.jd-billing-cancel-panel p{margin:6px 0 0;color:var(--jd-muted);font-size:11px;line-height:1.6}.jd-billing-cancel-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}.jd-billing-danger{display:inline-flex;align-items:center;gap:7px;padding:9px 11px;border:1px solid #9a6666;border-radius:9px;background:var(--jd-soft);color:var(--jd-text);font-size:11px;font-weight:750}.jd-billing-invoices{border:1px solid var(--jd-border);border-radius:17px;background:var(--jd-card);padding:22px;min-width:0}.jd-billing-invoices-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}.jd-billing-invoices-head h2{font-size:19px;letter-spacing:-.5px;margin:8px 0 5px}.jd-billing-invoices-head p{font-size:11px;color:var(--jd-muted);margin:0}.jd-billing-record-count{padding:6px 9px;border:1px solid var(--jd-border);border-radius:20px;color:var(--jd-muted);font-size:10px;white-space:nowrap}.jd-billing-empty{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:var(--jd-muted);font-size:11px;text-align:center}.jd-billing-empty strong{font-size:13px;color:var(--jd-text)}.jd-billing-empty span{max-width:300px;line-height:1.6}.jd-billing-table-wrap{width:100%;overflow:auto}.jd-billing-table{width:100%;border-collapse:collapse;min-width:570px;font-size:11px;text-align:left}.jd-billing-table th{padding:12px 10px;border-bottom:1px solid var(--jd-border);color:var(--jd-muted);font-size:10px;font-weight:700}.jd-billing-table td{padding:14px 10px;border-bottom:1px solid var(--jd-border);color:var(--jd-text-soft);white-space:nowrap}.jd-billing-table td strong{color:var(--jd-text)}.jd-billing-invoice-status{display:inline-flex;padding:4px 8px;border:1px solid var(--jd-border);border-radius:20px;background:var(--jd-soft);font-size:10px}.jd-billing-record-foot{padding-top:14px;color:var(--jd-muted);font-size:10px;line-height:1.5}.jd-billing-footer{display:flex;justify-content:space-between;gap:12px;margin-top:16px;color:var(--jd-muted);font-size:10px}.jd-billing-footer span{display:inline-flex;align-items:center;gap:6px}.jd-billing-alert,.jd-billing-notice{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 13px;padding:11px 13px;border:1px solid var(--jd-border);border-radius:10px;background:var(--jd-card);font-size:11px;line-height:1.5}.jd-billing-alert{border-color:#9a6666}.jd-billing-notice{justify-content:flex-start}.jd-billing-alert button,.jd-billing-notice button{margin-left:auto;border:0;background:transparent;color:var(--jd-muted);font-size:18px;cursor:pointer}.jd-billing-spin{animation:jd-billing-rotate 1s linear infinite}@keyframes jd-billing-rotate{to{transform:rotate(360deg)}}.jd-billing-page :focus-visible{outline:2px solid var(--jd-text);outline-offset:3px}@media(max-width:760px){.jd-billing-hero{grid-template-columns:1fr}.jd-billing-plan-card,.jd-billing-usage-card{min-height:0}.jd-billing-plan-card{padding:20px}.jd-billing-plan-bottom{align-items:flex-start;flex-direction:column}.jd-billing-detail-grid{grid-template-columns:1fr}.jd-billing-cancel-panel{align-items:flex-start;flex-direction:column}.jd-billing-cancel-actions{width:100%;flex-wrap:wrap}.jd-billing-header{align-items:flex-start}.jd-billing-heading h1{font-size:30px}}@media(max-width:430px){.jd-billing-header{gap:10px}.jd-billing-refresh{padding:9px;font-size:0}.jd-billing-refresh svg{width:16px;height:16px}.jd-billing-plan-top{align-items:flex-start;flex-direction:column}.jd-billing-plan-name{margin-top:20px}.jd-billing-price{font-size:40px}.jd-billing-tabs{width:100%}.jd-billing-tabs button{flex:1;justify-content:center;padding:9px 7px;font-size:10px}.jd-billing-invoices{padding:15px}.jd-billing-footer{flex-direction:column}}
+/* Billing & plans (December 2026).
+   One quiet surface language with JD Cloud: paper cards edged by inset
+   hairline rings (box-shadow, never borders), navy-tinted shadows, neutral
+   tints in the navy hue only, text no smaller than 12px, 44px controls whose
+   labels stay on one line, and nothing wider than the screen.
+   scripts/test-billing-layout.mjs measures all of it in Chromium. */
 
-.jd-billing-plans{margin-top:14px;padding:22px;border:1px solid var(--jd-border);border-radius:17px;background:var(--jd-card);min-width:0}
-.jd-billing-plans-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
-.jd-billing-plans-head h2{font-size:19px;letter-spacing:-.5px;margin:8px 0 5px}
-.jd-billing-plans-head p{font-size:11px;color:var(--jd-muted);margin:0;line-height:1.6;max-width:520px}
-.jd-billing-plan-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.jd-billing-plan-option{display:flex;flex-direction:column;gap:6px;text-align:left;padding:15px 14px;border:1px solid var(--jd-border);border-radius:13px;background:var(--jd-soft);color:var(--jd-text);font:inherit;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
-.jd-billing-plan-option:hover:not(:disabled){border-color:var(--jd-text-soft)}
-.jd-billing-plan-option.selected{border-color:var(--jd-text);background:var(--jd-card);box-shadow:inset 0 0 0 1px var(--jd-text)}
-.jd-billing-plan-option-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.jd-billing-plan-option-radio{width:13px;height:13px;flex:0 0 auto;border-radius:50%;border:1px solid var(--jd-text-soft);background:transparent}
-.jd-billing-plan-option.selected .jd-billing-plan-option-radio{border-color:var(--jd-text);background:var(--jd-text);box-shadow:inset 0 0 0 3px var(--jd-card)}
-.jd-billing-plan-option-duration{font-size:12px;font-weight:750}
-.jd-billing-plan-option-savings{margin-left:auto;padding:3px 7px;border:1px solid var(--jd-border);border-radius:20px;background:var(--jd-card);color:var(--jd-text-soft);font-size:9px;font-weight:800;letter-spacing:.03em;white-space:nowrap}
-.jd-billing-plan-option-price{font-size:22px;font-weight:800;letter-spacing:-.9px;line-height:1.15;margin-top:2px}
-.jd-billing-plan-option-meta{font-size:10px;color:var(--jd-muted);line-height:1.5}
-.jd-billing-plan-option-foot{font-size:10px;color:var(--jd-text-soft);line-height:1.5}
-.jd-billing-plan-option-billing{margin-top:auto;padding-top:8px;border-top:1px solid var(--jd-border);font-size:9px;font-weight:700;letter-spacing:.02em;color:var(--jd-muted)}
-.jd-billing-summary{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--jd-border)}
-.jd-billing-summary>div:first-child{min-width:220px;flex:1 1 320px}
-.jd-billing-summary-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed var(--jd-border);font-size:11px;color:var(--jd-text-soft)}
-.jd-billing-summary-row strong{font-size:12px;color:var(--jd-text)}
-.jd-billing-summary-note{margin:10px 0 0;font-size:10px;line-height:1.6;color:var(--jd-muted);max-width:520px}
-.jd-billing-summary-action{display:flex;flex-direction:column;gap:8px;align-items:flex-end;justify-content:center;flex:0 1 260px}
-.jd-billing-summary-total{font-size:24px;font-weight:800;letter-spacing:-.8px}
-.jd-billing-summary-total span{font-size:10px;font-weight:600;letter-spacing:0;color:var(--jd-muted)}
-.jd-billing-summary-secure{display:inline-flex;align-items:center;gap:6px;font-size:9.5px;color:var(--jd-muted);text-align:right}
+.jd-billing-page{
+  --jd-billing-ring:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08));
+  --jd-billing-ring-strong:var(--qg-ring-strong,inset 0 0 0 1px rgba(34,37,43,.12));
+  --jd-billing-select:var(--jd-ink-heading);
+  --jd-billing-focus:var(--jd-ink-heading);
+  --jd-billing-tint:oklch(0.27 0.065 255 / .07);
+  --jd-billing-tag-bg:var(--jd-ink-heading);
+  --jd-billing-tag-ink:var(--jd-paper-raised);
+  /* Shadows take the navy of the ink they sit under, never plain grey. */
+  --jd-billing-lift:0 1px 2px oklch(0.27 0.065 255 / .05),0 10px 28px oklch(0.27 0.065 255 / .06);
+  --jd-billing-lift-strong:0 1px 2px oklch(0.27 0.065 255 / .10),0 12px 26px oklch(0.27 0.065 255 / .14);
+  /* An eased wash: the alpha falls along a curve, so the tint has no visible edge. */
+  --jd-billing-wash:linear-gradient(160deg,oklch(0.91 0.022 85 / .62) 0%,oklch(0.91 0.022 85 / .53) 14%,oklch(0.91 0.022 85 / .41) 28%,oklch(0.91 0.022 85 / .27) 43%,oklch(0.91 0.022 85 / .15) 59%,oklch(0.91 0.022 85 / .06) 76%,oklch(0.91 0.022 85 / 0) 100%);
+  --jd-billing-ease:cubic-bezier(.22,1,.36,1);
+  max-width:1120px;margin:0 auto;padding:4px 0 32px;color:var(--jd-text);
+  font-family:var(--jd-font-ui);font-size:14px;line-height:1.55;
+}
+.jd-workspace-page>.jd-billing-page{max-width:1120px}
+:root[data-theme='dark'] .jd-billing-page{
+  --jd-billing-select:var(--jd-night-accent);
+  --jd-billing-focus:var(--jd-night-accent);
+  --jd-billing-tint:oklch(0.80 0.06 258 / .12);
+  --jd-billing-tag-bg:var(--jd-night-accent);
+  --jd-billing-tag-ink:var(--jd-night-0);
+  --jd-billing-lift:0 1px 2px oklch(0.12 0.04 262 / .45),0 12px 30px oklch(0.12 0.04 262 / .40);
+  --jd-billing-lift-strong:0 1px 2px oklch(0.12 0.04 262 / .55),0 14px 30px oklch(0.12 0.04 262 / .50);
+  --jd-billing-wash:linear-gradient(160deg,oklch(0.80 0.06 258 / .085) 0%,oklch(0.80 0.06 258 / .073) 14%,oklch(0.80 0.06 258 / .056) 28%,oklch(0.80 0.06 258 / .037) 43%,oklch(0.80 0.06 258 / .02) 59%,oklch(0.80 0.06 258 / .008) 76%,oklch(0.80 0.06 258 / 0) 100%);
+}
+.jd-billing-page *{box-sizing:border-box}
+.jd-billing-page :is(h1,h2,h3,p,dl,dd,ul){margin:0}
+.jd-billing-page button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.jd-billing-page button:disabled{opacity:.55;cursor:not-allowed}
+.jd-billing-page :focus-visible{outline:2px solid var(--jd-billing-focus);outline-offset:3px}
+.jd-billing-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Header: the same 26px title and quiet lede as the other workspace pages,
+   ending in a hairline drawn as a shadow. */
+.jd-billing-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px;padding-bottom:18px;box-shadow:inset 0 -1px 0 var(--jd-hairline)}
+.jd-billing-heading{min-width:0}
+.jd-billing-eyebrow,.jd-billing-page .jd-billing-kicker{display:flex;align-items:center;gap:7px;margin:0;color:var(--jd-muted);font-family:var(--jd-font-ui);font-size:12px;font-weight:650;line-height:1.4;letter-spacing:.12em;text-transform:uppercase}
+.jd-billing-page .jd-billing-title{margin:8px 0 6px;font-family:var(--jd-font-display);font-size:26px;font-weight:600;line-height:1.15;letter-spacing:-.02em;color:var(--jd-ink-heading)}
+.jd-billing-title span{color:var(--jd-text-soft);font-weight:500}
+.jd-billing-heading>p{color:var(--jd-text-soft);font-size:14px;line-height:1.6}
+.jd-billing-workspace{display:inline-flex;align-items:center;gap:8px;margin-top:10px;color:var(--jd-text-soft);font-size:13px}
+.jd-billing-workspace-dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.jd-billing-page .jd-billing-refresh{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:44px;padding:0 16px;background:var(--jd-card);color:var(--jd-text);box-shadow:var(--jd-billing-ring-strong);font-size:14px;font-weight:600;white-space:nowrap}
+.jd-billing-swap{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;animation:jd-billing-swap .22s var(--jd-billing-ease) both}
+
+/* Messages: ease in, ease out when dismissed; an error shakes once. */
+.jd-billing-flash{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:8px 8px 8px 16px;background:var(--jd-card);color:var(--jd-text);box-shadow:var(--jd-billing-ring-strong),var(--jd-billing-lift);font-size:14px;line-height:1.5;animation:jd-billing-flash-in .24s var(--jd-billing-ease) both}
+:is(#root,body) .jd-billing-page .jd-billing-flash[class]{border-radius:16px!important}
+.jd-billing-flash>svg{flex:none;color:var(--jd-billing-select)}
+.jd-billing-flash>span{flex:1;min-width:0;padding:4px 0}
+.jd-billing-flash.is-progress{padding:12px 16px}
+.jd-billing-flash.is-error{box-shadow:inset 3px 0 0 var(--jd-billing-select),var(--jd-billing-ring-strong),var(--jd-billing-lift);animation:jd-billing-flash-in .24s var(--jd-billing-ease) both,jd-billing-shake .42s .1s cubic-bezier(.36,.07,.19,.97) both}
+.jd-billing-flash.is-leaving{animation:jd-billing-flash-out .2s ease-in forwards}
+.jd-billing-page .jd-billing-flash-close{display:inline-grid;place-items:center;flex:none;width:44px;min-height:44px;color:var(--jd-text-soft)}
+.jd-billing-flash.is-success>svg circle{stroke-dasharray:64;stroke-dashoffset:64;animation:jd-billing-draw .42s var(--jd-billing-ease) forwards}
+.jd-billing-flash.is-success>svg path{stroke-dasharray:10;stroke-dashoffset:10;animation:jd-billing-draw .26s .3s var(--jd-billing-ease) forwards}
+.jd-billing-shimmer{background:linear-gradient(90deg,var(--jd-text) 0%,var(--jd-text) 38%,var(--jd-muted) 50%,var(--jd-text) 62%,var(--jd-text) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:jd-billing-shimmer 1.8s linear infinite}
+
+/* Tabs: two content-sized segments, so both labels fit on one line at 320px. */
+.jd-billing-tabs{display:flex;gap:4px;width:max-content;max-width:100%;margin:0 0 16px;padding:4px;background:var(--jd-card);box-shadow:var(--jd-billing-ring)}
+.jd-billing-page .jd-billing-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;color:var(--jd-text-soft);font-size:14px;font-weight:600;white-space:nowrap;transition:background-color .18s ease,color .18s ease,box-shadow .18s ease}
+.jd-billing-page .jd-billing-tabs button.active{background:var(--jd-soft);color:var(--jd-text);box-shadow:var(--jd-billing-ring-strong)}
+.jd-billing-tab-count{min-width:24px;padding:1px 8px;border-radius:999px;background:var(--jd-billing-tint);color:var(--jd-text);font-size:12px;font-weight:650;text-align:center;font-variant-numeric:tabular-nums}
+
+/* A tab's content fades in as one group, never piece by piece. */
+.jd-billing-view{display:grid;gap:16px;min-width:0;animation:jd-billing-fade .28s var(--jd-billing-ease) both}
+
+/* Shared section frame. */
+.jd-billing-current,.jd-billing-plans,.jd-billing-usage,.jd-billing-how,.jd-billing-records{min-width:0;padding:24px;border-radius:24px;background:var(--jd-card);box-shadow:var(--jd-billing-ring),var(--jd-billing-lift)}
+.jd-billing-section-head{display:grid;gap:6px;margin-bottom:18px}
+.jd-billing-section-head.is-split{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.jd-billing-section-head.is-split>div{display:grid;gap:6px;min-width:0}
+.jd-billing-page .jd-billing-section-head h2:not(.jd-billing-kicker){font-family:var(--jd-font-display);font-size:20px;font-weight:600;line-height:1.25;letter-spacing:-.015em;color:var(--jd-ink-heading)}
+.jd-billing-section-head p{max-width:640px;color:var(--jd-text-soft);font-size:14px;line-height:1.6}
+.jd-billing-count{flex:none;padding:4px 12px;border-radius:999px;background:var(--jd-billing-tint);color:var(--jd-text);font-size:13px;font-weight:600;white-space:nowrap}
+.jd-billing-muted{color:var(--jd-text-soft);font-size:14px}
+
+/* Your plan. */
+.jd-billing-current{display:grid;gap:10px;background-image:var(--jd-billing-wash);animation:jd-billing-fade .32s var(--jd-billing-ease) both}
+.jd-billing-current-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.jd-billing-current.is-loading{display:grid;gap:12px;animation:none}
+.jd-billing-current-main{display:grid;gap:10px;min-width:0}
+.jd-billing-page .jd-billing-current-title{font-family:var(--jd-font-display);font-size:24px;font-weight:650;line-height:1.2;letter-spacing:-.02em;color:var(--jd-ink-heading);overflow-wrap:anywhere}
+.jd-billing-facts{display:flex;flex-wrap:wrap;gap:8px 28px}
+.jd-billing-facts>div{display:grid;gap:2px}
+.jd-billing-facts dt{color:var(--jd-muted);font-size:13px}
+.jd-billing-facts dd{color:var(--jd-text);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.jd-billing-current-note{max-width:620px;color:var(--jd-text-soft);font-size:14px;line-height:1.6}
+.jd-billing-urgent{display:flex;align-items:flex-start;gap:8px;max-width:620px;padding:10px 14px;border-radius:14px;background:var(--jd-billing-tint);box-shadow:inset 3px 0 0 var(--jd-billing-select);color:var(--jd-text);font-size:14px;font-weight:600;line-height:1.5}
+.jd-billing-urgent svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
+.jd-billing-status{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--jd-soft);color:var(--jd-text);box-shadow:var(--jd-billing-ring);font-size:13px;font-weight:650;white-space:nowrap}
+.jd-billing-status.is-on{background:var(--jd-billing-tint);box-shadow:none}
+.jd-billing-status svg{flex:none;color:var(--jd-billing-select)}
+
+/* Skeletons: a soft sweep while loading, revealed by the panel's fade. */
+.jd-billing-skeleton{display:block;height:14px;border-radius:999px;background:linear-gradient(90deg,var(--jd-billing-tint) 0%,oklch(0.27 0.065 255 / .03) 50%,var(--jd-billing-tint) 100%);background-size:200% 100%;animation:jd-billing-sweep 1.4s ease-in-out infinite}
+.jd-billing-skeleton.is-kicker{width:88px;height:12px}
+.jd-billing-skeleton.is-title{width:min(260px,70%);height:26px}
+.jd-billing-skeleton.is-line{width:min(380px,90%)}
+.jd-billing-skeleton.is-figure{height:52px;border-radius:16px}
+.jd-billing-skeleton.is-record{height:84px;border-radius:16px}
+
+/* Plans: a radio group of four prepaid durations. */
+.jd-billing-plan-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-top:4px}
+.jd-billing-page .jd-billing-plan-option{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;min-height:44px;padding:16px;text-align:left;background:var(--jd-paper);color:var(--jd-text);box-shadow:var(--jd-billing-ring-strong);transition:box-shadow .2s ease,background-color .2s ease,transform .2s var(--jd-billing-ease)}
+:is(#root,body) .jd-billing-page .jd-billing-plan-option[class]{border-radius:18px!important}
+.jd-billing-page .jd-billing-plan-option:hover{background:var(--jd-card);box-shadow:inset 0 0 0 1px var(--jd-hairline-strong),var(--jd-billing-lift)}
+.jd-billing-page .jd-billing-plan-option.selected{background:var(--jd-card);box-shadow:inset 0 0 0 2px var(--jd-billing-select),var(--jd-billing-lift-strong)}
+.jd-billing-plan-option-head{display:flex;align-items:center;gap:8px;min-width:0}
+.jd-billing-plan-option-radio{display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--jd-muted);color:var(--jd-billing-tag-ink);transition:background-color .18s ease,box-shadow .18s ease}
+.jd-billing-plan-option-radio svg{opacity:0}
+.jd-billing-plan-option.selected .jd-billing-plan-option-radio{background:var(--jd-billing-select);box-shadow:none}
+.jd-billing-plan-option.selected .jd-billing-plan-option-radio svg{opacity:1}
+.jd-billing-plan-option.selected .jd-billing-plan-option-radio svg path{stroke-dasharray:24;stroke-dashoffset:24;animation:jd-billing-draw .3s .04s var(--jd-billing-ease) forwards}
+.jd-billing-plan-option-duration{min-width:0;font-size:15px;font-weight:650;line-height:1.3}
+.jd-billing-plan-option-price{margin-top:8px;font-size:24px;font-weight:700;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--jd-ink-heading)}
+.jd-billing-plan-option-meta{color:var(--jd-text-soft);font-size:13px;line-height:1.45}
+.jd-billing-plan-option-foot{color:var(--jd-muted);font-size:13px;line-height:1.45}
+/* The best saving sticks out over the card's top edge so it reads first. */
+.jd-billing-plan-option-tag{position:absolute;top:0;right:14px;transform:translateY(-50%);padding:2px 10px;border-radius:999px;background:var(--jd-billing-tag-bg);color:var(--jd-billing-tag-ink);font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap;box-shadow:0 0 0 3px var(--jd-card),0 6px 14px oklch(0.27 0.065 255 / .22)}
+
+/* Order summary: each fact once, then the total and the one action. */
+.jd-billing-summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px 28px;margin-top:20px;padding-top:20px;box-shadow:inset 0 1px 0 var(--jd-hairline-soft)}
+.jd-billing-summary-body{display:grid;gap:10px;flex:1 1 340px;min-width:0;max-width:620px}
+.jd-billing-summary-list{display:grid}
+.jd-billing-summary-row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;box-shadow:inset 0 -1px 0 var(--jd-hairline-soft);font-size:14px}
+.jd-billing-summary-row dt{color:var(--jd-text-soft)}
+.jd-billing-summary-row dd{min-width:0;color:var(--jd-text);font-weight:600;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.jd-billing-summary-note{max-width:560px;color:var(--jd-muted);font-size:13px;line-height:1.6}
+.jd-billing-summary-action{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:8px;flex:0 1 300px;min-width:0}
+.jd-billing-summary-total{font-size:32px;font-weight:700;line-height:1.1;letter-spacing:-.03em;color:var(--jd-ink-heading);font-variant-numeric:tabular-nums}
+.jd-billing-summary-caption{color:var(--jd-text-soft);font-size:13px;text-align:right}
+.jd-billing-page .jd-billing-primary{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-top:4px;padding:0 22px;background:var(--jd-action);color:var(--jd-on-action);box-shadow:0 1px 2px oklch(0.27 0.065 255 / .18),0 10px 22px oklch(0.27 0.065 255 / .20);font-size:15px;font-weight:650;white-space:nowrap;transition:transform .18s var(--jd-billing-ease),box-shadow .18s ease}
+:root[data-theme='dark'] .jd-billing-page .jd-billing-primary{box-shadow:0 1px 2px oklch(0.12 0.04 262 / .5),0 10px 22px oklch(0.12 0.04 262 / .45)}
+.jd-billing-page .jd-billing-primary:not(:disabled):active{transform:translateY(1px) scale(.99)}
+.jd-billing-summary-reason,.jd-billing-summary-secure{display:flex;align-items:flex-start;gap:6px;max-width:300px;color:var(--jd-text-soft);font-size:13px;line-height:1.5;text-align:left}
+.jd-billing-summary-reason{color:var(--jd-text);font-weight:600}
+.jd-billing-summary-reason svg,.jd-billing-summary-secure svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
+.jd-billing-pop{display:inline-block;animation:jd-billing-pop .34s cubic-bezier(.34,1.56,.64,1) both}
+
+/* Usage and how payment works, side by side on wide screens. */
+.jd-billing-lower{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+.jd-billing-page .jd-billing-kicker svg{flex:none}
+.jd-billing-figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.jd-billing-figures>div{display:grid;gap:4px;align-content:start;min-width:0;padding:12px 14px;border-radius:16px;background:var(--jd-paper);box-shadow:var(--jd-billing-ring)}
+.jd-billing-figures dt{color:var(--jd-muted);font-size:13px;line-height:1.35}
+.jd-billing-figures dd{color:var(--jd-text);font-size:20px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.jd-billing-usage-note{display:flex;align-items:flex-start;gap:8px;margin-top:14px;color:var(--jd-text-soft);font-size:13px;line-height:1.55}
+.jd-billing-usage-note svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
+.jd-billing-how-list{display:grid;gap:16px;padding:0;list-style:none}
+.jd-billing-how-list li{display:flex;gap:12px;align-items:flex-start}
+.jd-billing-how-list li>svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
+.jd-billing-page .jd-billing-how-list h3{margin:0 0 4px;font-family:var(--jd-font-ui);font-size:15px;font-weight:650;line-height:1.35;letter-spacing:0;color:var(--jd-text)}
+.jd-billing-how-list p{color:var(--jd-text-soft);font-size:14px;line-height:1.6}
+.jd-billing-how .jd-billing-section-head{margin-bottom:14px}
+
+/* Records: a list that wraps, so nothing scrolls sideways on a phone. */
+.jd-billing-record-list{display:grid;gap:10px;padding:0;list-style:none}
+.jd-billing-record{display:grid;gap:6px;min-width:0;padding:14px 16px;border-radius:16px;background:var(--jd-paper);box-shadow:var(--jd-billing-ring)}
+.jd-billing-record-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px}
+.jd-billing-record-line strong{min-width:0;font-weight:650}
+.jd-billing-record-amount{flex:none;font-variant-numeric:tabular-nums}
+.jd-billing-record-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;color:var(--jd-text-soft);font-size:13px;line-height:1.5}
+.jd-billing-record-state{display:inline-flex;align-items:center;gap:5px;color:var(--jd-text);font-weight:650}
+.jd-billing-record-state svg{flex:none;color:var(--jd-muted)}
+.jd-billing-record-state.is-done svg{color:var(--jd-billing-select)}
+/* References are codes: monospaced with slashed zeros, so 0 and O never mix. */
+.jd-billing-ref{display:block;min-width:0;padding:0;border:0;background:none;color:var(--jd-muted);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;font-size:12px;line-height:1.5;font-variant-numeric:slashed-zero;font-feature-settings:"zero" 1;overflow-wrap:anywhere}
+.jd-billing-page .jd-billing-records-subtitle{margin:22px 0 10px;font-family:var(--jd-font-ui);font-size:15px;font-weight:650;letter-spacing:0;color:var(--jd-text)}
+.jd-billing-record-foot{margin-top:16px;color:var(--jd-muted);font-size:13px;line-height:1.55}
+.jd-billing-empty{display:grid;justify-items:center;gap:8px;padding:36px 12px;color:var(--jd-text-soft);font-size:14px;text-align:center}
+.jd-billing-empty strong{color:var(--jd-text);font-size:15px}
+.jd-billing-empty span{max-width:320px;line-height:1.6}
+.jd-billing-empty svg{color:var(--jd-muted)}
+
+.jd-billing-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;margin-top:18px;color:var(--jd-text-soft);font-size:13px}
+.jd-billing-footer span{display:inline-flex;align-items:center;gap:6px}
+
+.jd-billing-spin{animation:jd-billing-rotate 1s linear infinite}
+
+@keyframes jd-billing-rotate{to{transform:rotate(360deg)}}
+@keyframes jd-billing-fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes jd-billing-swap{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes jd-billing-pop{0%{opacity:0;transform:translateY(5px) scale(.92)}100%{opacity:1;transform:none}}
+@keyframes jd-billing-draw{to{stroke-dashoffset:0}}
+@keyframes jd-billing-flash-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes jd-billing-flash-out{to{opacity:0;transform:translateY(-6px) scale(.98)}}
+@keyframes jd-billing-shake{0%,100%{transform:none}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+@keyframes jd-billing-shimmer{from{background-position:110% 0}to{background-position:-110% 0}}
+@keyframes jd-billing-sweep{0%{background-position:100% 0}100%{background-position:-100% 0}}
+
 @media(max-width:1000px){.jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.jd-billing-plans{padding:17px}.jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.jd-billing-summary-action{align-items:stretch;flex-basis:100%}.jd-billing-summary-total{text-align:left}.jd-billing-summary-secure{text-align:left}}
-@media(max-width:430px){.jd-billing-plan-grid{grid-template-columns:1fr}.jd-billing-plan-option{padding:14px}.jd-billing-plans-head{flex-direction:column}.jd-billing-summary-action .jd-billing-primary{width:100%}}
 
+@media(max-width:900px){
+  .jd-billing-lower{grid-template-columns:minmax(0,1fr)}
+}
 
-/* Mobile billing polish: keep prepaid options readable at phone/tablet widths. */
-.jd-billing-plan-option{
-  min-width:0;
-  min-height:176px;
-  border-radius:14px;
-  overflow-wrap:anywhere;
-}
-.jd-billing-plan-option-head{min-width:0}
-.jd-billing-plan-option-duration{min-width:0}
-.jd-billing-plan-option-price{overflow-wrap:anywhere}
-.jd-billing-plan-option-foot{min-height:30px}
-.jd-billing-plan-option-billing{
-  display:block;
-  margin-top:auto;
-  line-height:1.45;
-  overflow-wrap:anywhere;
-}
-.jd-billing-summary-row>span:last-child{
-  min-width:0;
-  text-align:right;
-  overflow-wrap:anywhere;
-}
 @media(max-width:760px){
-  .jd-billing-plan-grid{grid-template-columns:minmax(0,1fr)}
-  .jd-billing-plan-option{min-height:0;padding:16px}
-  .jd-billing-plan-option-foot{min-height:0}
-  .jd-billing-plan-option-billing{padding-top:10px}
-  .jd-billing-plans-head{align-items:flex-start}
-}
-@media(min-width:761px) and (max-width:1000px){
-  .jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .jd-billing-plan-option{min-height:184px}
+  .jd-billing-current,.jd-billing-plans,.jd-billing-usage,.jd-billing-how,.jd-billing-records{padding:18px;border-radius:20px}
+  .jd-billing-page .jd-billing-title{font-size:24px}
+  .jd-billing-summary-action{flex-basis:100%;align-items:stretch}
+  .jd-billing-summary-caption{text-align:left}
+  .jd-billing-summary-total{font-size:30px}
+  .jd-billing-summary-reason,.jd-billing-summary-secure{max-width:none}
+  .jd-billing-page .jd-billing-primary{width:100%}
 }
 
+@media(max-width:560px){
+  .jd-billing-figures{grid-template-columns:minmax(0,1fr);gap:8px}
+  .jd-billing-figures>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+  .jd-billing-figures dd{font-size:17px;text-align:right}
+  .jd-billing-section-head.is-split{flex-direction:column}
+}
 
-/* Billing refresh: remove the dark current-plan banner and keep the plan grid compact on phones. */
-.jd-billing-usage-only{margin:0 0 14px;min-width:0}
-.jd-billing-usage-only .jd-billing-usage-card{min-height:0;width:100%}
-.jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.jd-billing-plan-option{
-  min-width:0;
-  min-height:174px;
-  border-radius:16px !important;
-  padding:clamp(10px,2vw,16px);
-  gap:7px;
+/* Phones: one plan per row, laid out as a compact line with the price on the right. */
+@media(max-width:430px){.jd-billing-plan-grid{grid-template-columns:1fr}
+  .jd-billing-plan-grid{row-gap:16px}
+  .jd-billing-page .jd-billing-plan-option{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:2px;padding:14px}
+  .jd-billing-plan-option-head{grid-column:1;grid-row:1}
+  .jd-billing-plan-option-price{grid-column:2;grid-row:1;margin:0;font-size:20px;text-align:right}
+  .jd-billing-plan-option-meta,.jd-billing-plan-option-foot{grid-column:1/-1;padding-left:28px}
+  .jd-billing-header{gap:12px}
+  .jd-billing-page .jd-billing-refresh{width:44px;padding:0}
+  .jd-billing-refresh-label{display:none}
+  .jd-billing-page .jd-billing-tabs button{padding:0 14px}
+  .jd-billing-record{padding:12px 14px}
 }
-.jd-billing-plan-option-head{min-width:0;gap:5px}
-.jd-billing-plan-option-duration{font-size:clamp(10px,1.5vw,12px)}
-.jd-billing-plan-option-savings{font-size:8px;padding:3px 5px}
-.jd-billing-plan-option-price{font-size:clamp(17px,2.5vw,22px);letter-spacing:-.6px}
-.jd-billing-plan-option-meta,.jd-billing-plan-option-foot{font-size:clamp(9px,1.2vw,10px);line-height:1.4}
-.jd-billing-plan-option-foot{min-height:28px}
-.jd-billing-plan-option-billing{font-size:8px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
-.jd-billing-summary-row>span:last-child{max-width:58%}
-@media(max-width:760px){
-  .jd-billing-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .jd-billing-plan-option{min-height:170px;padding:11px 9px;border-radius:15px !important}
-  .jd-billing-plan-option-price{font-size:clamp(17px,5vw,21px)}
-  .jd-billing-plan-option-head{align-items:flex-start}
-  .jd-billing-plan-option-savings{margin-left:auto}
-  .jd-billing-plan-option-foot{min-height:36px}
-  .jd-billing-plans{padding:14px}
-  .jd-billing-plans-head{flex-direction:row;align-items:flex-start}
-}
+
 @media(max-width:360px){
-  .jd-billing-plan-grid{gap:6px}
-  .jd-billing-plan-option{padding:9px 7px}
-  .jd-billing-plan-option-price{font-size:16px}
-  .jd-billing-plan-option-duration{font-size:10px}
-  .jd-billing-plan-option-savings{font-size:7px}
-  .jd-billing-plan-option-billing{font-size:7px}
+  .jd-billing-current,.jd-billing-plans,.jd-billing-usage,.jd-billing-how,.jd-billing-records{padding:16px 14px}
+  .jd-billing-page .jd-billing-tabs button{padding:0 12px}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .jd-billing-page *,.jd-billing-page{animation:none!important;transition:none!important}
+  .jd-billing-page .jd-billing-spin{animation:jd-billing-rotate 1.6s linear infinite!important}
+  .jd-billing-plan-option.selected .jd-billing-plan-option-radio svg path,.jd-billing-flash.is-success>svg :is(path,circle){stroke-dashoffset:0}
+  .jd-billing-shimmer{background:none;color:inherit}
 }

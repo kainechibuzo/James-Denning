@@ -143,6 +143,31 @@ test("request-scoped retries reuse the stored checkout instead of creating a sec
   assert.equal(resolvePendingCheckout({ pending: null, plan }).action, "none");
 });
 
+test("an abandoned checkout for another plan is reconciled, never a permanent block", () => {
+  // Production, December 2026: a 3-month checkout opened and left unpaid made
+  // every other plan answer "Another checkout ... remains payable" forever.
+  const abandoned = {
+    provider_reference: "JDBGONE3M", plan_key: "builder_3m", amount_minor: 7_990_000, currency: "NGN",
+    checkout_url: "https://checkout.paystack.com/gone", created_at: "2026-12-01T09:58:00.000Z",
+    checkout_expires_at: "2026-12-01T10:28:00.000Z",
+  };
+  for (const planKey of ["builder_1m", "builder_2m", "builder_12m"]) {
+    const later = resolvePendingCheckout({ plan: findBuilderPlan(planKey), pending: abandoned, now: new Date("2026-12-02T08:00:00.000Z") });
+    assert.equal(later.action, "reconcile", `${planKey} reconciles the abandoned checkout with Paystack first`);
+    assert.equal(later.reference, "JDBGONE3M");
+  }
+
+  // Still open, or only just started: the other plan waits (no second charge).
+  const open = resolvePendingCheckout({ plan: findBuilderPlan("builder_1m"), pending: abandoned, now: new Date("2026-12-01T10:10:00.000Z") });
+  assert.deepEqual([open.action, open.code], ["conflict", "billing_checkout_pending_other_plan"]);
+  const starting = resolvePendingCheckout({
+    plan: findBuilderPlan("builder_1m"),
+    pending: { ...abandoned, checkout_url: null, checkout_expires_at: null, created_at: "2026-12-01T09:59:00.000Z" },
+    now: new Date("2026-12-01T10:00:00.000Z"),
+  });
+  assert.deepEqual([starting.action, starting.code], ["conflict", "billing_checkout_pending_other_plan"]);
+});
+
 test("checkout is blocked only while an active trial is running", () => {
   const now = new Date("2026-12-01T10:00:00.000Z");
   assert.equal(checkoutEligibility({ subscription: null, now }).allowed, true);
