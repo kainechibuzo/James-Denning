@@ -1,26 +1,40 @@
-## JD's AI credit (OpenRouter): needed now
+## December 2026: the billing page
 
-Every JD reply and every specialist round is paid for from one OpenRouter account
-(`OPENROUTER_API_KEY`). When its credit runs out, OpenRouter refuses each request with HTTP 402
-and JD cannot answer anything. This happened from 9 December 2026: every reply failed.
+The rebuilt Billing page goes live with the website when its pull request is merged. Two things
+need you:
 
-1. **Add credit**: openrouter.ai → Credits. From December 2026's runs, a JD reply costs about
-   1 US cent on average (the largest about 3 cents) with Gemini 3.1 Flash Lite, so $10 covers
-   roughly 1,000 replies. Specialist rounds and the Launch Manager use more.
-2. **If replies still fail after a top-up**, check that the API key has no lower credit limit of
-   its own (OpenRouter → Keys).
-3. **Resume paused hires** on the Specialists page. Hires whose rounds fail three times in a row
-   pause, and they don't restart by themselves.
+1. **Run the deploy for the checkout fix**: Actions → **Supabase Deploy** → Run workflow (on
+   master). Before the fix, a Paystack checkout that was opened and never paid blocked every
+   *other* plan for good: choosing 1, 2 or 12 months failed with "Another checkout is still being
+   initialised or remains payable". Your workspace has one like that, a 3-month checkout from
+   12 December 2026. The fix is in the `jd-billing` function, which **JD Production Functions
+   Direct Release** does not deploy. Supabase Deploy compares every function with master and
+   deploys the ones that differ, so the same run also ships the out-of-credit wording below.
+2. **Point Paystack's webhook at JD**: Paystack Dashboard → Settings → API Keys & Webhooks →
+   Live Webhook URL:
+   `https://thklwiybjuhrjqrrxyid.supabase.co/functions/v1/jd-paystack-webhook`.
+   JD has never received a Paystack webhook. Payments still go through, because JD confirms
+   each one when the buyer returns from Paystack, but a buyer who closes the tab before
+   returning only gets their time when they next start a checkout. The webhook confirms it
+   straight away.
 
-After the pull request that adds this section is merged and the functions deploy has run
-(Actions → **JD Production Functions Direct Release** → Run workflow), people see why:
-- in chat: "JD can't answer right now because its AI credit has run out, so nothing was done.
-  Please send this again later." Before, they were told the AI service had turned the request
-  down and an admin should check the model settings;
-- on the Specialists page: "Paused: JD's AI credit ran out" on a hire, and "JD's AI credit had
-  run out" on a reply that failed.
+## JD's AI credit (OpenRouter): fixed on 12 December 2026
 
-Replies that failed before then keep their old wording.
+OpenRouter refused every request with HTTP 402 (no credit) from 9 December 2026, so JD could not
+answer. The API key was replaced on 12 December 2026 at 18:10 UTC, and replies and specialist
+rounds have worked since 18:13 UTC.
+
+- **Resume paused hires** on the Specialists page. Hires whose rounds failed three times in a row
+  paused during the outage, and they don't restart by themselves.
+- **If it happens again**: add credit at openrouter.ai → Credits, and check that the key has no
+  lower credit limit of its own (OpenRouter → Keys). A JD reply costs about 1 US cent with
+  Gemini 3.1 Flash Lite, so $10 covers roughly 1,000 replies. Specialist rounds and the Launch
+  Manager use more.
+- **Still to deploy**: the clearer out-of-credit wording (pull request #228) is merged but not
+  live until a functions deploy runs (step 1 above, or **JD Production Functions Direct
+  Release**). People will then see "JD can't answer right now because its AI credit has run out,
+  so nothing was done" in chat and "Paused: JD's AI credit ran out" on a hire. Before, they were
+  told to check the model settings.
 
 ## December 2026: the company builder and JD Cloud plans (done)
 

@@ -237,20 +237,29 @@ export function checkoutEligibility({ subscription, now = new Date() }) {
   return { allowed: true, code: null, status: 200, message: null, extra: {} };
 }
 
-/** One outstanding payable checkout per workspace; reuse only for the same plan. */
+/**
+ * One outstanding payable checkout per workspace; reuse only for the same plan.
+ * A checkout that is no longer payable and older than the window is reconciled
+ * with Paystack before a replacement, whichever plan it was for: an abandoned
+ * attempt must never block buying a different plan for good.
+ */
 export function resolvePendingCheckout({ pending, plan, now = new Date(), windowMs = 30 * 60 * 1000 }) {
   if (!pending) return { action: "none", code: null, checkoutUrl: null, reference: null };
   const matchesPlan = pending.plan_key === plan.planKey &&
     Number(pending.amount_minor) === Number(plan.amountMinor) &&
     pending.currency === BUILDER_CURRENCY;
-  if (!matchesPlan) return { action: "conflict", code: "billing_checkout_pending_other_plan", checkoutUrl: null, reference: null };
 
   const expiresAt = pending.checkout_expires_at ? Date.parse(pending.checkout_expires_at) : NaN;
-  if (pending.checkout_url && Number.isFinite(expiresAt) && expiresAt > now.getTime()) {
+  const payable = Boolean(pending.checkout_url) && Number.isFinite(expiresAt) && expiresAt > now.getTime();
+  if (payable && matchesPlan) {
     return { action: "reuse", code: null, checkoutUrl: pending.checkout_url, reference: pending.provider_reference };
   }
+  if (payable) return { action: "conflict", code: "billing_checkout_pending_other_plan", checkoutUrl: null, reference: null };
   const createdAt = Date.parse(pending.created_at || "");
   const stale = Number.isFinite(createdAt) && now.getTime() - createdAt >= windowMs;
-  if (!stale) return { action: "conflict", code: "billing_checkout_in_progress", checkoutUrl: null, reference: null };
+  if (!stale) {
+    const code = matchesPlan ? "billing_checkout_in_progress" : "billing_checkout_pending_other_plan";
+    return { action: "conflict", code, checkoutUrl: null, reference: null };
+  }
   return { action: "reconcile", code: null, checkoutUrl: null, reference: pending.provider_reference };
 }
