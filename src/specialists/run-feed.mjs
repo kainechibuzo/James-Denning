@@ -128,6 +128,7 @@ const OUTCOMES = Object.freeze({
   timed_out: "It used all its time. Anything it finished is in its chat.",
   some_members_failed: "Some specialists didn't return a report.",
   members_failed: "No specialist returned a report.",
+  provider_out_of_credit: "JD's AI credit had run out, so nothing was done.",
   provider_request_rejected: "JD's AI service turned the request down.",
   invalid_model_response: "JD got an unreadable reply from its AI service.",
   run_partially_completed: "Only part of it finished.",

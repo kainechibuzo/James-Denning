@@ -47,3 +47,13 @@ export function isTerminalProviderRejection(detail: string): boolean {
 export function isProviderRateLimit(detail: string): boolean {
   return /Model provider returned HTTP 429/.test(detail);
 }
+
+/**
+ * HTTP 402: JD's AI account has run out of credit (OpenRouter: "This request's
+ * maximum cost exceeds your available credits"). Terminal like any other 4xx,
+ * because retrying cannot succeed until credit is added, but people are told
+ * the real reason instead of being sent to check the model settings.
+ */
+export function isProviderOutOfCredit(detail: string): boolean {
+  return /Model provider returned HTTP 402\b/.test(detail);
+}

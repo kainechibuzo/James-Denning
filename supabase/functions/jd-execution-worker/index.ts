@@ -15,7 +15,7 @@ const json = (body: unknown, status = 200) =>
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
-import { isQueueMessage, retryDelaySeconds, safeWorkerId, isTerminalProviderRejection, isProviderRateLimit, NonRetryableExecutionEvidenceError, isNonRetryableExecutionEvidenceError, type QueueMessage } from "../_shared/jd-execution-worker-helpers.ts";
+import { isQueueMessage, retryDelaySeconds, safeWorkerId, isTerminalProviderRejection, isProviderRateLimit, isProviderOutOfCredit, NonRetryableExecutionEvidenceError, isNonRetryableExecutionEvidenceError, type QueueMessage } from "../_shared/jd-execution-worker-helpers.ts";
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 
@@ -503,10 +503,17 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     if (error instanceof NonRetryableAgentResponseError || isTerminalProviderRejection(detail)) {
       const completedAt = new Date().toISOString();
       const providerRejected = !(error instanceof NonRetryableAgentResponseError);
-      const errorCode = providerRejected ? "provider_request_rejected" : "invalid_model_response";
-      const safeMessage = providerRejected
-        ? "JD’s AI service turned this request down, so nothing was done. Please send it again; if it keeps happening, an admin should check the AI model settings."
-        : "JD got an unreadable reply from its AI service and stopped instead of guessing. Nothing was changed. Please send your request again.";
+      // HTTP 402 means JD's AI account is out of credit. Nothing about the
+      // request is wrong, so people are told that plainly; the other wording
+      // sent them to check model settings they cannot see.
+      const outOfCredit = providerRejected && isProviderOutOfCredit(detail);
+      const errorCode = outOfCredit ? "provider_out_of_credit"
+        : providerRejected ? "provider_request_rejected" : "invalid_model_response";
+      const safeMessage = outOfCredit
+        ? "JD can’t answer right now because its AI credit has run out, so nothing was done. Please send this again later."
+        : providerRejected
+          ? "JD’s AI service turned this request down, so nothing was done. Please send it again; if it keeps happening, an admin should check the AI model settings."
+          : "JD got an unreadable reply from its AI service and stopped instead of guessing. Nothing was changed. Please send your request again.";
       const { data: failedRun, error: failedRunError } = await admin.from("jd_automation_runs").update({
         status: "failed",
         result_json: { error_code: errorCode, message: detail.slice(0, MAX_ERROR_LENGTH), retryable: false },

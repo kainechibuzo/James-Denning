@@ -1,4 +1,4 @@
-import { isQueueMessage, retryDelaySeconds, safeWorkerId, isTerminalProviderRejection, isProviderRateLimit, NonRetryableExecutionEvidenceError, isNonRetryableExecutionEvidenceError } from "./jd-execution-worker-helpers.ts";
+import { isQueueMessage, retryDelaySeconds, safeWorkerId, isTerminalProviderRejection, isProviderRateLimit, isProviderOutOfCredit, NonRetryableExecutionEvidenceError, isNonRetryableExecutionEvidenceError } from "./jd-execution-worker-helpers.ts";
 
 function assertEquals(actual: unknown, expected: unknown, message: string) {
   if (actual !== expected) throw new Error(`${message}: expected ${String(expected)}, received ${String(actual)}`);
@@ -41,4 +41,20 @@ Deno.test("permanent provider 4xx remains terminal", () => {
   const detail = "Model provider returned HTTP 400 after 1 attempt(s): malformed request";
   assertEquals(isProviderRateLimit(detail), false, "400 is not rate limited");
   assertEquals(isTerminalProviderRejection(detail), true, "400 is terminal");
+});
+
+Deno.test("HTTP 402 is terminal and read as JD's AI credit running out", () => {
+  // The exact text OpenRouter returned on 12 December 2026 when the balance ran out.
+  const detail = 'Model provider returned HTTP 402 after 1 attempt(s): {"error":{"message":"This request\'s maximum cost exceeds your available credits. Add credits, or lower max_tokens or prompt size.","code":402,"metadata":{"reason":"weight_exceeds_budget"}}}';
+  assertEquals(isProviderOutOfCredit(detail), true, "402 is out of credit");
+  assertEquals(isTerminalProviderRejection(detail), true, "402 stays terminal: retrying cannot succeed until credit is added");
+  assertEquals(isProviderRateLimit(detail), false, "402 is not rate limited");
+  for (const other of [
+    "Model provider returned HTTP 400 after 1 attempt(s): malformed request",
+    "Model provider returned HTTP 429 after 3 attempt(s): upstream rate limited",
+    "Model provider returned HTTP 4020 after 1 attempt(s): not a real status",
+    "Model provider request failed after 3 attempts: 402 bytes received",
+  ]) {
+    assertEquals(isProviderOutOfCredit(other), false, `${other.slice(0, 40)} is not out of credit`);
+  }
 });

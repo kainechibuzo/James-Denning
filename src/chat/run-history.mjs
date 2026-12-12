@@ -39,6 +39,8 @@ export async function readRunHistory(client){
 // strings match supabase/functions/jd-execution-worker/index.ts exactly; a test
 // keeps the two in step.
 export const RUN_FAILURE_COPY = Object.freeze({
+  // JD's AI account ran out of credit (the provider's HTTP 402).
+  provider_out_of_credit: "JD can\u2019t answer right now because its AI credit has run out, so nothing was done. Please send this again later.",
   provider_request_rejected: "JD\u2019s AI service turned this request down, so nothing was done. Please send it again; if it keeps happening, an admin should check the AI model settings.",
   invalid_model_response: "JD got an unreadable reply from its AI service and stopped instead of guessing. Nothing was changed. Please send your request again.",
 });

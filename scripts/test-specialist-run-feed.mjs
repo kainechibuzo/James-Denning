@@ -67,6 +67,7 @@ test('every status reads plainly, and a run that did not finish says why', () =>
     { tone: 'attention', label: "Didn't finish", detail: 'It stopped before the specialist started, so no time was used.' });
   assert.equal(read({ status: 'failed', outcome: 'unknown_worker_terminated', used_seconds: 0 }).detail, 'It was interrupted before its result was saved. No time was used.');
   assert.equal(read({ status: 'failed', outcome: 'not_approved' }).detail, "It didn't start because it had no approval.");
+  assert.equal(read({ status: 'failed', outcome: 'provider_out_of_credit' }).detail, "JD's AI credit had run out, so nothing was done.");
   assert.equal(read({ status: 'failed', outcome: 'step_failed' }).detail, 'Open its chat for details.', 'an unexplained failure points to its chat');
   assert.deepEqual(read({ status: 'time_limit', outcome: 'timed_out' }), { tone: 'partial', label: 'Stopped at its time limit', detail: 'It used all its time. Anything it finished is in its chat.' });
   assert.deepEqual(read({ status: 'partial', outcome: 'some_members_failed' }), { tone: 'partial', label: 'Partly finished', detail: "Some specialists didn't return a report." });
