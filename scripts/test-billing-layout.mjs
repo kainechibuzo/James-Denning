@@ -6,7 +6,7 @@
 // a free trial, an ended plan, checkout switched off, a confirmed Paystack
 // payment, a snapshot that failed and one still loading), and inside the real
 // workspace shell (AppDemo with every page's CSS, sidebar open) at 1024 and
-// 1280px, where the sidebar leaves the page less room than a 768px phone:
+// 1280px, where the sidebar leaves the page less room than a 768px tablet:
 //   - "Your plan" says the plan, its status in words and when access ends;
 //   - a plan about to end says so in words, not only with colour;
 //   - the order summary lists each fact once;
