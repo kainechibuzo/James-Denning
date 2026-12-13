@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { WORK_BUILDER_PLANS, WORK_CREDIT_PACKS, MONTHLY_INCLUDED_WORK_CREDITS, findWorkBuilderPlan, findWorkCreditPack, quoteWorkCredits } from '../supabase/functions/_shared/jd-work-credit-model.mjs';
+import { WORK_BUILDER_PLANS, WORK_CREDIT_PACKS, MONTHLY_INCLUDED_WORK_CREDITS, MAX_WORK_CREDITS_PER_HOUR, MAX_WORK_CREDITS_PER_DAY, findWorkBuilderPlan, findWorkCreditPack, quoteWorkCredits, workCreditFitsRateLimit } from '../supabase/functions/_shared/jd-work-credit-model.mjs';
 
 test('Builder prices and monthly allowance', () => {
   assert.deepEqual(WORK_BUILDER_PLANS.map(({ months, amountMinor }) => [months, amountMinor]), [[1, 990000], [2, 1890000], [3, 2790000], [12, 9990000]]);
@@ -33,6 +33,15 @@ test('monthly allowance windows are anchored to the original purchase and expire
   assert.equal(workAllowanceWindow({periodStart, months: 3, at: '2027-04-30T12:00:00Z'}), null);
   assert.throws(() => workAllowanceWindow({periodStart, months: 13, at: periodStart}), RangeError);
   assert.throws(() => workAllowanceWindow({periodStart: 'invalid', months: 1, at: periodStart}), RangeError);
+});
+
+test('work credits are paced so a month cannot run in one burst', () => {
+  assert.equal(MAX_WORK_CREDITS_PER_HOUR, 2);
+  assert.equal(MAX_WORK_CREDITS_PER_DAY, 4);
+  assert.deepEqual(workCreditFitsRateLimit({ usedHour: 0, usedDay: 0, credits: 1 }), { ok: true, scope: null });
+  assert.deepEqual(workCreditFitsRateLimit({ usedHour: 2, usedDay: 2, credits: 1 }), { ok: false, scope: 'hour' });
+  assert.deepEqual(workCreditFitsRateLimit({ usedHour: 0, usedDay: 4, credits: 1 }), { ok: false, scope: 'day' });
+  assert.throws(() => workCreditFitsRateLimit({ usedHour: -1, usedDay: 0 }), RangeError);
 });
 
 test('work reservation allocation spends allowance first and cannot overdraw', async () => {

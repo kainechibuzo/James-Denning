@@ -516,6 +516,24 @@ test("a continuous hire shows its plan and takes more work; a retry reuses its r
   } finally { env.cleanup(); }
 });
 
+test("a hire waiting for work credits offers a top-up, and a hire paused for AI credit offers resume first", async () => {
+  const env = setupDom();
+  try {
+    const waiting = { ...HIRE, waiting_reason: "credit_low" };
+    const paused = {
+      ...HIRE, hire_id: "hire-2", specialist_role: "research_analyst", status: "paused", status_reason: "rounds_failing",
+      last_round: { round_number: 3, run_status: "failed", error_code: "provider_out_of_credit" },
+    };
+    await render(env, (body) => (body.action === "agent.hire.list" ? listing({ hires: [waiting, paused] }) : failure("unexpected")));
+    const cards = [...document.querySelectorAll(".jd-hire-card")];
+    assert.match(cards[0].textContent, /Waiting for credit/);
+    assert.match(cards[0].textContent, /1 work credit/);
+    assert.match(cards[0].querySelector(".jd-hire-btn.is-primary")?.textContent || "", /Top up in Billing/);
+    assert.match(cards[1].textContent, /Paused: JD's AI credit ran out/);
+    assert.equal(cards[1].querySelector(".jd-hire-btn.is-primary")?.getAttribute("aria-label"), "Resume Market Research Analyst");
+  } finally { env.cleanup(); }
+});
+
 // 12 December 2026: specialist work is ₦500 a report from prepaid credit. The
 // sheet prices a hire in reports, keeps "reports a day" when the round
 // changes, and with charging on says when the credit can't cover the cap.

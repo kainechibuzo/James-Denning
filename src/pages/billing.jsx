@@ -169,7 +169,7 @@ function SpecialistCredit({ agentic, credit, workCredit, snapshotState, snapshot
       <div className="jd-billing-kicker"><Coins size={14} aria-hidden="true"/> Specialists</div>
       <h2 id="jd-billing-usage-title">{usingWorkCredits ? "Work credits" : "Specialist credit"}</h2>
       <p>{usingWorkCredits
-        ? `Each specialist round uses 1 work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds every month of your plan. JD's own chat work is included and never uses a credit.`
+        ? `Each specialist round uses 1 work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds every month of your plan. Rounds are paced (2 an hour, 4 a day) so a month's work cannot run in one go. JD's own chat work is included and never uses a credit.`
         : `Each specialist report costs ${naira(price)}: a one-off report, a round of a hire or a part of a launch plan. Top up like airtime. JD's own chat work is included in your Builder plan.`}</p>
     </div>
     {snapshotState === "loading"
@@ -603,7 +603,7 @@ export function BillingPage({ ctx }) {
             <ul className="jd-billing-how-list">
               <li><ShieldCheck size={18} aria-hidden="true"/><div><h3>Checked with Paystack</h3><p>JD confirms every payment with Paystack itself before adding time. The price is set by JD's server, never by your browser.</p></div></li>
               <li><CalendarDays size={18} aria-hidden="true"/><div><h3>Prepaid, never recurring</h3><p>You pay once for a fixed period. Nothing renews or charges you again; buy more time whenever you like and it starts when your current time ends.</p></div></li>
-              <li><Coins size={18} aria-hidden="true"/><div><h3>Work credits with your plan</h3><p>Each Builder month includes {MONTHLY_INCLUDED_WORK_CREDITS} specialist rounds. Extra rounds are a one-time top-up. Approving holds one credit per round; only delivered reports are taken, and failed work releases the hold.</p></div></li>
+              <li><Coins size={18} aria-hidden="true"/><div><h3>Work credits with your plan</h3><p>Each Builder month includes {MONTHLY_INCLUDED_WORK_CREDITS} specialist rounds. Extra rounds are a one-time top-up. Approving holds one credit per round; only delivered reports are taken. Rounds are paced (2 an hour, 4 a day) so a month's work cannot run in one go.</p></div></li>
             </ul>
           </section>
         </div>

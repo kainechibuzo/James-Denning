@@ -32,9 +32,12 @@ const isTimezone = (value) => typeof value === "string" && /^[A-Za-z][A-Za-z0-9_
 export function hireErrorResponse(error) {
   const code = String(error?.code || "");
   const message = String(error?.message || "");
-  // Out of specialist credit: approving a hire or adding work holds its cap.
+  // Out of work credits: a round holds 1 credit. Top-up unblocks the hire.
   if (code === "JD402") {
-    return { status: 402, error: "Not enough specialist credit for this: approving holds its full cap from your balance. Top up on the Billing page, or choose fewer reports, then try again. Nothing was charged." };
+    return { status: 402, error: "Not enough work credits for this. Each round uses 1 credit from your included monthly allowance, then any extra rounds you have bought. Top up on the Billing page, then try again. Nothing was charged." };
+  }
+  if (code === "JD429") {
+    return { status: 429, error: "Specialist rounds are paced: up to 2 an hour and 4 a day, so a month's work can't run in one go. This one wasn't started. Try again in a bit." };
   }
   if (code === "42501" && /subscription/i.test(message)) {
     return { status: 402, error: "Specialist work needs an active subscription. Renew it in Billing, then try again." };
