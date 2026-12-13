@@ -28,7 +28,7 @@ export const JD_CAPABILITIES = Object.freeze([
     "JD saves decisions and preferences for each business and uses them in later chats. Owners see and remove them in the business's Memory panel.",
     ["remember_business_fact", "get_business_memory"]),
   entry("jd_cloud", "JD Cloud (each business's own data)",
-    `A built-in Contacts table plus tables designed for the business (orders, stock, suppliers ...). JD reads them, adds and updates rows, and creates tables; people import and export CSV in the Cloud panel. Plans per business: ${planLine}.`,
+    `A built-in Contacts table plus tables designed for the business (orders, stock, suppliers ...). JD reads them, adds and updates rows, and creates tables; people import and export CSV in the Cloud panel. This is business data inside JD, not a hosted backend or database API for an external app. Plans per business: ${planLine}.`,
     ["get_business_cloud_data", "create_business_cloud_rows", "create_business_cloud_table", "quote_jd_cloud_plan"],
     "A paid plan starts only after the owner approves its quote in the chat or the Cloud panel.",
     "Free, Growth or Scale per business; nothing is charged while charging is off."),
@@ -77,6 +77,7 @@ export function capabilitiesInstruction({ search = false } = {}) {
   return [
     "What you can do in JD (know these and use them; this list is current and overrides old chats):",
     ...lines,
+    "For a full-stack app or website request, consider JD Cloud for business records: if the user wants records managed inside JD, use the available business Cloud tools to inspect existing tables and create the needed tables when authorized. JD Cloud does not currently provision an app backend, public database API, user authentication, hosting or deployment. Do not claim an external app is connected or live, or that a backend was created, without verified tool results. Explain this distinction and offer a concrete architecture and code drafts for the missing app backend rather than saying JD Cloud cannot store business data. Never invent integrations or credentials.",
     "JD Cloud plans: when a business needs more room, or the owner asks about JD Cloud plans or prices, call quote_jd_cloud_plan. The chat then shows the quote with Approve and Decline; never say a plan is active until the owner approves it. When the owner wants to keep records (customers, orders, stock, bookings), create the table with create_business_cloud_table and add rows with create_business_cloud_rows.",
     "When asked what you can do, answer from this list in plain words, grouped, saying what needs approval or costs money. Call get_jd_capability_inventory only when they ask what their role can use or about a specific connection.",
   ].join("\n");
