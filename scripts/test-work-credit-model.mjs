@@ -22,3 +22,25 @@ test('quote only accepts whole bounded rounds', () => {
     assert.throws(() => quoteWorkCredits(value), RangeError);
   }
 });
+
+test('monthly allowance windows are anchored to the original purchase and expire exclusively', async () => {
+  const { workAllowanceWindow } = await import('../supabase/functions/_shared/jd-work-credit-model.mjs');
+  const periodStart = '2027-01-31T12:00:00.000Z';
+  assert.equal(workAllowanceWindow({periodStart, months: 3, at: '2027-01-31T11:59:59Z'}), null);
+  assert.deepEqual(workAllowanceWindow({periodStart, months: 3, at: '2027-02-28T12:00:00Z'}), {
+    index: 1, startsAt: '2027-02-28T12:00:00.000Z', expiresAt: '2027-03-31T12:00:00.000Z', allowance: 20,
+  });
+  assert.equal(workAllowanceWindow({periodStart, months: 3, at: '2027-04-30T12:00:00Z'}), null);
+  assert.throws(() => workAllowanceWindow({periodStart, months: 13, at: periodStart}), RangeError);
+  assert.throws(() => workAllowanceWindow({periodStart: 'invalid', months: 1, at: periodStart}), RangeError);
+});
+
+test('work reservation allocation spends allowance first and cannot overdraw', async () => {
+  const { allocateWorkCredits } = await import('../supabase/functions/_shared/jd-work-credit-model.mjs');
+  assert.deepEqual(allocateWorkCredits({includedAvailable: 3, purchasedAvailable: 10, credits: 5}), {included: 3, purchased: 2, total: 5});
+  assert.deepEqual(allocateWorkCredits({includedAvailable: 20, purchasedAvailable: 10, credits: 0}), {included: 0, purchased: 0, total: 0});
+  assert.equal(allocateWorkCredits({includedAvailable: 3, purchasedAvailable: 1, credits: 5}), null);
+  for (const invalid of [-1, 1.5, Infinity, '5']) {
+    assert.throws(() => allocateWorkCredits({includedAvailable: invalid, purchasedAvailable: 10, credits: 1}), RangeError);
+  }
+});

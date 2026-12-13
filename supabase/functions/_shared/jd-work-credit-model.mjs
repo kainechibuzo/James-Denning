@@ -32,3 +32,45 @@ export function quoteWorkCredits(rounds) {
   }
   return rounds;
 }
+
+// The following helpers are deterministic model rules only, not a ledger.
+// They must not authorize or charge work; the database must serialize holds,
+// captures and refreshes before these rules are wired to production.
+import { addMonths } from './jd-builder-checkout.mjs';
+
+/** Find the allowance window within a purchased, fixed-duration plan.
+ * Windows are anchored to the original start in UTC, not to the previous
+ * clamped date (Jan 31 -> Feb 28 -> Mar 31). The end is exclusive.
+ */
+export function workAllowanceWindow({ periodStart, months, at }) {
+  const start = new Date(periodStart);
+  const now = new Date(at);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(now.getTime()) ||
+      !Number.isSafeInteger(months) || months < 1 || months > 12) {
+    throw new RangeError('invalid allowance period');
+  }
+  const end = addMonths(start, months);
+  if (now < start || now >= end) return null;
+  for (let index = 0; index < months; index++) {
+    const from = addMonths(start, index);
+    const until = addMonths(start, index + 1);
+    if (now >= from && now < until) {
+      return Object.freeze({ index, startsAt: from.toISOString(), expiresAt: until.toISOString(), allowance: MONTHLY_INCLUDED_WORK_CREDITS });
+    }
+  }
+  throw new RangeError('allowance window not found');
+}
+
+/** Allocate a single reservation from included credits before purchased ones.
+ * The caller supplies available balances after subtracting all outstanding
+ * holds. The database is responsible for enforcing this under a lock.
+ */
+export function allocateWorkCredits({ includedAvailable, purchasedAvailable, credits }) {
+  for (const value of [includedAvailable, purchasedAvailable, credits]) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('credits must be non-negative safe integers');
+  }
+  const included = Math.min(includedAvailable, credits);
+  const purchased = credits - included;
+  if (purchased > purchasedAvailable) return null;
+  return Object.freeze({ included, purchased, total: credits });
+}
