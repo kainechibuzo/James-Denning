@@ -24,10 +24,10 @@ export const BUILDER_MINIMUM_CHARGE_KOBO = 5_000;
 export const BUILDER_PRODUCT_KEY = "builder";
 
 const PLAN_LIST = Object.freeze([
-  Object.freeze({ planKey: "builder_1m", label: "1 month", periodMonths: 1, amountMinor: 2_990_000 }),
-  Object.freeze({ planKey: "builder_2m", label: "2 months", periodMonths: 2, amountMinor: 5_490_000 }),
-  Object.freeze({ planKey: "builder_3m", label: "3 months", periodMonths: 3, amountMinor: 7_990_000 }),
-  Object.freeze({ planKey: "builder_12m", label: "12 months", periodMonths: 12, amountMinor: 28_990_000 }),
+  Object.freeze({ planKey: "builder_1m", label: "1 month", periodMonths: 1, amountMinor: 990_000 }),
+  Object.freeze({ planKey: "builder_2m", label: "2 months", periodMonths: 2, amountMinor: 1_890_000 }),
+  Object.freeze({ planKey: "builder_3m", label: "3 months", periodMonths: 3, amountMinor: 2_790_000 }),
+  Object.freeze({ planKey: "builder_12m", label: "12 months", periodMonths: 12, amountMinor: 9_990_000 }),
 ]);
 
 /**
@@ -35,7 +35,48 @@ const PLAN_LIST = Object.freeze([
  * and a "savings versus paying monthly" figure. It is never a chargeable
  * amount and never overrides a catalogue price.
  */
-export const BUILDER_MONTHLY_BASELINE_MINOR = 2_990_000;
+export const BUILDER_MONTHLY_BASELINE_MINOR = 990_000;
+
+/** Current catalogue version. Pending checkouts may still carry an earlier approved amount. */
+export const BUILDER_PLAN_PRICE_VERSION = "builder-work-credit-v1";
+
+/**
+ * Every amount a persisted Builder payment may still settle at. New checkouts
+ * use the current catalogue; verification accepts these historical versions so
+ * an in-flight Paystack charge is not stranded when prices change.
+ */
+export const BUILDER_PLAN_PRICE_VERSIONS = Object.freeze([
+  Object.freeze({
+    version: "builder-ngn-v1",
+    amounts: Object.freeze({
+      builder_1m: 2_990_000,
+      builder_2m: 5_490_000,
+      builder_3m: 7_990_000,
+      builder_12m: 28_990_000,
+    }),
+  }),
+  Object.freeze({
+    version: "builder-work-credit-v1",
+    amounts: Object.freeze({
+      builder_1m: 990_000,
+      builder_2m: 1_890_000,
+      builder_3m: 2_790_000,
+      builder_12m: 9_990_000,
+    }),
+  }),
+]);
+
+/** True when `amountMinor` is the current or an approved historical price for `planKey`. */
+export function isApprovedBuilderPlanAmount(planKey, amountMinor) {
+  const amount = Number(amountMinor);
+  return BUILDER_PLAN_PRICE_VERSIONS.some((entry) => entry.amounts[planKey] === amount);
+}
+
+/** The price version that matches a persisted amount, or null. */
+export function findApprovedBuilderPlanVersion(planKey, amountMinor) {
+  const amount = Number(amountMinor);
+  return BUILDER_PLAN_PRICE_VERSIONS.find((entry) => entry.amounts[planKey] === amount) || null;
+}
 
 /** Effective monthly equivalent in kobo, rounded to the nearest kobo. */
 export function monthlyEquivalentMinor(plan) {
@@ -138,7 +179,7 @@ export function builderPlanCatalogue() {
   }));
 }
 
-/** Format a kobo amount as Nigerian Naira, e.g. 7990000 -> "₦79,900". */
+/** Format a kobo amount as Nigerian Naira, e.g. 2790000 -> "₦27,900". */
 export function formatNairaMinor(amountMinor, { withKobo = false } = {}) {
   const value = Number(amountMinor || 0) / BUILDER_CURRENCY_MINOR_UNIT;
   return new Intl.NumberFormat("en-NG", {

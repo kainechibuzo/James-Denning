@@ -111,7 +111,7 @@ const launchEvent = event("launch_business", {
   checklist: { saved: 6, tasks: ["Register the business name with CAC"] }, plan: PLAN,
   launch_manager: { role: "business_advisor", label: "Launch Manager", brief: `You are the Launch Manager for Lekki Laundry Co.\n${PLAN.map((part, i) => `${i + 1}. ${part}`).join("\n")}`, started: false },
 });
-const HIRING = { rate_minor_per_hour: 150000, spend_ceiling_seconds: 3600, can_hire: true, pricing_policy: "specialist-report-v1", price_per_report_minor: 50000, continuous_available: true, charging_enabled: false, hires: [] };
+const HIRING = { rate_minor_per_hour: 150000, spend_ceiling_seconds: 3600, can_hire: true, pricing_policy: "specialist-report-v1", price_per_report_minor: 50000, continuous_available: true, charging_enabled: false, work_credit: { charging_enabled: false, credits_per_round: 1, included_per_month: 20, included_remaining: 20, purchased_available: 0 }, work_credits_per_round: 1, work_credit_charging_enabled: false, hires: [] };
 const QUOTE = {
   quote_id: "00000000-0000-4000-8000-0000000000c1", business_id: BUSINESS, business_name: "Lekki Laundry Co", plan: "growth", plan_name: "Growth",
   from_plan: "free", from_plan_name: "Free", amount_minor: 500000, currency: "NGN", table_limit: 20, row_limit: 10000,
@@ -176,16 +176,16 @@ test("what Build set up is listed, and the Launch Manager is hired only after Ap
     await click(button(env.container, "Open Lekki Laundry Co"));
     assert.deepEqual(opened, [["business", BUSINESS]]);
 
-    // The quote, per report (12 December 2026): three parts and the final
-    // review at ₦500 each, before anything starts.
+    // The quote, per work credit: three parts and the final review, before
+    // anything starts. Charging stays off.
     assert.equal(calls.filter((call) => call.body.action === "agent.hire.create").length, 0, "nothing is hired before Approve");
-    assert.match(page, /₦500 a report/);
+    assert.match(page, /1 work credit a report/);
     assert.match(page, /4 reports: 3 parts and a final review/);
-    assert.match(page, /Within 7 days · at most ₦2,000/);
-    assert.match(page, /Each part is one report, up to 8 a day; you pay only for reports delivered/);
+    assert.match(page, /Within 7 days · at most 4 work credits/);
+    assert.match(page, /Each part uses 1 work credit, up to 8 a day/);
     assert.match(page, /Nothing is charged while charging is off/);
     assert.doesNotMatch(page, /\/ hour|an hour/);
-    await click(button(env.container, "Approve up to ₦2,000"));
+    await click(button(env.container, "Approve up to 4 work credits"));
     const created = calls.filter((call) => call.body.action === "agent.hire.create");
     assert.equal(created.length, 1);
     assert.deepEqual([created[0].body.specialist, created[0].body.cadence, created[0].body.businessId, created[0].body.roundSeconds, created[0].body.dailyCapSeconds, created[0].body.rateMinorPerHour, created[0].body.confirm],
@@ -201,7 +201,7 @@ test("what Build set up is listed, and the Launch Manager is hired only after Ap
     const again = setupDom();
     try {
       await again.render(React.createElement(LaunchCards, props));
-      await click(button(again.container, "Approve up to ₦2,000"));
+      await click(button(again.container, "Approve up to 4 work credits"));
       const both = calls.filter((call) => call.body.action === "agent.hire.create");
       assert.equal(both[1].body.requestId, both[0].body.requestId);
     } finally { again.cleanup(); }

@@ -9,12 +9,14 @@ recurring Builder subscription**: nothing renews automatically, no card is kept
 for future charges, and a workspace simply buys another plan whenever it wants
 more time.
 
-| Plan ID | Duration | Price (NGN) | Amount in kobo |
-|---|---|---|---|
-| `builder_1m` | 1 month | ₦29,900 | `2990000` |
-| `builder_2m` | 2 months | ₦54,900 | `5490000` |
-| `builder_3m` | 3 months | ₦79,900 | `7990000` |
-| `builder_12m` | 12 months | ₦289,900 | `28990000` |
+| Plan ID | Duration | Price (NGN) | Amount in kobo | Included specialist rounds |
+|---|---|---|---|---|
+| `builder_1m` | 1 month | ₦9,900 | `990000` | 20 |
+| `builder_2m` | 2 months | ₦18,900 | `1890000` | 40 |
+| `builder_3m` | 3 months | ₦27,900 | `2790000` | 60 |
+| `builder_12m` | 12 months | ₦99,900 | `9990000` | 240 |
+
+Each calendar month of a paid plan includes 20 specialist rounds (one credit per delivered round). Extra rounds are sold as prepaid packs `work_10` (₦2,500) and `work_40` (₦9,000). Specialist charging stays off until `jd_work_credit_policy.charging_enabled` is switched on. Pending checkouts at the previous catalogue (₦29,900 / ₦54,900 / ₦79,900 / ₦289,900) remain verifiable as approved historical amounts; they grant time only, not work credits.
 
 - Currency: `NGN`. Amounts are stored and sent to Paystack in **kobo**
   (`amount_minor`), i.e. 100 kobo = ₦1.
@@ -152,8 +154,8 @@ add payment secrets to `.env`, Vite variables, source files or commits.
 Everything below runs offline — no Paystack account, no network, no charge:
 
 ```bash
-npm run test:billing              # catalogue, checkout, verification, periods, UI + endpoint contracts
-npm run test:billing-database     # real migration SQL + finalisation RPC in isolated PGlite
+npm run test:billing              # catalogue, checkout, verification, periods, work-credit, UI + endpoint contracts
+npm run test:billing-database     # real migration SQL + finalisation RPC + work-credit ledger in isolated PGlite
 npm run test:billing-migration    # rehearsal against the deployed schema shape + live rows
 npm run test:paystack-acceptance  # Paystack API double driving the real verification/finalisation code
 npm run test:dependency-security  # picomatch + ws backport provenance, before the npm audit gate

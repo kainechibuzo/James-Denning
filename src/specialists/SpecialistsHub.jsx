@@ -445,7 +445,11 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
                   ? <>Most it can cost: <strong>{formatNaira(maximum.totalAmountMinor)}</strong> in total ({reportCount(maximum.totalReports)}, one {cadence === "weekly" ? "a week" : "a day"}), until {formatDate(maximum.endsAt)}</>
                   : <>It costs <strong>{formatNaira(maximum.totalAmountMinor)}</strong> for one report</>}
           </p>
-          <p>{charging
+          <p>{hiring?.work_credit
+            ? (hiring.work_credit_charging_enabled === true
+              ? "Each round uses 1 work credit from your included monthly allowance, then any extra rounds you have bought."
+              : "Each round uses 1 work credit. Builder includes 20 rounds each month. Specialist charging is switched off, so nothing is taken yet.")
+            : charging
             ? `${formatNaira(price)} a report. Approving holds the most it can cost from your specialist credit; only reports delivered are taken, and the rest is released when it ends.`
             : `${formatNaira(price)} a report, only for reports delivered and never past these caps. Specialist work isn't charged yet.`}</p>
           {creditShort && (
@@ -644,7 +648,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
 
         <p className="jd-specialists-foot">
           Each round is a focused piece of analysis from your brief and the specialist's last report, and its work stops after about {SPECIALIST_WORK_SECONDS_MAX} seconds.
-          Some specialists can search the web for current facts, but they don't contact anyone or change anything outside JD{state.hiring ? `. Each report is ${formatNaira(Number(state.hiring.price_per_report_minor) > 0 ? state.hiring.price_per_report_minor : SPECIALIST_REPORT_PRICE_MINOR)}, only for reports delivered and within the caps you approve` : ""}.
+          Some specialists can search the web for current facts, but they don't contact anyone or change anything outside JD{state.hiring?.work_credit ? `. Each round uses 1 work credit. Builder includes 20 rounds each month, only for reports delivered and within the caps you approve` : state.hiring ? `. Each report is ${formatNaira(Number(state.hiring.price_per_report_minor) > 0 ? state.hiring.price_per_report_minor : SPECIALIST_REPORT_PRICE_MINOR)}, only for reports delivered and within the caps you approve` : ""}.
         </p>
       </div>
 

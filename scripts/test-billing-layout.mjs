@@ -65,7 +65,7 @@ const STATES = [
   { state: "expired", tab: "overview", widths: [390] },
   { state: "active", tab: "overview", widths: [390], name: "checkout-off", query: "checkout=off" },
   { state: "active", tab: "overview", widths: [390], name: "paid", query: "billing=paystack&reference=jd_builder_3m_fixture" },
-  { state: "active", tab: "overview", widths: [390], name: "topped-up", query: "billing=paystack&credit=credit_2500&reference=jd_credit_fixture" },
+  { state: "active", tab: "overview", widths: [390], name: "topped-up", query: "billing=paystack&credit=work_10&reference=jd_credit_fixture" },
   { state: "active", tab: "overview", widths: [320, 1280], name: "credit-legacy", query: "credit=legacy" },
   { state: "active", tab: "overview", widths: [390], name: "unavailable", query: "fail=snapshot" },
   { state: "active", tab: "overview", widths: [390], name: "loading", query: "hold=snapshot", loading: true },
@@ -157,27 +157,27 @@ try {
             if (name === "paid") assert.match(await page.locator(".jd-billing-flash.is-success").innerText(), /Payment confirmed/, `${label}: a confirmed payment says so`);
             // Specialist credit: a balance and the work it paid for, never the old chat-time hours.
             const credit = await page.locator(".jd-billing-credit").innerText();
-            assert.match(credit, /Specialist credit/, `${label}: the card is Specialist credit`);
+            assert.match(credit, name === "credit-legacy" ? /Specialist credit/ : /Work credits/, `${label}: the card names the specialist ledger`);
             assert.doesNotMatch(credit, /Work measured|124 h|an hour/, `${label}: JD's chat time is not counted`);
             const topUp = page.locator(".jd-billing-secondary");
             if (name === "topped-up") {
-              assert.match(await page.locator(".jd-billing-flash.is-success").innerText(), /₦2,500 was added to your specialist credit, so your balance is ₦5,000/, `${label}: a top-up says what it added`);
+              assert.match(await page.locator(".jd-billing-flash.is-success").innerText(), /10 specialist rounds were added, so you have 10 extra rounds/, `${label}: a top-up says what it added`);
             }
             if (name === "credit-legacy") {
               assert.equal(await topUp.isDisabled(), true, `${label}: an older server sells no top-ups`);
               assert.match(await page.locator(".jd-billing-topup-reason").innerText(), /once the latest billing update is live/, `${label}: and says why`);
-              assert.doesNotMatch(credit, /Reports delivered|Balance/, `${label}: a summary from before per-report pricing is not shown as one`);
+              assert.doesNotMatch(credit, /Included this month|Extra rounds/, `${label}: a summary from before work credits is not shown as one`);
             } else if (snapshotTopUpOpen(name)) {
-              assert.match(credit, /Balance\s*₦2,500/, `${label}: the balance shows`);
+              assert.match(credit, /Included this month\s*20/, `${label}: included rounds show`);
+              assert.match(credit, /Extra rounds\s*0/, `${label}: purchased extras show`);
               assert.match(credit, /Reports delivered\s*24/, `${label}: delivered reports show`);
-              assert.match(credit, /Would have cost\s*₦12,000/, `${label}: and what they would cost while charging is off`);
               assert.match(credit, /11 runs didn't deliver a report, so they cost nothing/, `${label}: failed runs cost nothing`);
               assert.equal(await topUp.isDisabled(), false, `${label}: top-ups are open`);
               const before = await page.locator(".jd-billing-pack[aria-checked='true']").innerText();
               await page.locator(".jd-billing-pack[aria-checked='true']").focus();
               await page.keyboard.press("ArrowRight");
               assert.notEqual(await page.locator(".jd-billing-pack[aria-checked='true']").innerText(), before, `${label}: ArrowRight moves the top-up choice`);
-              assert.match(await topUp.innerText(), /Top up ₦5,000/, `${label}: the button names the amount`);
+              assert.match(await topUp.innerText(), /Top up ₦9,000/, `${label}: the button names the amount`);
               await page.keyboard.press("ArrowLeft");
             }
             if (name === "unavailable") assert.match(await page.locator(".jd-billing-flash.is-error[role='alert']").innerText(), /unavailable/, `${label}: a failed load is announced`);

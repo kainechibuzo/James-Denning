@@ -12,7 +12,12 @@ import {
   BUILDER_CURRENCY_MINOR_UNIT,
   BUILDER_MINIMUM_CHARGE_KOBO,
   BUILDER_PRODUCT_KEY,
+  findApprovedBuilderPlanVersion,
+  findBuilderPlan,
+  monthlyEquivalentMinor,
   requireBuilderPlan,
+  savingsMinor,
+  savingsPercent,
 } from "./jd-builder-plans.mjs";
 
 export class BuilderCheckoutError extends Error {
@@ -207,14 +212,36 @@ export function verifyTransaction({ transaction, payment, plan, reference }) {
   };
 }
 
-/** Resolve the catalogue entry that a persisted payment record must match. */
+/**
+ * Resolve the catalogue entry that a persisted payment record must match.
+ *
+ * New checkouts always use the current catalogue. A pending purchase is
+ * checked against any approved price version so a Paystack charge opened
+ * before a catalogue change can still be verified at the amount the
+ * customer was shown.
+ */
 export function planForPayment(payment) {
   if (!payment?.plan_key) return null;
-  try {
-    return requireBuilderPlan(payment.plan_key);
-  } catch {
+  const current = findBuilderPlan(payment.plan_key);
+  if (!current) {
     throw new BuilderCheckoutError("unknown_plan_key", "The payment record references an unknown plan", 409);
   }
+  const amount = Number(payment.amount_minor);
+  if (amount === Number(current.amountMinor) && (!payment.currency || payment.currency === BUILDER_CURRENCY)) {
+    return current;
+  }
+  const version = findApprovedBuilderPlanVersion(payment.plan_key, amount);
+  if (!version || (payment.currency && payment.currency !== BUILDER_CURRENCY)) {
+    throw new BuilderCheckoutError("payment_plan_mismatch", "The payment record does not match an approved plan price", 409);
+  }
+  return Object.freeze({
+    ...current,
+    amountMinor: amount,
+    monthlyEquivalentMinor: monthlyEquivalentMinor({ amountMinor: amount, periodMonths: current.periodMonths }),
+    savingsMinor: savingsMinor({ amountMinor: amount, periodMonths: current.periodMonths }),
+    savingsPercent: savingsPercent({ amountMinor: amount, periodMonths: current.periodMonths }),
+    priceVersion: version.version,
+  });
 }
 
 /**

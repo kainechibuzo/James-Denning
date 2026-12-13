@@ -35,6 +35,12 @@ const paid = state !== "none" && state !== "trial";
 const credit = { balance_minor: paid ? 250000 : 0, reserved_minor: 0, available_minor: paid ? 250000 : 0, currency: "NGN",
   price_per_report_minor: 50000, charging_enabled: false };
 const PACKS = [["credit_1000", 100000], ["credit_2500", 250000], ["credit_5000", 500000], ["credit_10000", 1000000]];
+const WORK_PACKS = [["work_10", 10, 250000], ["work_40", 40, 900000]];
+const workCredit = {
+  charging_enabled: false, credits_per_round: 1, included_per_month: 20,
+  included_granted: paid ? 20 : 0, included_used: 0, included_held: 0, included_remaining: paid ? 20 : 0,
+  purchased_balance: 0, purchased_held: 0, purchased_available: 0, held: 0, allowance: null,
+};
 const snapshot = () => ({
   subscription: subscription(),
   invoices: paid ? [
@@ -54,6 +60,8 @@ const snapshot = () => ({
   ...(legacy ? {} : {
     credit_packs: PACKS.map(([pack_key, amount_minor]) => ({ pack_key, amount_minor, currency: "NGN", reports: amount_minor / 50000, default: pack_key === "credit_2500" })),
     credit_currency: "NGN", specialist_report_price_minor: 50000, credit_checkout_available: true, credit,
+    work_credit_packs: WORK_PACKS.map(([pack_key, credits, amount_minor]) => ({ pack_key, credits, amount_minor, currency: "NGN", default: pack_key === "work_10" })),
+    work_credits_per_month: 20, work_credit_checkout_available: true, work_credit: workCredit,
   }),
   currency: "NGN",
   billing_live: true,
@@ -84,7 +92,10 @@ export const supabase = {
       if (snapshotCall) return { data: snapshot(), error: null };
       if (name === "jd-billing" && body?.action === "billing.checkout.verify") {
         if (params.get("credit") && !legacy) {
-          return { data: { verified: true, status: "succeeded", reused: false, purpose: "specialist_credit", amount_minor: 250000, currency: "NGN", balance_minor: 500000 }, error: null };
+          const work = String(params.get("credit") || "").startsWith("work_");
+          return { data: work
+            ? { verified: true, status: "succeeded", reused: false, purpose: "work_credit", amount_minor: 250000, currency: "NGN", work_credits: 10, purchased_available: 10 }
+            : { verified: true, status: "succeeded", reused: false, purpose: "specialist_credit", amount_minor: 250000, currency: "NGN", balance_minor: 500000 }, error: null };
         }
         return { data: { verified: true, status: "succeeded", period_end: at(113) }, error: null };
       }

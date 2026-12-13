@@ -1,6 +1,7 @@
--- DEVELOPMENT DRAFT ONLY. Not a production migration and not called by the app.
--- Integration must derive grants from verified payments, enforce ownership,
--- connect lifecycle transitions, and undergo a complete security review.
+-- DEVELOPMENT DRAFT ONLY. Superseded by
+-- supabase/migrations/20261213120000_jd_work_credit_ledger.sql
+-- (and 20261213121000 for specialist approve/settle hooks). Kept so the
+-- isolated draft tests continue to lock the original reservation rules.
 create table public.jd_work_credit_accounts_v2 (
   school_id uuid primary key references public.schools(id) on delete cascade,
   purchased_balance bigint not null default 0 check (purchased_balance >= 0)

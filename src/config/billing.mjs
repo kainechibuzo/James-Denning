@@ -62,6 +62,14 @@ export {
   reportsFor,
 } from "../../supabase/functions/_shared/jd-specialist-credit.mjs";
 
+export {
+  MONTHLY_INCLUDED_WORK_CREDITS,
+  WORK_CREDIT_DEFAULT_PACK_KEY,
+  WORK_CREDIT_PACKS,
+  WORK_CREDITS_PER_ROUND,
+  findWorkCreditPack,
+} from "../../supabase/functions/_shared/jd-work-credit-model.mjs";
+
 /** Back-compat alias for the default Builder plan selected in the picker. */
 export const PLATFORM_PLAN = Object.freeze({
   key: "builder_3m",

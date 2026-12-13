@@ -27,7 +27,7 @@ const quote = (plan) => ({
   amount_minor: plan === "scale" ? 1500000 : 500000, currency: "NGN", table_limit: plan === "scale" ? 50 : 20, row_limit: plan === "scale" ? 100000 : 10000,
   usage: { tables: 5, rows: 56 }, fits: true, status: "awaiting_approval", expires_at: "2027-01-18T10:00:00Z", can_decide: true,
 });
-const HIRING = { rate_minor_per_hour: 150000, spend_ceiling_seconds: 3600, can_hire: true, pricing_policy: "specialist-report-v1", price_per_report_minor: 50000, continuous_available: true, charging_enabled: false, hires: [] };
+const HIRING = { rate_minor_per_hour: 150000, spend_ceiling_seconds: 3600, can_hire: true, pricing_policy: "specialist-report-v1", price_per_report_minor: 50000, continuous_available: true, charging_enabled: false, work_credit: { charging_enabled: false, credits_per_round: 1, included_per_month: 20, included_remaining: 20, purchased_available: 0 }, work_credits_per_round: 1, work_credit_charging_enabled: false, hires: [] };
 
 export const supabase = {
   functions: {

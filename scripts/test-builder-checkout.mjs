@@ -27,7 +27,7 @@ const payment = (over = {}) => ({
   id: "p1",
   school_id: baseArgs.workspaceId,
   provider_reference: baseArgs.reference,
-  amount_minor: 7_990_000,
+  amount_minor: 2_790_000,
   currency: "NGN",
   status: "pending",
   plan_key: "builder_3m",
@@ -37,7 +37,7 @@ const payment = (over = {}) => ({
 
 const transaction = (over = {}) => ({
   reference: baseArgs.reference,
-  amount: 7_990_000,
+  amount: 2_790_000,
   currency: "NGN",
   status: "success",
   paid_at: "2026-12-01T10:00:00.000Z",
@@ -47,9 +47,9 @@ const transaction = (over = {}) => ({
 
 // ---------------------------------------------------------------- checkout ---
 
-test("the three-month plan initialises exactly 7,990,000 kobo in NGN", () => {
+test("the three-month plan initialises exactly 2,790,000 kobo in NGN", () => {
   const payload = buildCheckoutRequest({ plan: findBuilderPlan("builder_3m"), ...baseArgs });
-  assert.equal(payload.amount, 7_990_000);
+  assert.equal(payload.amount, 2_790_000);
   assert.equal(payload.currency, "NGN");
   assert.equal(payload.reference, baseArgs.reference);
   assert.equal(payload.email, baseArgs.email);
@@ -57,10 +57,10 @@ test("the three-month plan initialises exactly 7,990,000 kobo in NGN", () => {
 
 test("every plan initialises its own exact amount and never a recurring plan", () => {
   for (const [key, amount, months] of [
-    ["builder_1m", 2_990_000, 1],
-    ["builder_2m", 5_490_000, 2],
-    ["builder_3m", 7_990_000, 3],
-    ["builder_12m", 28_990_000, 12],
+    ["builder_1m", 990_000, 1],
+    ["builder_2m", 1_890_000, 2],
+    ["builder_3m", 2_790_000, 3],
+    ["builder_12m", 9_990_000, 12],
   ]) {
     const payload = buildCheckoutRequest({ plan: findBuilderPlan(key), ...baseArgs });
     assert.equal(payload.amount, amount, key);
@@ -101,7 +101,7 @@ test("request-scoped retries reuse the stored checkout instead of creating a sec
   const reuse = resolvePendingCheckout({
     plan,
     pending: {
-      provider_reference: "JDBKEEP1", plan_key: "builder_3m", amount_minor: 7_990_000, currency: "NGN",
+      provider_reference: "JDBKEEP1", plan_key: "builder_3m", amount_minor: 2_790_000, currency: "NGN",
       checkout_url: "https://checkout.paystack.com/keep", created_at: "2026-12-01T09:58:00.000Z",
       checkout_expires_at: "2026-12-01T10:28:00.000Z",
     },
@@ -114,7 +114,7 @@ test("request-scoped retries reuse the stored checkout instead of creating a sec
   const conflict = resolvePendingCheckout({
     plan: findBuilderPlan("builder_12m"),
     pending: {
-      provider_reference: "JDBKEEP2", plan_key: "builder_3m", amount_minor: 7_990_000, currency: "NGN",
+      provider_reference: "JDBKEEP2", plan_key: "builder_3m", amount_minor: 2_790_000, currency: "NGN",
       checkout_url: "https://checkout.paystack.com/keep", created_at: "2026-12-01T09:58:00.000Z",
       checkout_expires_at: "2026-12-01T10:28:00.000Z",
     },
@@ -125,7 +125,7 @@ test("request-scoped retries reuse the stored checkout instead of creating a sec
   // Fresh attempt inside the window -> in progress, no duplicate link.
   const inProgress = resolvePendingCheckout({
     plan,
-    pending: { provider_reference: "JDBKEEP3", plan_key: "builder_3m", amount_minor: 7_990_000, currency: "NGN", created_at: "2026-12-01T09:59:00.000Z" },
+    pending: { provider_reference: "JDBKEEP3", plan_key: "builder_3m", amount_minor: 2_790_000, currency: "NGN", created_at: "2026-12-01T09:59:00.000Z" },
     now: new Date("2026-12-01T10:00:00.000Z"),
   });
   assert.equal(inProgress.action, "conflict");
@@ -134,7 +134,7 @@ test("request-scoped retries reuse the stored checkout instead of creating a sec
   // Abandoned for over 30 minutes -> reconcile before allowing a replacement.
   const stale = resolvePendingCheckout({
     plan,
-    pending: { provider_reference: "JDBSTALE", plan_key: "builder_3m", amount_minor: 7_990_000, currency: "NGN", created_at: "2026-12-01T09:00:00.000Z" },
+    pending: { provider_reference: "JDBSTALE", plan_key: "builder_3m", amount_minor: 2_790_000, currency: "NGN", created_at: "2026-12-01T09:00:00.000Z" },
     now: new Date("2026-12-01T10:00:00.000Z"),
   });
   assert.equal(stale.action, "reconcile");
@@ -147,7 +147,7 @@ test("an abandoned checkout for another plan is reconciled, never a permanent bl
   // Production, December 2026: a 3-month checkout opened and left unpaid made
   // every other plan answer "Another checkout ... remains payable" forever.
   const abandoned = {
-    provider_reference: "JDBGONE3M", plan_key: "builder_3m", amount_minor: 7_990_000, currency: "NGN",
+    provider_reference: "JDBGONE3M", plan_key: "builder_3m", amount_minor: 2_790_000, currency: "NGN",
     checkout_url: "https://checkout.paystack.com/gone", created_at: "2026-12-01T09:58:00.000Z",
     checkout_expires_at: "2026-12-01T10:28:00.000Z",
   };
@@ -195,13 +195,13 @@ test("an incorrect amount is rejected", () => {
   }), (e) => e.code === "amount_mismatch");
   // Paying the 1-month price for a 3-month plan is also a mismatch.
   assert.throws(() => verifyTransaction({
-    transaction: transaction({ amount: 2_990_000 }), payment: payment(), plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
+    transaction: transaction({ amount: 990_000 }), payment: payment(), plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
   }), (e) => e.code === "amount_mismatch");
 });
 
 test("an incorrect currency is rejected", () => {
   assert.throws(() => verifyTransaction({
-    transaction: transaction({ currency: "USD", amount: 7_990_000 }), payment: payment(), plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
+    transaction: transaction({ currency: "USD", amount: 2_790_000 }), payment: payment(), plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
   }), (e) => e.code === "currency_mismatch");
   assert.throws(() => verifyTransaction({
     transaction: transaction({ currency: "GHS" }), payment: payment(), plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
@@ -222,10 +222,10 @@ test("an invalid or mismatched reference is rejected", () => {
 
 test("the payment record must agree with the selected plan and catalogue", () => {
   assert.throws(() => verifyTransaction({
-    transaction: transaction(), payment: payment({ amount_minor: 5_490_000 }), plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
+    transaction: transaction(), payment: payment({ amount_minor: 1_890_000 }), plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
   }), (e) => e.code === "payment_plan_mismatch");
   assert.throws(() => verifyTransaction({
-    transaction: transaction(), payment: payment({ plan_key: "builder_1m", amount_minor: 2_990_000, period_months: 1 }),
+    transaction: transaction(), payment: payment({ plan_key: "builder_1m", amount_minor: 990_000, period_months: 1 }),
     plan: findBuilderPlan("builder_3m"), reference: baseArgs.reference,
   }), (e) => e.code === "payment_plan_mismatch");
   assert.throws(() => verifyTransaction({
@@ -274,6 +274,22 @@ test("an unverified browser redirect cannot be turned into a verification", () =
 test("a payment with an unknown stored plan cannot be finalised", () => {
   assert.throws(() => planForPayment(payment({ plan_key: "builder_99m" })), (e) => e.code === "unknown_plan_key");
   assert.equal(planForPayment(payment({ plan_key: null })), null, "legacy rows have no plan");
+});
+
+test("pending purchases verify against an approved price version, not only the current catalogue", () => {
+  const historical = payment({ amount_minor: 7_990_000 });
+  const resolved = planForPayment(historical);
+  assert.equal(resolved.planKey, "builder_3m");
+  assert.equal(resolved.amountMinor, 7_990_000);
+  assert.equal(resolved.priceVersion, "builder-ngn-v1");
+  const outcome = verifyTransaction({
+    transaction: transaction({ amount: 7_990_000 }),
+    payment: historical,
+    plan: resolved,
+    reference: baseArgs.reference,
+  });
+  assert.equal(outcome.verified, true);
+  assert.throws(() => planForPayment(payment({ amount_minor: 1 })), (e) => e.code === "payment_plan_mismatch");
 });
 
 // ------------------------------------------------------ subscription periods ---

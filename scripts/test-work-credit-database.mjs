@@ -1,0 +1,149 @@
+// Work-credit ledger against the production migration in isolated PGlite.
+// Charging stays off: grants still record, specialist holds are a later hook.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+
+const db = new PGlite();
+const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const owner = id(1), tenant = id(10), other = id(11);
+const read = (path) => readFileSync(path, "utf8");
+let n = 100;
+const req = () => id(n++);
+
+const MIGRATIONS = [
+  "supabase/migrations/20261124135133_jd_commercial_billing.sql",
+  "supabase/migrations/20261126082931_jd_billing_payment_finalization.sql",
+  "supabase/migrations/20261201120000_jd_builder_ngn_plans.sql",
+  "supabase/migrations/20261213120000_jd_work_credit_ledger.sql",
+];
+
+async function run(fn) {
+  await db.exec("set role service_role");
+  try { return await fn(); } finally { await db.exec("reset role"); }
+}
+const one = async (sql, params = []) => (await run(() => db.query(sql, params))).rows[0];
+const raw = async (sql, params = []) => (await run(() => db.query(sql, params))).rows;
+
+before(async () => {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create table auth.users(id uuid primary key);
+    create table schools(id uuid primary key);
+    create table profiles(id uuid primary key, school_id uuid, role text, full_name text);
+  `);
+  for (const file of MIGRATIONS) await db.exec(read(file));
+  await db.query("insert into schools values ($1), ($2)", [tenant, other]);
+  await db.query("insert into auth.users values ($1)", [owner]);
+  await db.query("insert into profiles values ($1,$2,$3,$4)", [owner, tenant, "owner", "Owner"]);
+});
+after(() => db.close());
+
+async function insertPending({ reference, planKey, amount, months, purpose = "plan", pack = null }) {
+  await run(() => db.query(
+    `insert into public.jd_billing_payments
+       (school_id,provider,provider_reference,request_id,amount_minor,currency,status,plan_key,period_months,purpose,credit_pack_key)
+     values ($1,'paystack',$2,$3,$4,'NGN','pending',$5,$6,$7,$8)`,
+    [tenant, reference, req(), amount, planKey, months, purpose, pack],
+  ));
+}
+
+async function finalise(reference, amount) {
+  return (await one(
+    `select public.jd_billing_finalize_payment($1::uuid,$2::text,$3::bigint,$4::text,$5::timestamptz,$6::text,$7::uuid,$8::uuid) as result`,
+    [tenant, reference, amount, "NGN", "2027-01-31T12:00:00Z", null, owner, null],
+  )).result;
+}
+
+test("charging is off and current catalogue is the work-credit prices", async () => {
+  assert.equal((await one("select public.jd_work_credit_charging_enabled() as v")).v, false);
+  assert.equal(Number((await one("select public.jd_builder_plan_amount('builder_3m') as v")).v), 2_790_000);
+  assert.equal((await one("select public.jd_builder_plan_amount_is_approved('builder_3m', 7990000) as v")).v, true);
+  assert.equal((await one("select public.jd_builder_plan_amount_is_approved('builder_3m', 1) as v")).v, false);
+});
+
+test("a current-price Builder payment grants 20 credits for each paid month, once", async () => {
+  await insertPending({ reference: "JDBWORK3M01", planKey: "builder_3m", amount: 2_790_000, months: 3 });
+  const first = await finalise("JDBWORK3M01", 2_790_000);
+  assert.equal(first.verified, true);
+  assert.equal(first.work_credits.granted_periods, 3);
+  assert.equal(first.work_credits.reused, false);
+  const second = await finalise("JDBWORK3M01", 2_790_000);
+  assert.equal(second.reused, true);
+  const periods = await raw("select granted, period_start, period_end from jd_work_credit_allowances where school_id=$1 order by period_start", [tenant]);
+  assert.equal(periods.length, 3);
+  assert.equal(periods[0].granted, 20);
+  assert.equal(new Date(periods[1].period_end).toISOString(), "2027-03-31T12:00:00.000Z");
+});
+
+test("a historical builder-ngn-v1 amount still finalises and does not invent credits", async () => {
+  const school = id(20);
+  await db.query("insert into schools values ($1)", [school]);
+  await run(() => db.query(
+    `insert into public.jd_billing_payments
+       (school_id,provider,provider_reference,request_id,amount_minor,currency,status,plan_key,period_months,purpose)
+     values ($1,'paystack','JDBLEGACY3M', $2, 7990000, 'NGN', 'pending', 'builder_3m', 3, 'plan')`,
+    [school, req()],
+  ));
+  const result = (await one(
+    `select public.jd_billing_finalize_payment($1::uuid,$2::text,$3::bigint,$4::text,$5::timestamptz,$6::text,$7::uuid,$8::uuid) as result`,
+    [school, "JDBLEGACY3M", 7_990_000, "NGN", "2027-01-31T12:00:00Z", null, owner, null],
+  )).result;
+  assert.equal(result.verified, true);
+  assert.equal(result.work_credits.reason, "legacy_price");
+  assert.equal(result.work_credits.granted_periods, 0);
+  assert.equal((await one("select count(*)::int as n from jd_work_credit_allowances where school_id=$1", [school])).n, 0);
+});
+
+test("a verified work-credit top-up adds purchased rounds once", async () => {
+  const school = id(30);
+  await db.query("insert into schools values ($1)", [school]);
+  await run(() => db.query(
+    `insert into public.jd_billing_payments
+       (school_id,provider,provider_reference,request_id,amount_minor,currency,status,purpose,credit_pack_key)
+     values ($1,'paystack','JDCWORK10', $2, 250000, 'NGN', 'pending', 'work_credit', 'work_10')`,
+    [school, req()],
+  ));
+  const grant = () => one(
+    `select public.jd_work_credit_finalize_topup($1::uuid,$2::text,$3::bigint,$4::text,$5::timestamptz,$6::text,$7::uuid,$8::uuid) as result`,
+    [school, "JDCWORK10", 250000, "NGN", "2027-01-31T12:00:00Z", null, owner, null],
+  ).then((row) => row.result);
+  const first = await grant();
+  assert.equal(first.verified, true);
+  assert.equal(first.work_credits, 10);
+  assert.equal(first.reused, false);
+  const second = await grant();
+  assert.equal(second.reused, true);
+  const state = (await one("select public.jd_work_credit_state($1) as result", [school])).result;
+  assert.equal(state.charging_enabled, false);
+  assert.equal(Number(state.purchased_available), 10);
+});
+
+test("reserve spends included credits first and cannot overdraft", async () => {
+  const school = id(40);
+  await db.query("insert into schools values ($1)", [school]);
+  await run(() => db.query("insert into jd_work_credit_accounts(school_id, purchased_balance) values ($1, 5)", [school]));
+  await run(() => db.query(
+    `insert into jd_work_credit_allowances(school_id, period_start, period_end, granted)
+     values ($1, now() - interval '1 day', now() + interval '1 day', 20)`, [school]));
+  const hold = (await one("select public.jd_work_credit_reserve($1,$2,23) as result", [school, id(401)])).result;
+  assert.deepEqual(hold, { status: "held", included: 20, purchased: 3, reused: false });
+  await assert.rejects(one("select public.jd_work_credit_reserve($1,$2,3)", [school, id(402)]));
+  const released = (await one("select public.jd_work_credit_settle($1,$2,false) as result", [school, id(401)])).result;
+  assert.equal(released.status, "released");
+  const captured = (await one("select public.jd_work_credit_reserve($1,$2,4) as result", [school, id(403)])).result;
+  assert.deepEqual(captured, { status: "held", included: 4, purchased: 0, reused: false });
+  await one("select public.jd_work_credit_settle($1,$2,true)", [school, id(403)]);
+  assert.equal((await one("select used from jd_work_credit_allowances where school_id=$1", [school])).used, 4);
+});
+
+test("app roles cannot execute the ledger", async () => {
+  const privileges = await one(`select
+    has_table_privilege('authenticated','public.jd_work_credit_accounts','select') as auth_read,
+    has_function_privilege('service_role','public.jd_work_credit_reserve(uuid,uuid,integer)','execute') as service_execute,
+    has_function_privilege('authenticated','public.jd_work_credit_reserve(uuid,uuid,integer)','execute') as auth_execute`);
+  assert.equal(privileges.auth_read, false);
+  assert.equal(privileges.service_execute, true);
+  assert.equal(privileges.auth_execute, false);
+});

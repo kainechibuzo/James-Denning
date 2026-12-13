@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Box, ChevronDown, Clock3 } from "lucide-react";
 import { formatMinorAsNaira } from "../lib/currency-display.mjs";
-import { BILLING_RELEASE, SPECIALIST_REPORT_PRICE_MINOR } from "../config/billing.mjs";
+import { BILLING_RELEASE, MONTHLY_INCLUDED_WORK_CREDITS, WORK_CREDITS_PER_ROUND } from "../config/billing.mjs";
 import { openBilling } from "../lib/navigation-events.mjs";
 import {
   SPECIALISTS,
@@ -63,13 +63,24 @@ export function SpecialistSelectorCard({
   const capNote = `This is a cap, not working time: the specialist's work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds, and ${BILLING_RELEASE.agenticTimeChargingEnabled
     ? "you're charged only for the time it uses."
     : "only the time it uses counts. Specialist time isn't charged yet."}`;
-  // Per-report pricing (prepaid credit): one report, one flat price, taken
-  // only when the report arrives. Quotes from an older server keep the
-  // hourly figures above.
+  // Per-report pricing: one report uses one work credit when the ledger is
+  // live; older servers still quote prepaid Naira. Quotes from before
+  // per-report pricing keep the hourly figures above.
   const reportPriced = (quote) => quote?.pricing_policy === "specialist-report-v1";
+  const workCredit = (quote) => quote?.work_credit || null;
+  const workCreditShort = (quote) => {
+    if (!workCredit(quote) || quote.work_credit_charging_enabled !== true) return false;
+    const remaining = Number(quote.work_credit.included_remaining || 0) + Number(quote.work_credit.purchased_available || 0);
+    return remaining < WORK_CREDITS_PER_ROUND;
+  };
   const reportNote = (quote, minutes) => {
-    const price = formatMinorAsNaira(quote.estimated_amount_minor, quote.currency);
     const cap = `The ${minutes}-minute cap only limits how long it may run; its work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds.`;
+    if (workCredit(quote)) {
+      return quote.work_credit_charging_enabled === true
+        ? `This report uses ${WORK_CREDITS_PER_ROUND} work credit from your included monthly allowance, then any extra rounds you have bought. Taken only when the report arrives. ${cap}`
+        : `This report uses ${WORK_CREDITS_PER_ROUND} work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds each month. Specialist charging is switched off, so nothing is taken. ${cap}`;
+    }
+    const price = formatMinorAsNaira(quote.estimated_amount_minor, quote.currency);
     return quote.charging_enabled === true
       ? `One report, one price. Approving holds ${price} from your specialist credit; it's taken only when the report arrives, and released if it doesn't. ${cap}`
       : `One report, one price: ${price}, and only if the report arrives. Specialist work isn't charged yet, so nothing is taken. ${cap}`;
@@ -90,18 +101,22 @@ export function SpecialistSelectorCard({
     const minutes = Math.round(Number(proposal.allocated_seconds || 0) / 60);
     const label = roleLabel(proposal.role || agent.id);
     const perReport = reportPriced(proposal);
-    // With charging on, approval needs the report's price free in the credit.
-    // Approve stays available: after a top-up the server checks again.
-    const short = perReport && proposal.charging_enabled === true && proposal.credit_sufficient === false;
+    // With charging on, approval needs a free work credit (or, on an older
+    // server, the report's Naira price). Approve stays available: after a
+    // top-up the server checks again.
+    const short = perReport && (workCreditShort(proposal) || (!workCredit(proposal) && proposal.charging_enabled === true && proposal.credit_sufficient === false));
     return (
       <section className="jd-specialist-hub jd-specialist-offer" aria-label={`${label} quote`}>
         <div className="jd-agent-quote">
           <strong>{label}: your quote</strong>
           {perReport ? (
             <div className="jd-agent-quote-figures">
-              <span>{formatMinorAsNaira(proposal.estimated_amount_minor, proposal.currency)} for this report</span>
+              <span>{workCredit(proposal) ? `${WORK_CREDITS_PER_ROUND} work credit for this report` : `${formatMinorAsNaira(proposal.estimated_amount_minor, proposal.currency)} for this report`}</span>
               <span>{minutes} min cap</span>
-              {proposal.charging_enabled === true && Number.isFinite(Number(proposal.credit_available_minor)) && (
+              {workCredit(proposal) && proposal.work_credit_charging_enabled === true && (
+                <span>{Number(proposal.work_credit.included_remaining || 0) + Number(proposal.work_credit.purchased_available || 0)} work credits free</span>
+              )}
+              {!workCredit(proposal) && proposal.charging_enabled === true && Number.isFinite(Number(proposal.credit_available_minor)) && (
                 <span>{formatMinorAsNaira(proposal.credit_available_minor, "NGN")} credit free</span>
               )}
             </div>
@@ -115,7 +130,7 @@ export function SpecialistSelectorCard({
           <p className="jd-agent-quote-note">{perReport ? reportNote(proposal, minutes) : capNote}</p>
           {short && proposal.status === "awaiting_approval" && (
             <p className="jd-agent-quote-blocked" role="status">
-              Not enough specialist credit for this report.{" "}
+              {workCredit(proposal) ? "Not enough work credits for this report." : "Not enough specialist credit for this report."}{" "}
               <button type="button" className="jd-specialist-link-btn is-inline" onClick={openBilling}>Top up in Billing</button>
               , then come back and approve it.
             </p>
@@ -193,7 +208,7 @@ export function SpecialistSelectorCard({
       </div>
       <div className="jd-specialist-offer-meta">
         <span><Clock3 size={13} aria-hidden="true" /> {estimate.estTimeLabel} cap</span>
-        <span><Box size={13} aria-hidden="true" /> {formatMinorAsNaira(SPECIALIST_REPORT_PRICE_MINOR, "NGN")} a report</span>
+        <span><Box size={13} aria-hidden="true" /> {WORK_CREDITS_PER_ROUND} work credit a report</span>
       </div>
 
       {proposal?.loading && <p className="jd-specialist-status" role="status">Checking the exact price…</p>}
