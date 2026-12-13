@@ -227,9 +227,9 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     assert.match(text, /Go deeper with a Frontend Developer Agent/);
     assert.match(text, /the app's screens, components, states, offline support and starter code/);
     assert.doesNotMatch(text, /architecture|data model/, "the frontend offer promises frontend work, not backend design");
-    // The time is a cap, and the figure the most it can cost, not a forecast.
+    // The time is a cap and the flat report price is shown before quoting.
     assert.match(text, /30 mins cap/);
-    assert.match(text, /At most ₦[\d,]+ \(estimate\)/);
+    assert.match(text, /₦500 a report/);
     assert.doesNotMatch(text, /Up to \d/);
     // The heavy team roster and legal-sounding disclaimers are gone.
     assert.doesNotMatch(text, /Recommended Specialist Teams|Server-verified|indicative default|planning previews only/);
