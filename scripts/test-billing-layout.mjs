@@ -4,7 +4,8 @@
 // the light and the midnight-navy dark theme, for a paid plan, a plan that
 // ends in 3 days, and a workspace with no plan yet (plus, at one phone width,
 // a free trial, an ended plan, checkout switched off, a confirmed Paystack
-// payment, a snapshot that failed and one still loading), and inside the real
+// payment, a specialist credit top-up, a server from before prepaid credit,
+// a snapshot that failed and one still loading), and inside the real
 // workspace shell (AppDemo with every page's CSS, sidebar open) at 1024 and
 // 1280px, where the sidebar leaves the page less room than a 768px tablet:
 //   - "Your plan" says the plan, its status in words and when access ends;
@@ -64,6 +65,8 @@ const STATES = [
   { state: "expired", tab: "overview", widths: [390] },
   { state: "active", tab: "overview", widths: [390], name: "checkout-off", query: "checkout=off" },
   { state: "active", tab: "overview", widths: [390], name: "paid", query: "billing=paystack&reference=jd_builder_3m_fixture" },
+  { state: "active", tab: "overview", widths: [390], name: "topped-up", query: "billing=paystack&credit=credit_2500&reference=jd_credit_fixture" },
+  { state: "active", tab: "overview", widths: [320, 1280], name: "credit-legacy", query: "credit=legacy" },
   { state: "active", tab: "overview", widths: [390], name: "unavailable", query: "fail=snapshot" },
   { state: "active", tab: "overview", widths: [390], name: "loading", query: "hold=snapshot", loading: true },
   { state: "active", tab: "overview", widths: [1024, 1280], shell: true },
@@ -79,10 +82,14 @@ const PLAN_TEXT = {
   expired: [/Your plan has ended/, /Ended/],
   "checkout-off": [/Builder · 1 month/, /Active/],
   paid: [/Builder · 1 month/, /Active/],
+  "topped-up": [/Builder · 1 month/, /Active/],
+  "credit-legacy": [/Builder · 1 month/, /Active/],
   unavailable: [/Plan details unavailable/],
   loading: [],
 };
 const CHECKOUT_BLOCKED = { trial: /free trial ends/, "checkout-off": /isn't switched on/, unavailable: /didn't load/ };
+// States whose snapshot sells top-ups (a paid plan, Paystack on, a credit-aware server).
+const snapshotTopUpOpen = (name) => ["active", "ending", "paid", "topped-up"].includes(name);
 
 const browser = await chromium.launch({ executablePath, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 let passed = 0;
@@ -148,6 +155,31 @@ try {
               assert.equal(await pay.isDisabled(), false, `${label}: checkout is available`);
             }
             if (name === "paid") assert.match(await page.locator(".jd-billing-flash.is-success").innerText(), /Payment confirmed/, `${label}: a confirmed payment says so`);
+            // Specialist credit: a balance and the work it paid for, never the old chat-time hours.
+            const credit = await page.locator(".jd-billing-credit").innerText();
+            assert.match(credit, /Specialist credit/, `${label}: the card is Specialist credit`);
+            assert.doesNotMatch(credit, /Work measured|124 h|an hour/, `${label}: JD's chat time is not counted`);
+            const topUp = page.locator(".jd-billing-secondary");
+            if (name === "topped-up") {
+              assert.match(await page.locator(".jd-billing-flash.is-success").innerText(), /₦2,500 was added to your specialist credit, so your balance is ₦5,000/, `${label}: a top-up says what it added`);
+            }
+            if (name === "credit-legacy") {
+              assert.equal(await topUp.isDisabled(), true, `${label}: an older server sells no top-ups`);
+              assert.match(await page.locator(".jd-billing-topup-reason").innerText(), /once the latest billing update is live/, `${label}: and says why`);
+              assert.doesNotMatch(credit, /Reports delivered|Balance/, `${label}: a summary from before per-report pricing is not shown as one`);
+            } else if (snapshotTopUpOpen(name)) {
+              assert.match(credit, /Balance\s*₦2,500/, `${label}: the balance shows`);
+              assert.match(credit, /Reports delivered\s*24/, `${label}: delivered reports show`);
+              assert.match(credit, /Would have cost\s*₦12,000/, `${label}: and what they would cost while charging is off`);
+              assert.match(credit, /11 runs didn't deliver a report, so they cost nothing/, `${label}: failed runs cost nothing`);
+              assert.equal(await topUp.isDisabled(), false, `${label}: top-ups are open`);
+              const before = await page.locator(".jd-billing-pack[aria-checked='true']").innerText();
+              await page.locator(".jd-billing-pack[aria-checked='true']").focus();
+              await page.keyboard.press("ArrowRight");
+              assert.notEqual(await page.locator(".jd-billing-pack[aria-checked='true']").innerText(), before, `${label}: ArrowRight moves the top-up choice`);
+              assert.match(await topUp.innerText(), /Top up ₦5,000/, `${label}: the button names the amount`);
+              await page.keyboard.press("ArrowLeft");
+            }
             if (name === "unavailable") assert.match(await page.locator(".jd-billing-flash.is-error[role='alert']").innerText(), /unavailable/, `${label}: a failed load is announced`);
             const rows = await page.locator(".jd-billing-summary-row > :first-child").allInnerTexts();
             assert.ok(rows.length >= 3, `${label}: the order summary lists the plan and its dates`);

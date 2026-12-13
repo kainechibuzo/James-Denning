@@ -636,6 +636,15 @@ function renderNotes(pages, notes) {
   }
 }
 
+// Fit frame labels on one line without silently truncating the title.
+function frameLine(text, options, width) {
+  const layout = (value) => wrap(atomize([{ text: value }], options), width);
+  if (layout(text).length <= 1) return layout(text)[0];
+  const chars = Array.from(text);
+  while (chars.length && layout(`${chars.join("").trimEnd()}...`).length > 1) chars.pop();
+  return layout(`${chars.join("").trimEnd()}...`)[0];
+}
+
 function renderFrame(pages, doc) {
   const total = pages.pages.length;
   const small = { size: 7.8, leading: 10, color: COLORS.muted };
@@ -644,13 +653,13 @@ function renderFrame(pages, doc) {
     pages.page = page;
     const pageLine = wrap(atomize([{ text: `Page ${index + 1} of ${total}` }], small), CONTENT_WIDTH)[0];
     const footerText = `James-Denning \u00b7 ${doc.footer || doc.title || "Report"}`;
-    const footerLine = wrap(atomize([{ text: footerText }], small), CONTENT_WIDTH - pageLine.width - 24)[0];
+    const footerLine = frameLine(footerText, small, CONTENT_WIDTH - pageLine.width - 24);
     pages.line(MARGIN.left, A4.height - 46, MARGIN.left + CONTENT_WIDTH, A4.height - 46, COLORS.rule, 0.5);
     pages.drawLine(footerLine, MARGIN.left, A4.height - 32);
     pages.drawLine(pageLine, MARGIN.left + CONTENT_WIDTH - pageLine.width, A4.height - 32);
     if (index > 0) {
-      const headLine = wrap(atomize([{ text: doc.title || "Report" }], small), CONTENT_WIDTH * 0.6)[0];
-      const kind = wrap(atomize([{ text: doc.eyebrow || "" }], small), CONTENT_WIDTH * 0.35)[0];
+      const headLine = frameLine(doc.title || "Report", small, CONTENT_WIDTH * 0.6);
+      const kind = frameLine(doc.eyebrow || "", small, CONTENT_WIDTH * 0.35);
       pages.drawLine(headLine, MARGIN.left, 38);
       if (kind.pieces.length) pages.drawLine(kind, MARGIN.left + CONTENT_WIDTH - kind.width, 38);
       pages.line(MARGIN.left, 46, MARGIN.left + CONTENT_WIDTH, 46, COLORS.rule, 0.5);

@@ -323,7 +323,7 @@ const tools: ToolSpec[] = [
   {
     name:"delegate_to_specialist_agent",
     risk:"low",roles:["owner","admin","manager"],
-    description:"Delegate a bounded analysis task to one specialist reasoning agent only when the current run has a linked, unexpired, user-approved proposal with a verified subscription, hourly rate, time allocation and spend ceiling. The runtime blocks the call unless that exact role is authorised and settles measured usage. The specialist has no tools, connector access, database access or authority to make changes; for market research, strategy and outreach JD runs a few live web searches first and the report cites them as numbered sources. Never invoke without approval or treat a report as proof of an external action.",
+    description:"Delegate a bounded analysis task to one specialist reasoning agent only when the current run has a linked, unexpired, user-approved proposal with a verified subscription, per-report price, time allocation and spend ceiling. The runtime blocks the call unless that exact role is authorised and settles measured usage. The specialist has no tools, connector access, database access or authority to make changes; for market research, strategy and outreach JD runs a few live web searches first and the report cites them as numbered sources. Never invoke without approval or treat a report as proof of an external action.",
     parameters:{type:"object",properties:{
       specialist:{type:"string",enum:["business_advisor","research_analyst","finance_analyst","operations_planner","product_designer","software_engineer","security_reviewer","quality_assurance","outreach_specialist"]},
       task:{type:"string",minLength:20,maxLength:5000},
@@ -3268,7 +3268,7 @@ export async function runAgent(input: {
           const planTotal = hireRound?.plan.length || (reviewRound ? hireRound?.partNumber || 0 : 0);
           // A review reads every part; a few extra reports leave room for
           // parts that ran again and anything else said in its chat.
-          const earlierReports = reviewRound
+          const earlierReports = reviewRound || partRound
             ? await loadEarlierSpecialistReports(input.context, Math.max(2, planTotal) + 8)
             : nearestReports;
           const brief = hireRound?.kind === "round" ? standingHireBrief(task, specialist) : task;
@@ -3336,7 +3336,7 @@ export async function runAgent(input: {
             conversation: input.history,
             earlierReports,
             notes: contextText,
-            ...(reviewRound ? { reports: { limit: Math.max(2, planTotal), total: 60000, each: 6000, order: "plan" as const } } : {}),
+            ...((reviewRound || partRound) ? { reports: { limit: Math.max(2, planTotal), total: 60000, each: 6000, order: "plan" as const } } : {}),
             webSources,
             webRetrievedAt: webSearch?.retrievedAt || "",
             webSearchNote: webSearch && !webSources.length ? webSearch.note : "",
@@ -3471,6 +3471,7 @@ export async function runAgent(input: {
               agent_id:"jd-specialist-"+specialist,agent_role:specialist,status:"report_returned",
               execution_scope: webSources.length ? "reasoning_with_web_search" : "reasoning_only_no_tools",
               allocated_seconds:authorization.allocated_seconds,actual_seconds:settlement.actual_seconds,actual_amount_minor:settlement.actual_amount_minor,currency:settlement.currency,
+              pricing_policy:settlement.pricing_policy,charging_enabled:settlement.charging_enabled,charged_minor:settlement.charged_minor,
               report: boundSpecialistReport(report),
               // The run's audit trail: the brief the owner approved, what
               // context came with it, and whether the report answers every

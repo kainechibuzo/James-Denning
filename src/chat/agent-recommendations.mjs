@@ -1,4 +1,4 @@
-import { AGENTIC_TIME_PRICE, BILLING_RELEASE } from "../config/billing.mjs";
+import { AGENTIC_TIME_PRICE, BILLING_RELEASE, SPECIALIST_REPORT_PRICE_MINOR } from "../config/billing.mjs";
 import { formatMinorAsNaira } from "../lib/currency-display.mjs";
 import {
   SPECIALIST_ROLES,
@@ -169,6 +169,8 @@ export function extractAgentDeliverables(events = []) {
       seconds: measured(result.actual_seconds),
       amountMinor: measured(result.actual_amount_minor),
       currency: typeof result.currency === "string" && result.currency ? result.currency : "NGN",
+      pricing: typeof result.pricing_policy === "string" ? result.pricing_policy : "",
+      chargingEnabled: typeof result.charging_enabled === "boolean" ? result.charging_enabled : null,
       coverage: reportCoverageSummary(result.coverage),
       ...(reportPartLabel(result.plan_part) ? { part: reportPartLabel(result.plan_part) } : {}),
       // For the downloaded PDF: the brief it worked from and what came with it.
@@ -302,10 +304,18 @@ export function specialistLiveLine(usage) {
   return [label, state, `${formatSpecialistTime(elapsed)}${cap}`].filter(Boolean).join(" · ");
 }
 
-// What specialist time comes to, saying so when it isn't being charged.
-export function specialistCostText({ amountMinor, currency = "NGN", chargingEnabled = BILLING_RELEASE.agenticTimeChargingEnabled } = {}) {
+// What a specialist report comes to, saying so when it isn't being charged.
+// Specialist work is priced per report (a flat price, paid from prepaid
+// credit), so a report's amount is exact; a run that delivered nothing costs
+// nothing. Older runs were valued by the time they used ("about").
+export function specialistCostText({ amountMinor, currency = "NGN", chargingEnabled = BILLING_RELEASE.agenticTimeChargingEnabled, pricing = "" } = {}) {
   if (!knownNumber(amountMinor)) return "";
-  return `about ${formatMinorAsNaira(Number(amountMinor), currency || "NGN")}${chargingEnabled ? "" : " (not charged yet)"}`;
+  if (Number(amountMinor) === 0) return "No charge";
+  const money = formatMinorAsNaira(Number(amountMinor), currency || "NGN");
+  // Only explicitly tagged reports use the new price. Historical hourly
+  // amounts can coincidentally be multiples of the report price.
+  if (pricing === "specialist-report-v1") return chargingEnabled ? `${money} from your specialist credit` : `${money} (not charged yet)`;
+  return `about ${money}${chargingEnabled ? "" : " (not charged yet)"}`;
 }
 
 // Time used and what it comes to.
@@ -460,6 +470,7 @@ const QUOTE_ERRORS = [
 // Approving or declining a quote: an expired or already-decided quote is a
 // "request conflict" on the server.
 const DECISION_ERRORS = [
+  [/not enough specialist credit/i, `Not enough specialist credit: this report needs ${formatMinorAsNaira(SPECIALIST_REPORT_PRICE_MINOR, "NGN")} free in your balance. Top up in Billing, then approve again. Nothing was charged or started.`],
   [/request conflict/i, "This quote has expired or was already decided. Get a fresh quote; nothing was charged or started."],
   [/authority, independence or mode requirements/i, "Only the owner or admin who requested this quote can approve it. Nothing was charged or started."],
   [/rejected as invalid/i, "JD couldn't record that decision. Try again; nothing was charged or started."],

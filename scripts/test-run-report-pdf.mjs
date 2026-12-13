@@ -300,3 +300,20 @@ test("a report open in a chat downloads with the facts its card shows", () => {
   assert.equal(fileName, "frontend-developer-agent-2026-12-08.pdf");
   assert.throws(() => chatReportDocument({ ...agent, report: "" }), ReportUnavailableError);
 });
+
+test('long frame titles are explicitly shortened rather than silently cut off', () => {
+  const title = 'A very long specialist report title about the launch strategy '.repeat(8);
+  const pages = layoutReport({ ...DOC, title, footer: title, body: 'Paragraph. '.repeat(2500) });
+  assert.ok(pages.length > 1);
+  assert.ok(pages[0].texts.some(piece => piece.baseline > A4.height - 40 && piece.text.includes('...')));
+  assert.ok(pages[1].texts.some(piece => piece.baseline < 45 && piece.text.includes('...')));
+});
+
+test('a tagged new specialist report shows its exact price without rewriting historical costs', () => {
+  const tagged = { report:'A report', label:'Business Strategy Advisor', currency:'NGN', amountMinor:50000, pricing:'specialist-report-v1', brief:'You are the Launch Manager for this business.' };
+  const {doc} = chatReportDocument(tagged, { actual_amount_minor:50000, charging_enabled:false }, {now:NOW});
+  assert.equal(doc.title, 'Launch Manager');
+  assert.equal(Object.fromEntries(doc.facts).Cost, '₦500 (not charged yet)');
+  const historical = chatReportDocument({...tagged, pricing:'', brief:''}, {actual_amount_minor:50000,charging_enabled:false},{now:NOW});
+  assert.equal(Object.fromEntries(historical.doc.facts).Cost, 'about ₦500 (not charged yet)');
+});

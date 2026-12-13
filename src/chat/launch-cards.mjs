@@ -6,7 +6,8 @@
 // app's main bundle.
 import { LAUNCH_CARD_TOOLS, LAUNCH_MANAGER, cleanIdeas, squash } from "../../supabase/functions/_shared/jd-launch-control.mjs";
 import { CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLimits, findCloudPlan, formatCloudNaira } from "../../supabase/functions/_shared/jd-cloud-plans.mjs";
-import { dailyCapOptions, hireMaximum, hireRequest, roundOptions } from "../specialists/hire-plan.mjs";
+import { dailyCapFor, hireMaximum, hireRequest, roundOptions } from "../specialists/hire-plan.mjs";
+import { SPECIALIST_REPORT_PRICE_MINOR } from "../config/billing.mjs";
 
 const parse = (event) => {
   try {
@@ -88,21 +89,27 @@ export const IDEA_FACTS = Object.freeze([
 
 /**
  * The Launch Manager hire this workspace can approve: 30-minute rounds (or
- * the longest its agent-time limit allows), up to 4 hours a day, for 7 days,
- * at the workspace's specialist rate, with the most it can come to.
+ * the longest its agent-time limit allows), up to 8 reports a day, for 7
+ * days, priced per report: a report per plan part plus the final review
+ * (four parts: NGN 2,500), the exact most it can come to.
  */
-export function launchManagerTerms({ hiring, timezone = "Africa/Lagos", now = new Date() } = {}) {
+export function launchManagerTerms({ hiring, timezone = "Africa/Lagos", now = new Date(), parts = 4 } = {}) {
   const rate = Number(hiring?.rate_minor_per_hour || 0);
+  const price = Number(hiring?.price_per_report_minor) > 0 ? Number(hiring.price_per_report_minor) : SPECIALIST_REPORT_PRICE_MINOR;
   const rounds = roundOptions(hiring?.spend_ceiling_seconds);
   const roundSeconds = rounds.includes(LAUNCH_MANAGER.roundSeconds) ? LAUNCH_MANAGER.roundSeconds : rounds[rounds.length - 1];
-  const caps = dailyCapOptions(roundSeconds);
-  const dailyCapSeconds = caps.includes(LAUNCH_MANAGER.dailyCapSeconds) ? LAUNCH_MANAGER.dailyCapSeconds : caps[0];
+  // Up to 8 reports a day (30-minute rounds in 4 hours), whatever round fits.
+  const dailyCapSeconds = dailyCapFor(roundSeconds, LAUNCH_MANAGER.dailyCapSeconds / LAUNCH_MANAGER.roundSeconds);
   const maximum = hireMaximum({
     cadence: LAUNCH_MANAGER.cadence, roundSeconds, dailyCapSeconds, durationDays: LAUNCH_MANAGER.durationDays,
-    rateMinorPerHour: rate, timezone, now,
+    priceMinor: price, planPartCount: parts, timezone, now,
   });
   return {
     rate,
+    price,
+    parts,
+    reportsPerDay: maximum.reportsPerDay,
+    totalReports: maximum.totalReports,
     roundSeconds,
     dailyCapSeconds,
     durationDays: LAUNCH_MANAGER.durationDays,
@@ -117,6 +124,7 @@ export function launchManagerTerms({ hiring, timezone = "Africa/Lagos", now = ne
 export function launchManagerBlock(hiring) {
   if (!hiring) return "";
   if (hiring.can_hire !== true) return "Only a workspace owner or admin can approve specialist time.";
+  if (hiring.pricing_policy !== "specialist-report-v1" || !(Number(hiring.price_per_report_minor) > 0)) return "The per-report billing update is not live yet. Please wait for it before approving a hire.";
   if (hiring.continuous_available !== true) return "Continuous hires need the latest server update. Ask your admin to deploy it, then try again.";
   if (!(Number(hiring.rate_minor_per_hour) >= 100)) return "The specialist rate isn't set for this workspace yet.";
   return "";

@@ -105,12 +105,16 @@ test("the Launch Manager's brief becomes its continuous plan, and its hire passe
   const plan = continuousHirePlan(brief, LAUNCH_MANAGER.role);
   assert.deepEqual([plan.source, plan.items], ['brief', parts], 'one round per part of the launch plan');
 
-  const hiring = {rate_minor_per_hour: 150000, spend_ceiling_seconds: 3600, can_hire: true, continuous_available: true, charging_enabled: false};
+  const hiring = {rate_minor_per_hour: 150000, spend_ceiling_seconds: 3600, can_hire: true, pricing_policy: "specialist-report-v1", price_per_report_minor: 50000, continuous_available: true, charging_enabled: false};
   const now = new Date('2026-12-11T09:00:00Z');
   const terms = launchManagerTerms({hiring, timezone: 'Africa/Lagos', now});
   assert.deepEqual([terms.rate, terms.roundSeconds, terms.dailyCapSeconds, terms.durationDays], [150000, 1800, 14400, 7]);
-  assert.equal(terms.dailyAmountMinor, 600000, '₦6,000 a day at most');
-  assert.equal(terms.totalAmountMinor, 4800000, '8 calendar days of up to 4 hours: ₦48,000 at most');
+  // 12 December 2026: ₦500 a report. Four parts and the final review: ₦2,500 at most.
+  assert.deepEqual([terms.price, terms.parts, terms.reportsPerDay, terms.totalReports], [50000, 4, 8, 5]);
+  assert.equal(terms.dailyAmountMinor, 400000, 'up to 8 reports a day');
+  assert.equal(terms.totalAmountMinor, 250000, 'four parts and a review: ₦2,500 at most');
+  assert.equal(launchManagerTerms({hiring, timezone: 'Africa/Lagos', now, parts: 3}).totalAmountMinor, 200000, 'a three-part plan: ₦2,000');
+  assert.equal(launchManagerTerms({hiring: {...hiring, price_per_report_minor: 60000}, timezone: 'Africa/Lagos', now}).totalAmountMinor, 300000, "the server's price wins");
   const launch = {business: {id: '00000000-0000-4000-8000-0000000000b1', name: 'Lekki Laundry Co'}, manager: {role: LAUNCH_MANAGER.role, brief}};
   const body = launchManagerRequest({launch, terms, requestId: '00000000-0000-4000-8000-0000000000aa', timezone: 'Africa/Lagos', now});
   assert.deepEqual([body.action, body.cadence, body.specialist, body.businessId, body.dailyCapSeconds], ['agent.hire.create', 'continuous', 'business_advisor', launch.business.id, 14400]);
@@ -118,9 +122,11 @@ test("the Launch Manager's brief becomes its continuous plan, and its hire passe
   assert.equal(checked.error, undefined);
   assert.deepEqual(checked.args.p_plan, parts);
   assert.equal(launchManagerBlock(hiring), '');
+  assert.match(launchManagerBlock({...hiring, pricing_policy: undefined}), /billing update is not live/);
   assert.match(launchManagerBlock({...hiring, can_hire: false}), /owner or admin/);
   assert.match(launchManagerBlock({...hiring, continuous_available: false}), /latest server update/);
-  assert.equal(launchManagerTerms({hiring: {...hiring, spend_ceiling_seconds: 900}, now}).roundSeconds, 900, 'a lower agent-time limit shortens rounds');
+  const tight = launchManagerTerms({hiring: {...hiring, spend_ceiling_seconds: 900}, now});
+  assert.deepEqual([tight.roundSeconds, tight.dailyCapSeconds, tight.reportsPerDay, tight.totalAmountMinor], [900, 7200, 8, 250000], 'a lower agent-time limit shortens rounds, not the reports or the price');
 });
 
 test('JD Cloud plans: the price list, the next plan up and what a quote card says', () => {

@@ -133,9 +133,10 @@ export async function handleDiscovery({payload, admin, actorId, profile, json, e
    : code === '40001' ? 'Discovery or request conflict. Reload the record; reuse the same request identifier after an uncertain submission.'
    : code === '22023' ? 'The discovery request was rejected as invalid; nothing was changed.'
    : code === '54000' ? 'The workspace spend ceiling was reached; JD stopped before spending beyond it.'
+   : code === 'JD402' ? 'Not enough specialist credit: each report needs ₦500 held from your balance. Top up on the Billing page, then approve again. Nothing was charged.'
    : code === 'receipt' ? 'Discovery outcome not confirmed by the database. Reload records before retrying; do not assume the write failed.'
    : 'Discovery service could not complete this request safely.'},
-   code === '42501' ? 403 : code === '40001' ? 409 : code === '22023' ? 400 : code === '54000' ? 402 : code === 'receipt' ? 502 : 503);
+   code === '42501' ? 403 : code === '40001' ? 409 : code === '22023' ? 400 : code === '54000' || code === 'JD402' ? 402 : code === 'receipt' ? 502 : 503);
  }
 }
 

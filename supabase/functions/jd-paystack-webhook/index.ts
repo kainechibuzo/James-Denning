@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { verifyPaystackWebhookSignature } from "../_shared/jd-paystack-webhook-crypto.ts";
 import { BUILDER_CURRENCY } from "../_shared/jd-builder-plans.mjs";
 import { BuilderCheckoutError, planForPayment, verifyTransaction } from "../_shared/jd-builder-checkout.mjs";
+import { creditPackForPayment, isCreditPayment } from "../_shared/jd-specialist-credit.mjs";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -103,7 +104,8 @@ Deno.serve(async (req: Request) => {
 
       const { data: payment, error: paymentLookupError } = await db
         .from("jd_billing_payments")
-        .select("id,school_id,amount_minor,currency,status,plan_key,period_months,request_id")
+        // Every column: works before and after the credit columns exist.
+        .select("*")
         .eq("provider", "paystack")
         .eq("provider_reference", providerReference)
         .maybeSingle();
@@ -179,9 +181,12 @@ Deno.serve(async (req: Request) => {
         await mark("processed");
         return json({ received: true, processed: true, duplicate: true });
       }
+      // A specialist credit top-up must match its pack; a plan payment its plan.
+      const topUp = isCreditPayment(payment);
       let plan = null;
       try {
-        plan = planForPayment(payment);
+        if (topUp) creditPackForPayment(payment);
+        else plan = planForPayment(payment);
       } catch (error) {
         if (error instanceof BuilderCheckoutError) throw new Error(error.code);
         throw error;
@@ -203,7 +208,7 @@ Deno.serve(async (req: Request) => {
         }
         throw new Error(`paystack_transaction_${outcome.status || "not_verified"}`);
       }
-      const { data: finalised, error: finaliseError } = await db.rpc("jd_billing_finalize_payment", {
+      const finaliseArgs = {
         p_school_id: payment.school_id,
         p_reference: providerReference,
         p_amount_minor: Number(transaction.amount),
@@ -212,7 +217,10 @@ Deno.serve(async (req: Request) => {
         p_customer_code: outcome.customerCode,
         p_actor_id: null,
         p_source_webhook_receipt_id: receiptId,
-      });
+      };
+      const { data: finalised, error: finaliseError } = topUp
+        ? await db.rpc("jd_specialist_credit_finalize_topup", finaliseArgs)
+        : await db.rpc("jd_billing_finalize_payment", finaliseArgs);
       if (finaliseError || !finalised?.verified) throw new Error("billing_payment_finalisation_failed");
       await mark("processed");
       return json({
@@ -220,6 +228,7 @@ Deno.serve(async (req: Request) => {
         processed: true,
         reused: Boolean(finalised.reused),
         plan_key: finalised.plan_key ?? payment.plan_key ?? null,
+        purpose: topUp ? "specialist_credit" : "plan",
         currency: payment.currency,
       });
     }

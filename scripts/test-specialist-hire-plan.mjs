@@ -7,7 +7,8 @@ import {
   HIRE_ROSTER, CADENCE_OPTIONS, DEFAULTS, hireMaximum, roundOptions, dailyCapOptions, hireRequest, validateBrief,
   formatWhen, formatDuration, formatElapsed, formatNaira, scheduleSummary, limitsSummary, hireStatus, hireActions, isWorking, rosterEntry,
   hiringUnavailableNotice, ROUND_CAP_NOTE, cadenceOptions, defaultCadence, planParts, planPreview, planState, planSummary,
-  addWorkRequest, validateWork, CONTINUOUS_NOTE,
+  addWorkRequest, validateWork, CONTINUOUS_NOTE, continuousPlanFor, planReports, reportCount, reportsPerDay,
+  DEFAULT_REPORTS_PER_DAY, dailyCapFor, reportsPerDayOptions, roundsPerDayFor, choosesReportsPerDay,
 } from '../src/specialists/hire-plan.mjs';
 import {describeControlPrompt} from '../src/chat/agent-recommendations.mjs';
 
@@ -25,27 +26,51 @@ test('the roster lists all nine specialists with what they add and an example br
   assert.deepEqual(DEFAULTS, {cadence: 'daily', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7});
 });
 
-test('the most a schedule can use matches the database arithmetic', () => {
+// 12 December 2026: specialist work is priced per report (₦500 a report,
+// round or plan part), paid from prepaid credit, replacing ₦1,500 an hour.
+test('the most a schedule can cost matches the database arithmetic, per report', () => {
   const now = new Date('2026-12-06T18:00:00Z'); // 19:00 in Lagos
-  const hourly = hireMaximum({cadence: 'hourly', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
-  assert.equal(hourly.dailyAmountMinor, 600000, '4 hours a day at ₦1,500/hour');
+  const hourly = hireMaximum({cadence: 'hourly', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, timezone: 'Africa/Lagos', now});
+  assert.equal(hourly.reportsPerDay, 8, 'a 4-hour daily cap of 30-minute rounds is up to 8 reports a day');
+  assert.equal(hourly.dailyAmountMinor, 400000, '8 reports a day at ₦500');
   assert.equal(hourly.rounds, 169);
-  assert.equal(hourly.totalSeconds, 8 * 14400, 'eight local days (6 to 13 December) of daily caps');
-  assert.equal(hourly.totalAmountMinor, 4800000);
+  assert.equal(hourly.totalReports, 64, 'eight local days (6 to 13 December) of 8 reports');
+  assert.equal(hourly.totalAmountMinor, 3200000);
   assert.equal(hourly.endsAt.toISOString(), '2026-12-13T18:00:00.000Z');
-  const weekly = hireMaximum({cadence: 'weekly', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 3, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
-  assert.deepEqual([weekly.rounds, weekly.totalSeconds, weekly.totalAmountMinor], [1, 1800, 75000], 'rounds bound the total when they are rarer than the cap');
-  const once = hireMaximum({cadence: 'once', roundSeconds: 900, rateMinorPerHour: 150000, now});
-  assert.deepEqual([once.totalSeconds, once.totalAmountMinor, once.endsAt], [900, 37500, null]);
-  assert.equal(formatNaira(600000), '₦6,000');
+  const weekly = hireMaximum({cadence: 'weekly', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 3, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([weekly.rounds, weekly.totalReports, weekly.totalAmountMinor], [1, 1, 50000], 'rounds bound the total when they are rarer than the cap');
+  const once = hireMaximum({cadence: 'once', roundSeconds: 900, now});
+  assert.deepEqual([once.totalReports, once.totalAmountMinor, once.endsAt], [1, 50000, null]);
+  // A continuous hire costs its plan: a report per part plus the final review.
+  const launch = hireMaximum({cadence: 'continuous', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, planPartCount: 4, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([launch.totalReports, launch.totalAmountMinor, launch.reportsPerDay], [5, 250000, 8], 'four parts and a review: ₦2,500');
+  assert.equal(hireMaximum({cadence: 'continuous', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, planPartCount: 1, now}).totalReports, 1, 'one part needs no review');
+  assert.deepEqual([planReports(0), planReports(1), planReports(2), planReports(10)], [0, 1, 3, 11]);
+  assert.equal(hireMaximum({cadence: 'hourly', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, priceMinor: 100000, now}).dailyAmountMinor, 800000, "the server's price wins");
+  // A day holds no more reports than the schedule has rounds; the total is the database's.
+  const daily = hireMaximum({cadence: 'daily', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([daily.reportsPerDay, daily.dailyAmountMinor, daily.totalReports, daily.totalAmountMinor], [1, 50000, 8, 400000]);
+  const sixHourly = hireMaximum({cadence: 'every_6_hours', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([sixHourly.reportsPerDay, sixHourly.totalReports], [4, 29]);
+  assert.deepEqual([roundsPerDayFor('hourly'), roundsPerDayFor('daily'), choosesReportsPerDay('weekly'), choosesReportsPerDay('continuous')], [24, 1, false, true]);
+  assert.equal(formatNaira(400000), '₦4,000');
 });
 
 test('round and cap choices respect the workspace limit and each other', () => {
   assert.deepEqual(roundOptions(3600), [900, 1800, 3600]);
   assert.deepEqual(roundOptions(86400), [900, 1800, 3600, 7200]);
   assert.deepEqual(roundOptions(600), [600], 'a tight workspace limit still offers one valid round');
-  assert.deepEqual(dailyCapOptions(3600), [3600, 7200, 14400, 28800, 86400]);
-  assert.deepEqual(dailyCapOptions(7200), [7200, 14400, 28800, 86400]);
+  // Daily caps are up to 1, 2, 4, 8 or 16 reports a day: that many rounds' time, at most a day.
+  assert.deepEqual(dailyCapOptions(3600), [3600, 7200, 14400, 28800, 57600]);
+  assert.deepEqual(dailyCapOptions(7200), [7200, 14400, 28800, 57600]);
+  assert.deepEqual(dailyCapOptions(1800), [1800, 3600, 7200, 14400, 28800]);
+  // The choice is kept as reports a day, so a shorter round never allows more reports.
+  assert.equal(reportsPerDay(DEFAULTS.roundSeconds, DEFAULTS.dailyCapSeconds), DEFAULT_REPORTS_PER_DAY);
+  assert.deepEqual([600, 900, 1800, 3600, 7200].map((round) => dailyCapFor(round, 8)), [4800, 7200, 14400, 28800, 57600], 'up to 8 reports a day at any round');
+  assert.deepEqual([dailyCapFor(7200, 16), dailyCapFor(1800, 3), dailyCapFor(1800, 0)], [57600, 3600, 1800], 'the nearest count on offer at or under the choice');
+  assert.deepEqual([reportsPerDayOptions(7200), reportsPerDayOptions(0)], [[1, 2, 4, 8], []]);
+  assert.deepEqual([reportsPerDay(1800, 14400), reportsPerDay(900, 14400), reportsPerDay(1800, 1000), reportsPerDay(7200, 14400)], [8, 16, 1, 2]);
+  assert.deepEqual([reportCount(1), reportCount(8)], ['1 report', '8 reports']);
 });
 
 test('the approval request carries the exact caps the customer saw', () => {
@@ -87,6 +112,7 @@ test('each hire state reads plainly, with what happens next', () => {
   assert.deepEqual(hireStatus(hire({waiting_reason: 'daily_cap_reached', next_run_at: new Date(2026, 11, 7, 0, 0).toISOString()}), now),
     {tone: 'waiting', label: 'Daily cap reached', detail: 'Resumes tomorrow at 00:00'});
   assert.equal(hireStatus(hire({waiting_reason: 'capacity_busy'}), now).label, 'Waiting for agent time');
+  assert.equal(hireStatus(hire({waiting_reason: 'credit_approval_required'}), now).label, 'New approval needed');
   assert.equal(hireStatus(hire({last_round: null}), now).label, 'Starting');
   assert.equal(hireStatus(hire({last_round: {round_number: 2, run_status: 'failed'}}), now).tone, 'attention');
   assert.deepEqual(hireStatus(hire({status: 'paused', status_reason: 'paused_by_user'}), now), {tone: 'paused', label: 'Paused', detail: ''});
@@ -110,20 +136,26 @@ test('a hire card shows its caps as caps and the time rounds actually used', () 
     last_round: {round_number: 1, run_status: 'completed', proposal_status: 'completed', actual_seconds: 3, allocated_seconds: 900}});
   assert.deepEqual(hireStatus(live, now), {tone: 'scheduled', label: 'Next round at 05:19', detail: 'Round 1 · 3 s of specialist time'});
   assert.equal(scheduleSummary(live), 'Every 6 hours · until Sun 13 Dec');
-  assert.equal(limitsSummary(live), 'Used today: none yet · caps: 15 min a round, 4 hours a day');
-  assert.equal(limitsSummary(hire({used_today_seconds: 52})), 'Used today: 52 s · caps: 30 min a round, 4 hours a day');
-  assert.equal(limitsSummary(hire({used_today_seconds: 94})), 'Used today: 1 min 34 s · caps: 30 min a round, 4 hours a day');
-  assert.equal(limitsSummary(hire({used_today_seconds: 5400})), 'Used today: 1.5 hours · caps: 30 min a round, 4 hours a day');
+  // Caps read as reports a day; a receipt from before per-report pricing still shows time used.
+  // A schedule makes no more reports a day than it has rounds: every 6 hours is up to 4.
+  assert.equal(limitsSummary(live), 'Used today: none yet · caps: up to 4 reports a day, 15 min a round');
+  assert.equal(limitsSummary(hire({used_today_seconds: 52})), 'Used today: 52 s · caps: 1 report a day, 30 min a round');
+  assert.equal(limitsSummary(hire({used_today_seconds: 94})), 'Used today: 1 min 34 s · caps: 1 report a day, 30 min a round');
+  assert.equal(limitsSummary(hire({used_today_seconds: 5400})), 'Used today: 1.5 hours · caps: 1 report a day, 30 min a round');
+  assert.equal(limitsSummary(hire({cadence: 'weekly'})), 'Used today: 3 min · caps: 1 report a week, 30 min a round');
+  assert.equal(limitsSummary(hire({cadence: 'hourly', reports_today: 2, max_reports_per_day: 8})), 'Today: 2 reports · caps: up to 8 reports a day, 30 min a round');
+  assert.equal(limitsSummary(hire({cadence: 'hourly', reports_today: 0, max_reports_per_day: 4})), 'Today: no reports yet · caps: up to 4 reports a day, 30 min a round');
   assert.equal(limitsSummary(hire({cadence: 'once', round_seconds: 900})), 'Cap: 15 min');
   // A round in flight holds its whole cap, which is not time used: today's use waits for it to settle.
   const working = hire({used_today_seconds: 1852, last_round: {round_number: 3, run_status: 'running', proposal_status: 'running', actual_seconds: 0}});
-  assert.equal(limitsSummary(working), 'Caps: 30 min a round, 4 hours a day');
+  assert.equal(limitsSummary(working), 'Caps: 1 report a day, 30 min a round');
   assert.equal(hireStatus(working, now).detail, 'Round 3');
   // A round that ended without starting the specialist shows no time.
   assert.equal(hireStatus(hire({last_round: {round_number: 2, run_status: 'failed', proposal_status: 'linked', actual_seconds: 0}}), now).detail, 'The last round failed. Open its chat for details.');
   assert.equal(hireStatus(hire({status: 'stopped', last_round: {round_number: 4, run_status: 'completed', proposal_status: 'timed_out', actual_seconds: 75}}), now).detail, 'Round 4 · 1 min 15 s of specialist time');
-  for (const text of [scheduleSummary(live), limitsSummary(live), hireStatus(live, now).detail]) assert.doesNotMatch(text, /up to/, text);
-  assert.equal(ROUND_CAP_NOTE, "The most one round may use, not how long it works: a round's work stops after about 75 seconds, and only the time it uses counts.");
+  // A cap on time never reads as working time ("up to 15 min"); reports a day are a count.
+  for (const text of [scheduleSummary(live), limitsSummary(live), hireStatus(live, now).detail]) assert.doesNotMatch(text, /up to \d+ (s|min|hour)/, text);
+  assert.equal(ROUND_CAP_NOTE, "The longest one round may run, not how long it works: a round's work stops after about 75 seconds. Each round is one report.");
   assert.deepEqual([formatElapsed(3), formatElapsed(94), formatElapsed(900), formatElapsed(3900)], ['3 s', '1 min 34 s', '15 min', '1 h 5 min']);
 });
 
@@ -157,10 +189,10 @@ test('continuous hires are offered, and chosen by default, only when the server 
   assert.equal(CADENCE_OPTIONS.find((o) => o.id === 'continuous').label, 'Continuously');
   assert.match(CONTINUOUS_NOTE, /one part per round, back to back/);
   assert.match(CONTINUOUS_NOTE, /waits on standby until you add more work/);
-  // Looked at every minute, so its most is the daily cap on each day, as in the database.
+  // Its most is its plan, a report per part plus the review, as in the database.
   const now = new Date('2026-12-08T08:00:00Z');
-  const most = hireMaximum({cadence: 'continuous', roundSeconds: 900, dailyCapSeconds: 14400, durationDays: 7, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
-  assert.deepEqual([most.dailyAmountMinor, most.totalSeconds], [600000, 8 * 14400]);
+  const most = hireMaximum({cadence: 'continuous', roundSeconds: 900, dailyCapSeconds: 14400, durationDays: 7, planPartCount: continuousPlanFor('Turn our attendance app idea into screens.', 'software_engineer').length, timezone: 'Africa/Lagos', now});
+  assert.deepEqual([most.reportsPerDay, most.totalReports, most.totalAmountMinor], [16, 11, 550000], "the role's 10 standard parts and a review");
   const request = hireRequest({requestId: 'r', specialist: 'software_engineer', brief: 'Turn our attendance app idea into screens.', cadence: 'continuous',
     roundSeconds: 900, dailyCapSeconds: 14400, durationDays: 7, rateMinorPerHour: 150000, timezone: 'Africa/Lagos', now});
   assert.deepEqual([request.cadence, request.dailyCapSeconds, request.endsAt], ['continuous', 14400, '2026-12-15T08:00:00.000Z'], 'its caps and end date are approved like any schedule');
@@ -204,7 +236,7 @@ test('a continuous hire reads as the part it is on, the review, or standby', () 
   assert.deepEqual(hireStatus(standby, now), {tone: 'scheduled', label: 'Plan done · on standby', detail: 'All 3 parts are in its chat. Add work to start it again.'});
   assert.equal(planSummary(standby), 'Plan: all 3 parts done and pulled together');
   assert.equal(scheduleSummary(standby), 'Continuously · until Sun 13 Dec');
-  assert.equal(limitsSummary(standby), 'Used today: 3 min · caps: 15 min a round, 4 hours a day');
+  assert.equal(limitsSummary(standby), 'Used today: 3 min · caps: up to 16 reports a day, 15 min a round');
   assert.equal(hireStatus(continuous({status: 'paused', status_reason: 'paused_by_user'}), now).label, 'Paused');
   assert.equal(planState(hire()), null, 'other hires have no plan');
   assert.equal(planSummary(hire()), '');
@@ -246,4 +278,13 @@ test('a continuous hire\'s chat chip says which part of the plan it works on', (
   const part = describeControlPrompt(control('Standing assignment: round 4\nWork plan: part 3 of 10'));
   assert.deepEqual([part.label, part.round], ['Approved: Frontend Developer Agent · part 3 of 10 · 15 min cap', 4]);
   assert.equal(describeControlPrompt(control('Standing assignment: round 11\nWork plan: final review of 10 parts')).label, 'Approved: Frontend Developer Agent · final review · 15 min cap');
+});
+
+// 12 December 2026: with charging on, a hire round that doesn't fit the
+// owner's prepaid credit waits (never a debt) and says what unblocks it.
+test('a hire waiting for specialist credit says so and how to carry on', () => {
+  const now = new Date(2026, 11, 12, 21, 0, 0);
+  const waiting = hire({waiting_reason: 'credit_low', next_run_at: new Date(2026, 11, 12, 21, 10).toISOString()});
+  assert.deepEqual(hireStatus(waiting, now), {tone: 'attention', label: 'Waiting for credit',
+    detail: 'Its next report needs ₦500 of specialist credit. Top up in Billing and it carries on by itself.'});
 });

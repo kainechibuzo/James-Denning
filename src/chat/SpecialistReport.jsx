@@ -21,7 +21,8 @@ export function SpecialistReport({ agent, usage = null, onOpenPreview = null, bu
   const cost = specialistCostText({
     amountMinor: known(usage?.actual_amount_minor) ? usage.actual_amount_minor : agent.amountMinor,
     currency: usage?.currency || agent.currency || "NGN",
-    ...(typeof usage?.charging_enabled === "boolean" ? { chargingEnabled: usage.charging_enabled } : {}),
+    pricing: agent.pricing,
+    ...(typeof usage?.charging_enabled === "boolean" ? { chargingEnabled: usage.charging_enabled } : typeof agent.chargingEnabled === "boolean" ? { chargingEnabled: agent.chargingEnabled } : {}),
   });
   const facts = [
     specialistCoverageText(agent.coverage),

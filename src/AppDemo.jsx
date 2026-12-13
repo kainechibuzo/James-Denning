@@ -22,6 +22,7 @@ import { canOpenOperations, WORKSPACE_NAVIGATION, buildWorkspaceNavigation, defa
 import { bindMobileNavigation } from "./components/mobile-navigation.mjs";
 import { WorkspaceSwitchDialog } from "./components/workspace-switch-dialog.jsx";
 import { signOutForWorkspaceSwitch } from "./utils/switch-workspace.mjs";
+import { OPEN_BILLING_EVENT } from "./lib/navigation-events.mjs";
 import { blueprintsAwaitingBusiness, blueprintBusinessPayload, businessForBlueprint } from "./shell/business-blueprints.mjs";
 // -- Route-level page chunks. The app shell is ready before feature modules download.
 const lazyPage = (loader, exportName) => lazy(() => loader().then(module => ({ default: module[exportName] })));
@@ -1171,7 +1172,11 @@ function SignInRequired(){
 
 function AppInner(){
   const [user,setUser]         = useState(()=>loadSession());
-  const [page,setPage]         = useState(()=>window.location.pathname==="/admin"?"admin-dashboard":"jd-chat");
+  // Paystack sends a payer back to /?billing=paystack&reference=...; the
+  // Billing page confirms that payment with Paystack, so the return opens it.
+  const [page,setPage]         = useState(()=>window.location.pathname==="/admin"?"admin-dashboard":new URLSearchParams(window.location.search).get("billing")==="paystack"?"billing":"jd-chat");
+  // A chat card or hire sheet asking for Billing (to top up specialist credit).
+  useEffect(()=>{const openBillingPage=()=>setPage("billing");window.addEventListener(OPEN_BILLING_EVENT,openBillingPage);return()=>window.removeEventListener(OPEN_BILLING_EVENT,openBillingPage);},[]);
   useEffect(()=>{const syncRoute=()=>setPage(window.location.pathname==="/admin"?"admin-dashboard":"jd-chat");window.addEventListener("popstate",syncRoute);return()=>window.removeEventListener("popstate",syncRoute);},[]);
   useEffect(()=>{const path=page==="admin-dashboard"?"/admin":"/";if(window.location.pathname!==path)window.history.replaceState({},"",path);},[page]);
   const [assistantRequest,setAssistantRequest] = useState(null);

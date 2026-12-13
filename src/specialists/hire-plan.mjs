@@ -4,6 +4,8 @@
 // a hire's state reads in the list. Pure functions; no network.
 import { SPECIALISTS, SPECIALIST_OFFER_SUMMARY, SPECIALIST_WORK_SECONDS_MAX } from "../chat/agent-recommendations.mjs";
 import { SPECIALIST_OFFERS } from "../../supabase/functions/_shared/jd-specialist-policy.mjs";
+import { continuousHirePlan } from "../../supabase/functions/_shared/jd-specialist-briefs.mjs";
+import { SPECIALIST_REPORT_PRICE_MINOR } from "../config/billing.mjs";
 
 export const HIRE_BRIEF_MIN = 20;
 export const HIRE_BRIEF_MAX = 2000;
@@ -21,6 +23,17 @@ export const CADENCE_OPTIONS = Object.freeze([
 ]);
 export const ROUND_OPTIONS = Object.freeze([900, 1800, 3600, 7200]);
 export const DAILY_CAP_OPTIONS = Object.freeze([3600, 7200, 14400, 28800, 86400]);
+// Each round is one report, so a daily cap is a number of reports a day: the
+// server takes that many rounds' time and reads it back the same way
+// (jd_specialist_hire_reports_per_day).
+export const REPORTS_PER_DAY_OPTIONS = Object.freeze([1, 2, 4, 8, 16]);
+/** The sheet's default: 30-minute rounds within 4 hours a day, up to 8 reports. */
+export const DEFAULT_REPORTS_PER_DAY = 8;
+// The most rounds a schedule can run in a day; continuous work runs back to back.
+const ROUNDS_PER_DAY = Object.freeze({ once: 1, hourly: 24, every_6_hours: 4, daily: 1, weekly: 1, continuous: Infinity });
+export const roundsPerDayFor = (cadence) => ROUNDS_PER_DAY[cadence] ?? 1;
+/** Only a schedule that can run more than one round a day has reports a day to choose. */
+export const choosesReportsPerDay = (cadence) => roundsPerDayFor(cadence) > 1;
 export const DURATION_OPTIONS = Object.freeze([1, 3, 7, 14, 30, 90]);
 export const DEFAULTS = Object.freeze({ cadence: "daily", roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7 });
 
@@ -40,7 +53,7 @@ export function defaultCadence(hiring) {
 
 // Under "How often" when "Continuously" is chosen, and in the cost summary.
 export const CONTINUOUS_NOTE = "It works through a plan one part per round, back to back. When every part is done it pulls them together, then waits on standby until you add more work.";
-export const CONTINUOUS_COST_NOTE = "It stops using time when the plan is done, and starts again when you add work. Pause or stop it any time.";
+export const CONTINUOUS_COST_NOTE = "It stops when the plan is done, and starts again when you add work (a report per new part, plus a review). Pause or stop it any time.";
 
 /** The role's standard parts: a continuous hire's plan unless the brief numbers its own. */
 export function planParts(role) {
@@ -59,7 +72,7 @@ export function planPreview(role) {
 // The hire sheet's note under "Cap per round". A round's specialist work
 // stops after about 75 seconds whatever the cap (specialistWorkLimitSeconds),
 // so the cap bounds spending; it is not how long a round works.
-export const ROUND_CAP_NOTE = `The most one round may use, not how long it works: a round's work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds, and only the time it uses counts.`;
+export const ROUND_CAP_NOTE = `The longest one round may run, not how long it works: a round's work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds. Each round is one report.`;
 export { SPECIALIST_WORK_SECONDS_MAX };
 
 /** What each specialist is good for, with a ready-to-edit example brief. */
@@ -136,31 +149,56 @@ function localDate(instant, timezone) {
   return `${pick("year")}-${pick("month")}-${pick("day")}`;
 }
 
+/** Reports a day a daily cap allows: whole rounds of its time, at least one. */
+export function reportsPerDay(roundSeconds, dailyCapSeconds) {
+  const round = Math.max(1, Number(roundSeconds) || 0);
+  return Math.max(1, Math.floor((Number(dailyCapSeconds) || 0) / round));
+}
+
+/** Reports a continuous hire's plan comes to: one per part plus the final review. */
+export function planReports(partCount) {
+  const parts = Math.max(0, Number(partCount) || 0);
+  return parts + (parts >= 2 ? 1 : 0);
+}
+
+/** The plan a continuous hire starts with, as the server writes it from the brief. */
+export function continuousPlanFor(brief, role) {
+  const plan = continuousHirePlan(String(brief || "").trim(), role);
+  return plan?.items?.length ? plan.items : planParts(role);
+}
+
 /**
- * The most a schedule can use: the daily cap on each local day it can run,
- * never more than its rounds can take (the first round runs now). Mirrors
- * jd_specialist_hire_create.
+ * The most a schedule can cost, priced per report (each round is one report):
+ * its reports a day on each local day it can run, never more than its rounds
+ * can take (the first round runs now); a continuous hire's is its plan, a
+ * report per part plus the final review. Mirrors jd_specialist_hire_create.
  */
-export function hireMaximum({ cadence, roundSeconds, dailyCapSeconds, durationDays, rateMinorPerHour, timezone = "Africa/Lagos", now = new Date() }) {
-  const rate = Number(rateMinorPerHour || 0);
+export function hireMaximum({ cadence, roundSeconds, dailyCapSeconds, durationDays, priceMinor = SPECIALIST_REPORT_PRICE_MINOR, planPartCount = 0, timezone = "Africa/Lagos", now = new Date() }) {
+  const price = Number(priceMinor) > 0 ? Number(priceMinor) : SPECIALIST_REPORT_PRICE_MINOR;
+  const round = Number(roundSeconds || 0);
   const option = CADENCE_OPTIONS.find((entry) => entry.id === cadence);
   if (!option || !option.seconds) {
-    const total = Number(roundSeconds || 0);
-    return { endsAt: null, dailySeconds: total, totalSeconds: total, dailyAmountMinor: Math.round((total * rate) / 3600), totalAmountMinor: Math.round((total * rate) / 3600), rounds: 1 };
+    return { endsAt: null, dailySeconds: round, totalSeconds: round, reportsPerDay: 1, totalReports: 1, dailyAmountMinor: price, totalAmountMinor: price, rounds: 1, priceMinor: price };
   }
   const endsAt = new Date(now.getTime() + Number(durationDays || 0) * 86400000);
   const span = (endsAt.getTime() - now.getTime()) / 1000;
   const rounds = 1 + Math.floor(span / option.seconds);
   const days = Math.round((Date.parse(localDate(endsAt, timezone)) - Date.parse(localDate(now, timezone))) / 86400000) + 1;
-  const daily = Number(dailyCapSeconds || 0);
-  const totalSeconds = Math.min(rounds * Number(roundSeconds || 0), days * daily);
+  // The total is exactly the database's; a day can't hold more reports than
+  // the schedule has rounds that day (a daily schedule: one).
+  const perDay = reportsPerDay(round, dailyCapSeconds);
+  const totalReports = cadence === "continuous" ? planReports(planPartCount) : Math.min(rounds, days * perDay);
+  const shownPerDay = Math.min(perDay, roundsPerDayFor(cadence));
   return {
     endsAt,
-    dailySeconds: daily,
-    totalSeconds,
-    dailyAmountMinor: Math.round((daily * rate) / 3600),
-    totalAmountMinor: Math.round((totalSeconds * rate) / 3600),
+    dailySeconds: Number(dailyCapSeconds || 0),
+    totalSeconds: totalReports * round,
+    reportsPerDay: shownPerDay,
+    totalReports,
+    dailyAmountMinor: shownPerDay * price,
+    totalAmountMinor: totalReports * price,
     rounds,
+    priceMinor: price,
   };
 }
 
@@ -170,8 +208,34 @@ export function roundOptions(ceilingSeconds = 3600) {
   return allowed.length ? allowed : [Math.max(300, Math.min(Number(ceilingSeconds || 3600), 900))];
 }
 
+/** Reports a day on offer with rounds of this length: each is that many rounds' time, at most a day. */
+export function reportsPerDayOptions(roundSeconds) {
+  const round = Number(roundSeconds || 0);
+  if (!(round > 0)) return [];
+  return REPORTS_PER_DAY_OPTIONS.filter((reports) => reports * round >= 300 && reports * round <= 86400);
+}
+
+/** Daily caps as up to 1, 2, 4, 8 or 16 reports a day (each that many rounds' time). */
 export function dailyCapOptions(roundSeconds) {
-  return DAILY_CAP_OPTIONS.filter((seconds) => seconds >= Number(roundSeconds || 0));
+  return reportsPerDayOptions(roundSeconds).map((reports) => reports * Number(roundSeconds));
+}
+
+/**
+ * The daily cap for up to `reports` a day with rounds of this length: the
+ * nearest count on offer at or under it. The choice is kept as reports, so a
+ * shorter round never quietly allows more reports (and cost) a day.
+ */
+export function dailyCapFor(roundSeconds, reports) {
+  const options = reportsPerDayOptions(roundSeconds);
+  if (!options.length) return 0;
+  const chosen = [...options].reverse().find((count) => count <= Number(reports)) ?? options[0];
+  return chosen * Number(roundSeconds);
+}
+
+/** "1 report" / "8 reports". */
+export function reportCount(count) {
+  const value = Math.max(0, Math.round(Number(count) || 0));
+  return `${value.toLocaleString("en-NG")} ${value === 1 ? "report" : "reports"}`;
 }
 
 /** The agent.hire.create payload for the approved form. */
@@ -255,8 +319,16 @@ export function limitsSummary(hire) {
   if (!hire) return "";
   const round = formatDuration(hire.round_seconds);
   if (hire.cadence === "once") return `Cap: ${round}`;
-  const caps = `${round} a round, ${formatDuration(hire.daily_cap_seconds)} a day`;
+  // Priced per report: the daily cap reads as reports a day, never more than
+  // the schedule has rounds (a daily or weekly hire makes one report a round).
+  const perDay = Number.isInteger(hire.max_reports_per_day) ? hire.max_reports_per_day : reportsPerDay(hire.round_seconds, hire.daily_cap_seconds);
+  const reports = hire.cadence === "weekly" ? "1 report a week" : hire.cadence === "daily" ? "1 report a day"
+    : `up to ${reportCount(Math.min(perDay, roundsPerDayFor(hire.cadence)))} a day`;
+  const caps = `${reports}, ${round} a round`;
   if (isWorking(hire)) return `Caps: ${caps}`;
+  if (Number.isInteger(hire.reports_today)) {
+    return `Today: ${hire.reports_today ? reportCount(hire.reports_today) : "no reports yet"} · caps: ${caps}`;
+  }
   const used = Math.max(0, Math.round(Number(hire.used_today_seconds) || 0));
   // Hours read like the caps beside them ("1 hour", not "1 h").
   const usedText = !used ? "none yet" : used >= 3600 ? formatDuration(used) : formatElapsed(used);
@@ -352,6 +424,8 @@ export function hireStatus(hire, now = new Date()) {
       return { tone: "scheduled", label: "Plan done · on standby", detail: `All ${plan.total} parts are in its chat. Add work to start it again.` };
     }
     if (hire.waiting_reason === "daily_cap_reached") return { tone: "waiting", label: "Daily cap reached", detail: `Resumes ${formatWhen(hire.next_run_at, now)}` };
+    if (hire.waiting_reason === "credit_approval_required") return { tone: "attention", label: "New approval needed", detail: "This hire was approved before paid reports started. Stop it and approve a new hire to continue at the per-report price." };
+    if (hire.waiting_reason === "credit_low") return { tone: "attention", label: "Waiting for credit", detail: "Its next report needs ₦500 of specialist credit. Top up in Billing and it carries on by itself." };
     if (hire.waiting_reason === "capacity_busy") return { tone: "waiting", label: "Waiting for agent time", detail: `Other specialists are using the workspace's limit. Tries again ${formatWhen(hire.next_run_at, now)}.` };
     if (hire.waiting_reason === "retry_after_error") return { tone: "attention", label: "Retrying soon", detail: `The last attempt to start a round failed. Tries again ${formatWhen(hire.next_run_at, now)}.` };
     if (!last) return { tone: "scheduled", label: "Starting", detail: plan ? `Part 1 of ${plan.total} is about to start.` : "The first round is about to start." };

@@ -4,7 +4,7 @@ import { CloudPlanQuote } from "../cloud/CloudPlanQuote.jsx";
 import { formatCloudNaira } from "../../supabase/functions/_shared/jd-cloud-plans.mjs";
 import { buildLaunchControlPrompt } from "../../supabase/functions/_shared/jd-launch-control.mjs";
 import {
-  IDEA_FACTS, extractLaunchCards, hoursText, launchManagerBlock, launchManagerRequest, launchManagerTerms,
+  IDEA_FACTS, extractLaunchCards, launchManagerBlock, launchManagerRequest, launchManagerTerms,
 } from "./launch-cards.mjs";
 import { deviceTimezone } from "../specialists/hire-plan.mjs";
 import "./launch-cards.css";
@@ -152,10 +152,11 @@ function LaunchManagerOffer({ launch, role, onOpenSpecialists }) {
   const hiring = state.hiring;
   const existing = (hiring?.hires || []).find((hire) => hire?.business_id === launch.business.id && hire?.specialist_role === launch.manager.role
     && hire?.cadence === "continuous" && ["active", "paused"].includes(hire?.status));
-  const terms = hiring ? launchManagerTerms({ hiring, timezone }) : null;
+  const parts = launch.plan.length;
+  // Priced per report: one per plan part plus the final review.
+  const terms = hiring ? launchManagerTerms({ hiring, timezone, parts }) : null;
   const block = hiring ? launchManagerBlock(hiring) : "";
   const charging = hiring?.charging_enabled === true;
-  const parts = launch.plan.length;
 
   const approve = async () => {
     if (!terms || busy) return;
@@ -184,15 +185,15 @@ function LaunchManagerOffer({ launch, role, onOpenSpecialists }) {
       <div className="jd-agent-quote">
         {terms && (
           <div className="jd-agent-quote-figures">
-            <span>{formatCloudNaira(terms.rate)} / hour</span>
-            <span>Up to {hoursText(terms.dailyCapSeconds)} a day ({formatCloudNaira(terms.dailyAmountMinor)})</span>
-            <span>{terms.durationDays} days · at most {formatCloudNaira(terms.totalAmountMinor)}</span>
+            <span>{formatCloudNaira(terms.price)} a report</span>
+            <span>{terms.totalReports} reports: {parts} {parts === 1 ? "part" : "parts"}{parts >= 2 ? " and a final review" : ""}</span>
+            <span>Within {terms.durationDays} days · at most {formatCloudNaira(terms.totalAmountMinor)}</span>
           </div>
         )}
         {terms && !hired && !existing && (
           <p className="jd-agent-quote-note">
-            Rounds of up to {hoursText(terms.roundSeconds)}; only the time it uses counts.
-            {charging ? " Charged from your agent time balance." : " Nothing is charged while charging is off."}
+            Each part is one report, up to {terms.reportsPerDay} a day; you pay only for reports delivered.
+            {charging ? " Approving holds the total from your specialist credit, and anything not used is released." : " Nothing is charged while charging is off."}
           </p>
         )}
         {state.loading && <p className="jd-specialist-status" role="status">Getting the quote…</p>}

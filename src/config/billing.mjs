@@ -31,6 +31,8 @@ export const EMPLOYEE_USAGE_PRICE = Object.freeze({
   excludedPhases: Object.freeze(["queued", "idle", "approval_wait", "external_wait", "paused"]),
 });
 
+// Superseded for specialists by per-report pricing (above); kept because the
+// workspace autonomy settings still carry an hourly rate for older servers.
 // Agentic-time pricing for workforce runs (phase 7). Display/quote defaults
 // only: the server computes amounts from jd_agent_time_ledger actual seconds
 // at the workspace's recorded rate, and charging stays behind the release
@@ -44,6 +46,21 @@ export const AGENTIC_TIME_PRICE = Object.freeze({
   billableBasis: "actual_agent_work_seconds",
   excludedBasis: Object.freeze(["queued", "approval_wait", "external_wait", "paused"]),
 });
+
+// Specialist work is priced per report and paid from prepaid credit (a
+// display mirror of supabase/functions/_shared/jd-specialist-credit.mjs; the
+// database holds the authoritative price, packs and on/off switch). A report
+// is a one-off specialist run, a hire round or a launch-plan part. JD's own
+// chat work is part of the Builder plan and never charged.
+export {
+  CREDIT_CURRENCY,
+  CREDIT_DEFAULT_PACK_KEY,
+  CREDIT_PACKS,
+  CREDIT_PRICING_POLICY,
+  SPECIALIST_REPORT_PRICE_MINOR,
+  findCreditPack,
+  reportsFor,
+} from "../../supabase/functions/_shared/jd-specialist-credit.mjs";
 
 /** Back-compat alias for the default Builder plan selected in the picker. */
 export const PLATFORM_PLAN = Object.freeze({

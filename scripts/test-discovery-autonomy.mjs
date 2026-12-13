@@ -180,9 +180,13 @@ test('discovery client validates read-backs and enforces the charging boundary',
  assert.equal(billing.charging_enabled,false);
  const discovery=await discoveryRequest(client,role,{action:'discovery.start',confirm:true,requestId:id(61),idea:'Prepare a monthly supplier invoice reconciliation against the ledger'});
  assert.equal(discovery.status,'completed');
- // Charging lie rejected: a client/server claiming charging_enabled=true must fail
- const lying={functions:{invoke:async()=>({data:{billing:{mode:'autonomous',spend_ceiling_seconds:7200,agentic_rate_minor_per_hour:15000,currency:'USD',actual_seconds:0,confirmed_estimate_seconds:0,ledger_rows:0,amount_minor_actual:0,charging_enabled:true,pricing_policy:'agentic-seconds-v1',hiring_enabled:false,execution_enabled:false,billing_enabled:false}}})}};
- await assert.rejects(()=>discoveryRequest(lying,role,{action:'billing.summary'}),/charging boundary/);
+ // Specialist charging is a platform switch (prepaid credit): the summary
+ // says true or false, never anything else, and never unlocks hiring.
+ const summaryWith=(over)=>({functions:{invoke:async()=>({data:{billing:{mode:'autonomous',spend_ceiling_seconds:7200,agentic_rate_minor_per_hour:15000,currency:'NGN',actual_seconds:0,confirmed_estimate_seconds:0,ledger_rows:0,amount_minor_actual:0,charging_enabled:true,pricing_policy:'specialist-report-v1',hiring_enabled:false,execution_enabled:false,billing_enabled:false,...over}}})}});
+ assert.equal((await discoveryRequest(summaryWith({}),role,{action:'billing.summary'})).charging_enabled,true);
+ await assert.rejects(()=>discoveryRequest(summaryWith({charging_enabled:'yes'}),role,{action:'billing.summary'}),/incomplete/);
+ await assert.rejects(()=>discoveryRequest(summaryWith({charging_enabled:undefined}),role,{action:'billing.summary'}),/incomplete/);
+ await assert.rejects(()=>discoveryRequest(summaryWith({hiring_enabled:true}),role,{action:'billing.summary'}),/incomplete/);
  await assert.rejects(()=>discoveryRequest(client,role,{action:'discovery.decide',confirm:true,requestId:id(62),sessionId:id(63),decision:'maybe',note:'nonsense note here'}),/explicit decision/);
  await assert.rejects(()=>discoveryRequest(client,role,{action:'discovery.start',confirm:true,requestId:id(64),idea:'too short'}),/at least 10/);
  await assert.rejects(()=>discoveryRequest(client,'staff',{action:'autonomy.read'}),/membership/);
