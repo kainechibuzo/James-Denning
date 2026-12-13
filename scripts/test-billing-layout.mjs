@@ -157,7 +157,7 @@ try {
             if (name === "paid") assert.match(await page.locator(".jd-billing-flash.is-success").innerText(), /Payment confirmed/, `${label}: a confirmed payment says so`);
             // Specialist credit: a balance and the work it paid for, never the old chat-time hours.
             const credit = await page.locator(".jd-billing-credit").innerText();
-            assert.match(credit, name === "credit-legacy" ? /Specialist credit/ : /Work credits/, `${label}: the card names the specialist ledger`);
+            assert.match(credit, /Work credits/, `${label}: the card names the specialist ledger`);
             assert.doesNotMatch(credit, /Work measured|124 h|an hour/, `${label}: JD's chat time is not counted`);
             const topUp = page.locator(".jd-billing-secondary");
             if (name === "topped-up") {

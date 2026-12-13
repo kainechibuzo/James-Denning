@@ -62,10 +62,7 @@ test("NGN is used end-to-end in the billing interface", () => {
   assert.match(page, /en-NG/);
   assert.match(page, /currency: "NGN"/);
   assert.match(page, /formatNairaMinor/);
-  // The only USD render left is the separate agentic-usage meter.
-  const usdRenders = page.match(/moneyInNaira\([^)]*"USD"[^)]*\)/g) || [];
-  assert.equal(usdRenders.length > 0, true, "the agentic usage meter still accepts its recorded currency");
-  assert.equal(usdRenders.every((call) => call.includes("agentic.")), true, "Builder prices are never rendered in USD");
+  assert.match(page, /moneyInNaira\(invoice\.total_minor, invoice\.currency\)/);
   assert.match(page, /Historical USD amounts are shown as Naira equivalents/);
 });
 

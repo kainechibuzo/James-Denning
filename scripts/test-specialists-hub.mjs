@@ -530,7 +530,7 @@ test("the hire sheet prices reports, keeps reports a day across round lengths, a
       return failure("unexpected");
     });
     window.addEventListener("jd:open-billing", () => opened.push("billing"));
-    assert.ok([...document.querySelectorAll(".jd-specialists-foot")].some((foot) => /Each report is ₦500, only for reports delivered/.test(foot.textContent)), "the page says what a report costs");
+    assert.ok([...document.querySelectorAll(".jd-specialists-foot")].some((foot) => /Each round uses 1 work credit/.test(foot.textContent)), "the page says a round uses a work credit");
     act(() => Simulate.click(document.querySelector('[aria-label="Hire Frontend Developer Agent"]')));
     const sheet = document.querySelector(".jd-hire-sheet");
     // A daily schedule makes one report a day, so there are no reports a day to choose.
@@ -542,7 +542,7 @@ test("the hire sheet prices reports, keeps reports a day across round lengths, a
     assert.equal(sheet.querySelector('input[name="jd-hire-cap"]:checked').closest("label").textContent, "Up to 8 reports");
     const cost = () => sheet.querySelector(".jd-hire-cost").textContent;
     assert.match(cost(), /Most it can cost: ₦4,000 a day \(up to 8 reports\) · ₦32,000 in total/);
-    assert.match(cost(), /₦500 a report\. Approving holds the most it can cost from your specialist credit; only reports delivered are taken/);
+    assert.match(cost(), /Each round uses 1 work credit from your included monthly allowance/);
     assert.match(cost(), /Your credit has ₦5,000 free, less than this cap/, "₦5,000 can't cover ₦32,000");
     act(() => Simulate.click(byText(".jd-hire-cost button", "Top up in Billing")));
     assert.deepEqual(opened, ["billing"], "the link opens Billing");

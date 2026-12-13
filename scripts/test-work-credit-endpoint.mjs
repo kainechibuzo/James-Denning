@@ -57,6 +57,15 @@ test("jd-billing snapshot, checkout and verify route work-credit separately from
   assert.match(webhook, /isWorkCreditPayment\(payment\)/);
 });
 
+test("work-credit charging is switched on without enabling prepaid Naira specialist charging", () => {
+  const chargingOn = readFileSync("supabase/migrations/20261213130000_jd_work_credit_charging_on.sql", "utf8");
+  assert.match(chargingOn, /update public\.jd_work_credit_policy/);
+  assert.match(chargingOn, /charging_enabled = true/);
+  assert.doesNotMatch(chargingOn, /update public\.jd_specialist_credit_policy/);
+  const rollback = readFileSync("supabase/migration_rollbacks/20261213130000_jd_work_credit_charging_on.rollback.sql", "utf8");
+  assert.match(rollback, /charging_enabled = false/);
+});
+
 test("current Builder prices include 20 rounds and keep the previous catalogue payable", () => {
   assert.equal(findBuilderPlan("builder_3m").amountMinor, 2_790_000);
   assert.equal(isApprovedBuilderPlanAmount("builder_3m", 7_990_000), true);
