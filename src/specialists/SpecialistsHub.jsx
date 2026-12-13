@@ -4,7 +4,7 @@ import { supabase } from "../supabaseClient.js";
 import { useConfirm } from "../contexts/confirm.jsx";
 import {
   CONTINUOUS_COST_NOTE, CONTINUOUS_NOTE, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, ROUND_CAP_NOTE, SPECIALIST_WORK_SECONDS_MAX, WORK_MAX,
-  addWorkRequest, cadenceOptions, dailyCapOptions, defaultCadence, deviceTimezone,
+  DEFAULT_REPORTS_PER_DAY, addWorkRequest, cadenceOptions, choosesReportsPerDay, continuousPlanFor, dailyCapFor, defaultCadence, deviceTimezone, reportCount, reportsPerDay, reportsPerDayOptions, roundsPerDayFor,
   formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRequest, hireStatus,
   hiringUnavailableNotice, isWorking, limitsSummary, planPreview, planState, planSummary, rosterEntry, roundOptions, scheduleSummary, validateBrief, validateWork,
 } from "./hire-plan.mjs";
@@ -12,6 +12,8 @@ import {
   RUNS_COLLAPSED, RUN_FILTERS, filterRuns, formatPast, hasReport, isActiveRun, isTeamRun, normaliseRuns, runCounts, runMembers,
   runMeta, runSource, runStatus, runTitle, runsSummary,
 } from "./run-feed.mjs";
+import { SPECIALIST_REPORT_PRICE_MINOR } from "../config/billing.mjs";
+import { openBilling } from "../lib/navigation-events.mjs";
 import "./specialists.css";
 
 // While a round or run is working (or a first round is starting) the page
@@ -315,8 +317,8 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
   const [cadence, setCadence] = useState(defaultCadence(hiring));
   const rounds = roundOptions(hiring?.spend_ceiling_seconds);
   const [roundSeconds, setRoundSeconds] = useState(rounds.includes(DEFAULTS.roundSeconds) ? DEFAULTS.roundSeconds : rounds[rounds.length - 1]);
-  const caps = dailyCapOptions(roundSeconds);
-  const [dailyCapSeconds, setDailyCapSeconds] = useState(DEFAULTS.dailyCapSeconds);
+  // Kept as reports a day: the daily cap is that many rounds' time.
+  const [perDay, setPerDay] = useState(DEFAULT_REPORTS_PER_DAY);
   const [durationDays, setDurationDays] = useState(DEFAULTS.durationDays);
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -326,11 +328,19 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
   const entry = rosterEntry(specialist);
   const repeating = cadence !== "once";
   const continuous = cadence === "continuous";
-  const cap = caps.includes(dailyCapSeconds) ? dailyCapSeconds : caps[0];
+  const cap = dailyCapFor(roundSeconds, choosesReportsPerDay(cadence) ? Math.min(perDay, roundsPerDayFor(cadence)) : perDay);
+  const perDayShown = reportsPerDay(roundSeconds, cap);
   const rate = Number(hiring?.rate_minor_per_hour || 0);
-  const maximum = hireMaximum({ cadence, roundSeconds, dailyCapSeconds: cap, durationDays, rateMinorPerHour: rate, timezone });
+  // Priced per report (each round is one report), paid from prepaid credit.
+  const price = Number(hiring?.price_per_report_minor) > 0 ? Number(hiring.price_per_report_minor) : SPECIALIST_REPORT_PRICE_MINOR;
+  const planCount = continuous ? continuousPlanFor(brief, specialist).length : 0;
+  const maximum = hireMaximum({ cadence, roundSeconds, dailyCapSeconds: cap, durationDays, priceMinor: price, planPartCount: planCount, timezone });
+  const charging = hiring?.charging_enabled === true;
+  const creditFree = Number(hiring?.credit?.available_minor);
+  const creditShort = charging && Number.isFinite(creditFree) && creditFree < maximum.totalAmountMinor;
   const briefError = validateBrief(brief);
-  const canHire = hiring?.can_hire === true;
+  const pricingReady = hiring?.pricing_policy === "specialist-report-v1" && Number(hiring?.price_per_report_minor) > 0;
+  const canHire = hiring?.can_hire === true && pricingReady;
 
   // Every change to what is being approved is a new approval request; a retry
   // of the same form keeps its identifier so it can never create two hires.
@@ -410,14 +420,16 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
           options={schedules.map((option) => ({ value: option.id, label: option.label }))}
           describe={continuous ? CONTINUOUS_NOTE : ""} />
         <ChoiceGroup legend="Cap per round" name="jd-hire-round" value={roundSeconds}
-          onChange={(value) => { setRoundSeconds(value); if (dailyCapSeconds < value) setDailyCapSeconds(dailyCapOptions(value)[0]); }}
+          onChange={setRoundSeconds}
           options={rounds.map((seconds) => ({ value: seconds, label: formatDuration(seconds) }))}
           describe={ROUND_CAP_NOTE} />
         {repeating && (
           <>
-            <ChoiceGroup legend="Daily cap" name="jd-hire-cap" value={cap} onChange={setDailyCapSeconds}
-              options={caps.map((seconds) => ({ value: seconds, label: formatDuration(seconds) }))}
-              describe="It pauses itself when the next round wouldn't fit today, and picks up again after midnight." />
+            {choosesReportsPerDay(cadence) && (
+              <ChoiceGroup legend="Reports a day" name="jd-hire-cap" value={Math.min(perDayShown, roundsPerDayFor(cadence))} onChange={setPerDay}
+                options={reportsPerDayOptions(roundSeconds).filter((count) => count <= roundsPerDayFor(cadence)).map((count) => ({ value: count, label: `Up to ${reportCount(count)}` }))}
+                describe="Each round is one report. After that many in a day it waits, and picks up again after midnight." />
+            )}
             <ChoiceGroup legend="Keep going for" name="jd-hire-duration" value={durationDays} onChange={setDurationDays}
               options={DURATION_OPTIONS.map((days) => ({ value: days, label: formatDays(days) }))} />
           </>
@@ -425,14 +437,27 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
 
         <div className="jd-hire-cost" aria-live="polite">
           <p className="jd-hire-cost-lead">
-            Most it can use: <strong>{repeating ? `${formatNaira(maximum.dailyAmountMinor)} a day` : formatNaira(maximum.totalAmountMinor)}</strong>
-            {repeating && <> · <strong>{formatNaira(maximum.totalAmountMinor)}</strong> in total, until {formatDate(maximum.endsAt)}</>}
+            {continuous
+              ? <>Most it can cost: <strong>{formatNaira(maximum.totalAmountMinor)}</strong>, for {reportCount(maximum.totalReports)} ({planCount} {planCount === 1 ? "part" : "parts"}{planCount >= 2 ? " and a final review" : ""}), up to {reportCount(maximum.reportsPerDay)} a day</>
+              : repeating && choosesReportsPerDay(cadence)
+                ? <>Most it can cost: <strong>{formatNaira(maximum.dailyAmountMinor)} a day</strong> (up to {reportCount(maximum.reportsPerDay)}) · <strong>{formatNaira(maximum.totalAmountMinor)}</strong> in total, until {formatDate(maximum.endsAt)}</>
+                : repeating
+                  ? <>Most it can cost: <strong>{formatNaira(maximum.totalAmountMinor)}</strong> in total ({reportCount(maximum.totalReports)}, one {cadence === "weekly" ? "a week" : "a day"}), until {formatDate(maximum.endsAt)}</>
+                  : <>It costs <strong>{formatNaira(maximum.totalAmountMinor)}</strong> for one report</>}
           </p>
-          <p>{formatNaira(rate)} an hour, only for time used and never past these caps. Specialist time isn't charged yet.</p>
+          <p>{charging
+            ? `${formatNaira(price)} a report. Approving holds the most it can cost from your specialist credit; only reports delivered are taken, and the rest is released when it ends.`
+            : `${formatNaira(price)} a report, only for reports delivered and never past these caps. Specialist work isn't charged yet.`}</p>
+          {creditShort && (
+            <p className="jd-hire-note">
+              Your credit has {formatNaira(creditFree)} free, less than this cap.{" "}
+              <button type="button" className="jd-hire-link is-inline" onClick={openBilling}>Top up in Billing</button>, or choose fewer reports.
+            </p>
+          )}
           <p>{continuous ? CONTINUOUS_COST_NOTE : repeating ? "Each round continues from the last report in its chat. Pause or stop it any time." : "One round, with its report in its own chat."}</p>
         </div>
 
-        {!canHire && <p className="jd-hire-note">Only a workspace owner or admin can approve specialist time.</p>}
+        {!pricingReady ? <p className="jd-hire-note">The per-report billing update is not live yet. Please wait for it before approving a hire.</p> : !canHire && <p className="jd-hire-note">Only a workspace owner or admin can approve specialist time.</p>}
         {error && <p className="jd-hire-error" role="alert">{error}</p>}
 
         <div className="jd-hire-footer">
@@ -619,7 +644,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
 
         <p className="jd-specialists-foot">
           Each round is a focused piece of analysis from your brief and the specialist's last report, and its work stops after about {SPECIALIST_WORK_SECONDS_MAX} seconds.
-          Specialists don't browse the web, contact anyone or change anything outside JD{state.hiring ? `; time is priced at ${formatNaira(state.hiring.rate_minor_per_hour)} an hour for the seconds a round uses, within the caps you approve` : ""}.
+          Some specialists can search the web for current facts, but they don't contact anyone or change anything outside JD{state.hiring ? `. Each report is ${formatNaira(Number(state.hiring.price_per_report_minor) > 0 ? state.hiring.price_per_report_minor : SPECIALIST_REPORT_PRICE_MINOR)}, only for reports delivered and within the caps you approve` : ""}.
         </p>
       </div>
 

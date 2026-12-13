@@ -73,7 +73,9 @@ export function assessLaunchIntent(message) {
 // What launch_business sets up when JD gives less than it should.
 // ---------------------------------------------------------------------------
 
-export const LAUNCH_LIMITS = Object.freeze({ facts: 8, tables: 4, columns: 12, tasks: 12, planParts: 8 });
+// Four plan parts: the Launch Manager's quote is a report per part plus its
+// final review, NGN 500 each (NGN 2,500).
+export const LAUNCH_LIMITS = Object.freeze({ facts: 8, tables: 4, columns: 12, tasks: 12, planParts: 4 });
 export const COLUMN_TYPES = Object.freeze(["text", "long_text", "number", "date", "email", "phone", "url", "select", "checkbox"]);
 
 export const DEFAULT_LAUNCH_TABLES = Object.freeze([
@@ -102,12 +104,10 @@ export const DEFAULT_LAUNCH_TABLES = Object.freeze([
 ]);
 
 export const DEFAULT_LAUNCH_PLAN = Object.freeze([
-  "Validate demand: a 10-question customer interview script and 20 places to find the first customers",
-  "Pricing and unit economics: price points, the cost of each sale and the margin to aim for",
+  "Demand and pricing: a 10-question customer interview script, 20 places to find the first customers, price points and the margin to aim for",
   "Brand and launch copy: name check, tagline, a one-page website outline and launch posts",
   "First customers: an outreach plan with ready-to-send WhatsApp, Instagram and email messages",
-  "Operations: suppliers, the delivery or service routine and the tools to run it day to day",
-  "90-day targets: a weekly scorecard and the three numbers to watch",
+  "Operations and 90-day targets: suppliers, the daily delivery or service routine, and a weekly scorecard with the three numbers to watch",
 ]);
 
 /** A column key from its label: "Amount (₦)" → "amount", unique among `taken`. */
@@ -173,7 +173,7 @@ export function launchTables(raw, max = LAUNCH_LIMITS.tables) {
 }
 
 /**
- * The launch plan's parts for the Launch Manager: 3 to 8 short lines, or the defaults.
+ * The launch plan's parts for the Launch Manager: 3 or 4 short lines, or the defaults.
  * @param {unknown} raw
  * @returns {string[]}
  */
@@ -214,8 +214,8 @@ export const LAUNCH_POLICY = [
   "Company builder (for requests to make, start, build or find someone a business or company, with or without an idea, for example \"make me a million-dollar company\"):",
   "1. Research, then three ideas. If search_the_web is available, first search (up to 3 queries) for current demand, competitors and prices in their market. Then call suggest_business_ideas with exactly 3 distinct, concrete companies the person could start now: suited to their country and city (Nigeria and Lagos unless they say otherwise), a modest starting budget unless they give one, and any skills, sector or budget they mention. If they named an idea, make the three options three different ways to build it. For each give the name, a one-line pitch, the customers, how it makes money, the price, the maths to $1M a year (the naira figure and the exchange rate you assumed), the start-up cost, the time to the first sale and the biggest risk, and mark the one you recommend. Nothing is created until they tap Build.",
   "2. Then reply briefly: a short table comparing the three, which one you recommend and why (citing what the searches found as [S1], [S2]), your assumptions in one line, and: tap Build on the one you want and I'll set it up. Do not write the full plan yet, do not offer a specialist and do not ask questions.",
-  `3. Build. When the message starts with ${LAUNCH_CONTROL_PREFIX}, call launch_business once with that idea: the business name, industry and a description of what it does, for whom and how it makes money; up to 8 key decisions to remember; up to 4 JD Cloud tables it needs besides Contacts (for example Orders, Products and prices, Suppliers, Deliveries) with their columns; a launch checklist of 6 to 12 tasks; and a launch plan of 4 to 8 parts for the Launch Manager. Then, if search_the_web is available, run up to 3 searches to check competitors, prices and demand. Then write the launch plan: what was set up (one line), the business, the maths to $1M a year as a table, the first 7 days, a 90-day plan with weekly targets, ready-to-send drafts (a WhatsApp message, a social post and a short cold email) and the risks with a cheap way to test each. Cite search results as [S1], [S2].`,
-  "4. After the build the chat shows a Launch Manager offer (a continuous Business Strategy Advisor hire that keeps working through the launch plan within daily and total caps the owner approves) and the business's JD Cloud plan. Mention each in one line. Never claim the hire has started, the business is registered or funded, or that it has customers, and never promise $1M: show the maths and what has to be true.",
+  `3. Build. When the message starts with ${LAUNCH_CONTROL_PREFIX}, call launch_business once with that idea: the business name, industry and a description of what it does, for whom and how it makes money; up to 8 key decisions to remember; up to 4 JD Cloud tables it needs besides Contacts (for example Orders, Products and prices, Suppliers, Deliveries) with their columns; a launch checklist of 6 to 12 tasks; and a launch plan of exactly 4 parts for the Launch Manager. Then, if search_the_web is available, run up to 3 searches to check competitors, prices and demand. Then write the launch plan: what was set up (one line), the business, the maths to $1M a year as a table, the first 7 days, a 90-day plan with weekly targets, ready-to-send drafts (a WhatsApp message, a social post and a short cold email) and the risks with a cheap way to test each. Cite search results as [S1], [S2].`,
+  "4. After the build the chat shows a Launch Manager offer (a continuous hire that works through the launch plan one part per round, then pulls the parts together in a final review, priced at ₦500 a report: ₦2,500 for four parts and the review, within caps the owner approves) and the business's JD Cloud plan. Mention each in one line. Never claim the hire has started, the business is registered or funded, or that it has customers, and never promise $1M: show the maths and what has to be true.",
   "When someone in a business's chat asks you to set that business up, use launch_business with its business_id instead of creating a new one.",
 ].join("\n");
 

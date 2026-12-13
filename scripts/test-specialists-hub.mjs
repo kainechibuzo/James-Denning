@@ -65,7 +65,7 @@ function setupDom() {
 const flush = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((r) => setTimeout(r, 0)); });
 const byText = (selector, text) => [...document.querySelectorAll(selector)].find((el) => el.textContent.trim() === text);
 const failure = (message, extra = {}) => ({ data: null, error: { message: "Edge Function returned a non-2xx status code", context: { json: async () => ({ error: message, ...extra }) } } });
-const listing = (over = {}) => ({ data: { hiring: { hires: [], can_hire: true, rate_minor_per_hour: 150000, currency: "NGN", spend_ceiling_seconds: 3600, subscription_status: "active", charging_enabled: false, ...over } } });
+const listing = (over = {}) => ({ data: { hiring: { hires: [], can_hire: true, pricing_policy: "specialist-report-v1", price_per_report_minor: 50000, rate_minor_per_hour: 150000, currency: "NGN", spend_ceiling_seconds: 3600, subscription_status: "active", charging_enabled: false, ...over } } });
 // The next round is ten days away and the hire ends in a month, whatever day
 // the suite runs, so the card always shows the round as a date.
 const DAY_MS = 86400000;
@@ -435,7 +435,9 @@ test("continuous work is offered only when both halves are live; then it is the 
       const sheet = document.querySelector(".jd-hire-sheet");
       assert.match(sheet.textContent, /one part per round, back to back/);
       assert.match(document.getElementById("jd-hire-brief-help").textContent, /The plan: its 10 standard parts \(Screens and routes, Key user flows, Component inventory, …\), or number your own/);
-      assert.match(sheet.querySelector(".jd-hire-cost").textContent, /stops using time when the plan is done/);
+      assert.match(sheet.querySelector(".jd-hire-cost").textContent, /It stops when the plan is done/);
+      // Priced per report: the role's 10 standard parts and a final review.
+      assert.match(sheet.querySelector(".jd-hire-cost").textContent, /Most it can cost: ₦5,500, for 11 reports \(10 parts and a final review\), up to 8 reports a day/);
       assert.ok(sheet.querySelector('input[name="jd-hire-cap"]'), "the daily cap still applies");
       assert.ok(sheet.querySelector('input[name="jd-hire-duration"]'), "and so does the end date");
       const textarea = sheet.querySelector("textarea");
@@ -511,5 +513,55 @@ test("a continuous hire shows its plan and takes more work; a retry reuses its r
     act(() => Simulate.click(byText(".jd-hire-work button", "Cancel")));
     assert.equal(document.querySelector(".jd-hire-work"), null);
     assert.equal(calls.filter((c) => c.action === "agent.hire.add_work").length, 2, "cancelling sends nothing");
+  } finally { env.cleanup(); }
+});
+
+// 12 December 2026: specialist work is ₦500 a report from prepaid credit. The
+// sheet prices a hire in reports, keeps "reports a day" when the round
+// changes, and with charging on says when the credit can't cover the cap.
+test("the hire sheet prices reports, keeps reports a day across round lengths, and flags short credit", async () => {
+  const env = setupDom();
+  try {
+    const opened = [];
+    const calls = await render(env, (body) => {
+      if (body.action === "agent.hire.list") return listing({ charging_enabled: true, price_per_report_minor: 50000,
+        credit: { balance_minor: 500000, reserved_minor: 0, available_minor: 500000, currency: "NGN", price_per_report_minor: 50000, charging_enabled: true } });
+      if (body.action === "agent.hire.create") return { data: { hire: { ...HIRE, hire_id: "hire-r", cadence: "daily" }, round: { outcome: "dispatched" } } };
+      return failure("unexpected");
+    });
+    window.addEventListener("jd:open-billing", () => opened.push("billing"));
+    assert.ok([...document.querySelectorAll(".jd-specialists-foot")].some((foot) => /Each report is ₦500, only for reports delivered/.test(foot.textContent)), "the page says what a report costs");
+    act(() => Simulate.click(document.querySelector('[aria-label="Hire Frontend Developer Agent"]')));
+    const sheet = document.querySelector(".jd-hire-sheet");
+    // A daily schedule makes one report a day, so there are no reports a day to choose.
+    assert.equal(sheet.querySelector('input[name="jd-hire-cap"]'), null);
+    assert.match(sheet.querySelector(".jd-hire-cost").textContent, /Most it can cost: ₦4,000 in total \(8 reports, one a day\), until/);
+    act(() => Simulate.change(sheet.querySelector('input[name="jd-hire-cadence"][value="hourly"]'), { target: { checked: true } }));
+    const caps = () => [...sheet.querySelectorAll('input[name="jd-hire-cap"]')].map((input) => input.closest("label").textContent);
+    assert.deepEqual(caps(), ["Up to 1 report", "Up to 2 reports", "Up to 4 reports", "Up to 8 reports", "Up to 16 reports"]);
+    assert.equal(sheet.querySelector('input[name="jd-hire-cap"]:checked').closest("label").textContent, "Up to 8 reports");
+    const cost = () => sheet.querySelector(".jd-hire-cost").textContent;
+    assert.match(cost(), /Most it can cost: ₦4,000 a day \(up to 8 reports\) · ₦32,000 in total/);
+    assert.match(cost(), /₦500 a report\. Approving holds the most it can cost from your specialist credit; only reports delivered are taken/);
+    assert.match(cost(), /Your credit has ₦5,000 free, less than this cap/, "₦5,000 can't cover ₦32,000");
+    act(() => Simulate.click(byText(".jd-hire-cost button", "Top up in Billing")));
+    assert.deepEqual(opened, ["billing"], "the link opens Billing");
+    // A shorter round keeps 8 reports a day (not 16), so the price a day stays the same.
+    act(() => Simulate.change(sheet.querySelector('input[name="jd-hire-round"][value="900"]'), { target: { checked: true } }));
+    assert.equal(sheet.querySelector('input[name="jd-hire-cap"]:checked').closest("label").textContent, "Up to 8 reports");
+    assert.match(cost(), /₦4,000 a day \(up to 8 reports\)/);
+    // One report a day for a week fits the credit.
+    act(() => Simulate.change(sheet.querySelector('input[name="jd-hire-cap"][value="1"]'), { target: { checked: true } }));
+    assert.match(cost(), /₦500 a day \(up to 1 report\) · ₦4,000 in total/);
+    assert.doesNotMatch(cost(), /less than this cap/);
+    // Every 6 hours offers up to 4 a day: it has no more rounds than that.
+    act(() => Simulate.change(sheet.querySelector('input[name="jd-hire-cadence"][value="every_6_hours"]'), { target: { checked: true } }));
+    assert.deepEqual(caps(), ["Up to 1 report", "Up to 2 reports", "Up to 4 reports"]);
+    const textarea = sheet.querySelector("textarea");
+    act(() => { textarea.value = "Review our onboarding screens every day and list what to fix first."; Simulate.change(textarea); });
+    await act(async () => { Simulate.submit(sheet); });
+    await flush();
+    const [created] = calls.filter((c) => c.action === "agent.hire.create");
+    assert.deepEqual([created.cadence, created.roundSeconds, created.dailyCapSeconds], ["every_6_hours", 900, 900], "one report a day of 15-minute rounds");
   } finally { env.cleanup(); }
 });

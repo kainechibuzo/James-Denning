@@ -1,7 +1,7 @@
 // Client for the JD discovery agent and the workspace autonomy dial.
 // Validates every read-back against the release contract before the UI trusts
-// it: receipts never unlock hiring, execution or charging, billing summaries
-// always report charging as disabled until the platform release flag flips,
+// it: receipts never unlock hiring or execution, billing summaries say
+// whether specialist charging is on (a platform switch; prepaid credit only)
 // and discovery receipts carry bounded plans with allowlisted skills only.
 import {stable} from './foundation-client.mjs';
 
@@ -36,7 +36,7 @@ export async function discoveryRequest(client,role,body){
  }
  if(data.billing){
   const b=data.billing;
-  if(b.charging_enabled!==false||!Number.isInteger(b.actual_seconds)||!Number.isInteger(b.spend_ceiling_seconds)||!flagsOk(b))throw Error('Billing summary read-back is incomplete or violates the charging boundary.');
+  if(typeof b.charging_enabled!=='boolean'||!Number.isInteger(b.actual_seconds)||!Number.isInteger(b.spend_ceiling_seconds)||!flagsOk(b))throw Error('Billing summary read-back is incomplete.');
   return b;
  }
  if(data.discovery){

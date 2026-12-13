@@ -348,8 +348,8 @@ try{for(const width of [360,393,1280]){
   await sheet.getByRole('radio',{name:'1 hour',exact:true}).first().check();
   await sheet.getByRole('radio',{name:'2 weeks'}).check();
   const cost=await sheet.locator('.jd-hire-cost').innerText();
-  assert.match(cost,/Most it can use: ₦6,000 a day · ₦\d{2},\d{3} in total, until /,'the most it can use is shown before approval');
-  assert.match(cost,/Specialist time isn't charged yet/);
+  assert.match(cost,/Most it can cost: ₦2,000 a day \(up to 4 reports\) · ₦\d{2},\d{3} in total, until /,'the most it can use is shown before approval');
+  assert.match(cost,/Specialist work isn't charged yet/);
   await sheet.locator('.jd-hire-cost').scrollIntoViewIfNeeded();
   await audit('specialists-hire-sheet');
   await sheet.getByRole('button',{name:'Approve schedule'}).click();

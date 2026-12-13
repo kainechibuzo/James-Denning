@@ -160,6 +160,19 @@
 .jd-billing-figures dd{color:var(--jd-text);font-size:20px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
 .jd-billing-usage-note{display:flex;align-items:flex-start;gap:8px;margin-top:14px;color:var(--jd-text-soft);font-size:13px;line-height:1.55}
 .jd-billing-usage-note svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
+/* Specialist credit: the balance, then a top-up chosen like airtime. */
+.jd-billing-credit-caption{margin-top:10px;color:var(--jd-text-soft);font-size:13px;line-height:1.55}
+.jd-billing-topup{display:grid;gap:10px;margin-top:18px;padding-top:18px;box-shadow:inset 0 1px 0 var(--jd-hairline-soft)}
+.jd-billing-topup .jd-billing-credit-caption{margin:0}
+.jd-billing-pack-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.jd-billing-page .jd-billing-pack{display:inline-flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:0 8px;border-radius:14px;background:var(--jd-paper);color:var(--jd-text);box-shadow:var(--jd-billing-ring-strong);font-size:15px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums;transition:box-shadow .18s ease,background-color .18s ease}
+.jd-billing-page .jd-billing-pack:hover{background:var(--jd-card)}
+.jd-billing-page .jd-billing-pack.is-selected{background:var(--jd-card);box-shadow:inset 0 0 0 2px var(--jd-billing-select),var(--jd-billing-lift)}
+.jd-billing-page .jd-billing-secondary{display:inline-flex;align-items:center;justify-content:center;justify-self:start;min-height:46px;padding:0 20px;background:var(--jd-action);color:var(--jd-on-action);box-shadow:0 1px 2px oklch(0.27 0.065 255 / .18),0 8px 18px oklch(0.27 0.065 255 / .16);font-size:15px;font-weight:650;white-space:nowrap;transition:transform .18s var(--jd-billing-ease),box-shadow .18s ease}
+:root[data-theme='dark'] .jd-billing-page .jd-billing-secondary{box-shadow:0 1px 2px oklch(0.12 0.04 262 / .5),0 8px 18px oklch(0.12 0.04 262 / .4)}
+.jd-billing-page .jd-billing-secondary:not(:disabled):active{transform:translateY(1px) scale(.99)}
+.jd-billing-topup-reason{display:flex;align-items:flex-start;gap:6px;color:var(--jd-text);font-size:13px;font-weight:600;line-height:1.5}
+.jd-billing-topup-reason svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
 .jd-billing-how-list{display:grid;gap:16px;padding:0;list-style:none}
 .jd-billing-how-list li{display:flex;gap:12px;align-items:flex-start}
 .jd-billing-how-list li>svg{flex:none;margin-top:2px;color:var(--jd-billing-select)}
@@ -229,6 +242,8 @@
 }
 
 @container jd-billing (max-width:519px){
+  .jd-billing-pack-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jd-billing-page .jd-billing-secondary{justify-self:stretch}
   .jd-billing-figures{grid-template-columns:minmax(0,1fr);gap:8px}
   .jd-billing-figures>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
   .jd-billing-figures dd{font-size:17px;text-align:right}

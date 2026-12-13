@@ -170,14 +170,14 @@ export function JdSkillsPage({ctx,client=supabase}){
    </section>
    <section aria-label="Included capabilities" style={styles.card}>
     <h3 style={{marginTop:0}}>Included capabilities — already there</h3>
-    <p style={styles.muted}>Every capability below is part of your workspace: when a task needs one, JD acquires it automatically from the pinned public source (inspected without execution, provenance recorded) and it is ready within seconds. Nothing to upload, nothing to set up. Agentic time is metered per run against your workspace ceiling.</p>
+    <p style={styles.muted}>Every capability below is part of your workspace: when a task needs one, JD acquires it automatically from the pinned public source (inspected without execution, provenance recorded) and it is ready within seconds. Nothing to upload, nothing to set up. JD's own work is part of your Builder plan, and each run stays within your workspace's time limit.</p>
     <div style={styles.nav}>{AUTONOMOUS_SKILL_SOURCES.map(entry=><span key={entry.id} style={styles.chip} title={`${entry.description} — ≈${entry.expectedMinutes} min/run`}>{entry.id.replace(/-/g,' ')}</span>)}</div>
     <p style={{...styles.muted,fontSize:11,margin:'8px 0 0'}}>{AUTONOMOUS_SKILL_SOURCES.length} capabilities · source {STARTER_SKILLS_SOURCE} · estimates shown on hover</p>
    </section>
    <section aria-label="Describe the work" style={styles.card}>
     <h3 style={{marginTop:0,display:'flex',alignItems:'center',gap:8}}><Compass size={17} aria-hidden="true"/>Describe the work — JD cooks it</h3>
     <p style={styles.muted}>Tell JD what you need done. The discovery agent researches it against the included capabilities, picks the skills and the specialist roles, and — {autonomyInfo?.mode==='autonomous'?'because this workspace runs autonomous, it proceeds without asking (spend ceiling still enforced)':'in assisted mode, waits for an independent administrator approval before anything is acquired or spent'}.</p>
-    {autonomyInfo&&<p style={{...styles.muted,fontSize:11,margin:'0 0 8px'}}>Autonomy mode: <strong>{autonomyInfo.mode}</strong> · ceiling {Math.round(autonomyInfo.spend_ceiling_seconds/60)} min of agent time · rate {(autonomyInfo.agentic_rate_minor_per_hour/100).toFixed(2)} {autonomyInfo.currency}/h</p>}
+    {autonomyInfo&&<p style={{...styles.muted,fontSize:11,margin:'0 0 8px'}}>Autonomy mode: <strong>{autonomyInfo.mode}</strong> · up to {Math.round(autonomyInfo.spend_ceiling_seconds/60)} min a run · JD's own work is part of your plan</p>}
     <form onSubmit={e=>{e.preventDefault();startDiscovery();}}>
      <label style={{display:'grid',gap:6,fontSize:12,fontWeight:650}}>What should JD get done?
       <textarea aria-label="Work description" rows={3} maxLength={4000} style={styles.input} value={discoveryIdea} onChange={e=>setDiscoveryIdea(e.target.value)} placeholder="Reconcile this month's supplier invoices against the ledger and draft the monthly leadership update"/>

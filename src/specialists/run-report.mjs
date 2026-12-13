@@ -107,21 +107,23 @@ export function reportWithSources(report, sources) {
 }
 
 function specialistDocument({ agent, result, facts, subtitle, brief, now, when, filePart = "" }) {
+  const originalBrief = approvedBrief(result.brief) || brief || "";
+  const label = /\byou are the launch manager\b/i.test(originalBrief) ? "Launch Manager" : agent.label;
   const notes = [agent.scope === "reasoning_only_no_tools" ? reasoningNote(agent.label) : agent.scope === "reasoning_with_web_search" ? searchNote(agent.label) : generalNote(agent.label)];
   return {
     doc: {
       eyebrow: "Specialist report",
-      title: agent.label,
+      title: label,
       subtitle,
       facts: facts.filter((fact) => fact[1]),
       briefLabel: "Brief",
-      brief: approvedBrief(result.brief) || brief || "",
+      brief: originalBrief,
       body: reportWithSources(agent.report, agent.sources),
       notes,
-      footer: [agent.label, agent.part].filter(Boolean).join(" \u00b7 "),
+      footer: [label, agent.part].filter(Boolean).join(" \u00b7 "),
       subject: "Specialist report",
     },
-    fileName: reportFileName([agent.label, partForFile(agent.part) || filePart], when || now),
+    fileName: reportFileName([label, partForFile(agent.part) || filePart], when || now),
   };
 }
 
@@ -182,7 +184,7 @@ export function runReportDocument(run, status, { title = "", source = "", now = 
         ["Started", when(run.startedAt || run.createdAt)],
         ["Finished", when(run.completedAt)],
         ["Specialist time", seconds !== null ? formatSpecialistTime(seconds) : ""],
-        ["Cost", specialistCostText({ amountMinor: agent.amountMinor, currency: agent.currency, ...(typeof charging === "boolean" ? { chargingEnabled: charging } : {}) })],
+        ["Cost", specialistCostText({ amountMinor: agent.amountMinor, currency: agent.currency, pricing: agent.pricing, ...(typeof agent.chargingEnabled === "boolean" ? { chargingEnabled: agent.chargingEnabled } : typeof charging === "boolean" ? { chargingEnabled: charging } : {}) })],
         ["Covers", specialistCoverageText(agent.coverage)],
         ["Scope", specialistScopeText(agent)],
         ["Context", contextLine(result.context_supplied)],
@@ -206,7 +208,8 @@ export function chatReportDocument(agent, usage = null, { now = new Date(), time
   const cost = specialistCostText({
     amountMinor: known(usage?.actual_amount_minor) ? usage.actual_amount_minor : agent.amountMinor,
     currency: usage?.currency || agent.currency || "NGN",
-    ...(typeof usage?.charging_enabled === "boolean" ? { chargingEnabled: usage.charging_enabled } : {}),
+    pricing: agent.pricing,
+    ...(typeof usage?.charging_enabled === "boolean" ? { chargingEnabled: usage.charging_enabled } : typeof agent.chargingEnabled === "boolean" ? { chargingEnabled: agent.chargingEnabled } : {}),
   });
   return specialistDocument({
     agent, result: { brief: agent.brief }, subtitle: agent.part || "Specialist report", brief: "", now, when: now,

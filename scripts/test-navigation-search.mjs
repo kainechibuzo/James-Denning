@@ -86,7 +86,7 @@ test("closed overlay drawer is inert on mobile and desktop, scroll is bounded, b
   assert.match(shell, /flex:1,minHeight:0,overflowY:"auto",overscrollBehavior:"contain"/);
   assert.match(shell, /return bindMobileNavigation\(sidebarRef\.current/);
   assert.match(shell, /\[sideOpen,user\?\.id,user\?\.role,selectedSchool\?\.id\]/);
-  assert.match(shell, /useState\(\(\)=>window\.location\.pathname==="\/admin"\?"admin-dashboard":"jd-chat"\)/);
+  assert.match(shell, /useState\(\(\)=>window\.location\.pathname==="\/admin"\?"admin-dashboard":new URLSearchParams\(window\.location\.search\)\.get\("billing"\)==="paystack"\?"billing":"jd-chat"\)/);
 });
 test("shell has no legacy demo tenant, sandbox banner or shared credentials", () => {
   assert.doesNotMatch(shell, /STAGING SANDBOX|safe to break|admin password: "sandbox"|DEMO WORKSPACE|SCHOOL_SLUGS|\?school=/);

@@ -32,6 +32,10 @@ const isTimezone = (value) => typeof value === "string" && /^[A-Za-z][A-Za-z0-9_
 export function hireErrorResponse(error) {
   const code = String(error?.code || "");
   const message = String(error?.message || "");
+  // Out of specialist credit: approving a hire or adding work holds its cap.
+  if (code === "JD402") {
+    return { status: 402, error: "Not enough specialist credit for this: approving holds its full cap from your balance. Top up on the Billing page, or choose fewer reports, then try again. Nothing was charged." };
+  }
   if (code === "42501" && /subscription/i.test(message)) {
     return { status: 402, error: "Specialist work needs an active subscription. Renew it in Billing, then try again." };
   }
