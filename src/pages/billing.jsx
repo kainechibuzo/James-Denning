@@ -127,8 +127,10 @@ function PlanOption({ plan, selected, onSelect, onKeyDown, buttonRef }) {
  */
 function SpecialistCredit({ agentic, credit, workCredit, snapshotState, snapshot, working, packKey, onPack, onTopUp }) {
   const packRefs = useRef({});
-  const workPacks = snapshot?.work_credit_packs?.length ? WORK_CREDIT_PACKS : null;
-  const usingWorkCredits = Boolean(workPacks);
+  // Work credits are the current product. Plans already include 20 rounds, so
+  // this card matches that even when an older billing function has not started
+  // sending work_credit_packs. Top-ups stay closed until the ledger is live.
+  const usingWorkCredits = true;
   const pack = usingWorkCredits
     ? (findWorkCreditPack(packKey) || findWorkCreditPack(WORK_CREDIT_DEFAULT_PACK_KEY))
     : (findCreditPack(packKey) || findCreditPack(CREDIT_DEFAULT_PACK_KEY));
@@ -170,25 +172,16 @@ function SpecialistCredit({ agentic, credit, workCredit, snapshotState, snapshot
         ? `Each specialist round uses 1 work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds every month of your plan. JD's own chat work is included and never uses a credit.`
         : `Each specialist report costs ${naira(price)}: a one-off report, a round of a hire or a part of a launch plan. Top up like airtime. JD's own chat work is included in your Builder plan.`}</p>
     </div>
-    {agentic === undefined && !credit && !workCredit
-      ? <div className="jd-billing-figures is-loading" aria-busy="true"><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-sr">Loading specialist credit…</span></div>
-      : usingWorkCredits && workCredit
+    {snapshotState === "loading"
+      ? <div className="jd-billing-figures is-loading" aria-busy="true"><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-sr">Loading work credits…</span></div>
+      : workCredit
         ? <dl className="jd-billing-figures">
           <div><dt>Included this month</dt><dd>{Number(workCredit.included_remaining || 0).toLocaleString("en-NG")}</dd></div>
           <div><dt>Extra rounds</dt><dd>{Number(workCredit.purchased_available || 0).toLocaleString("en-NG")}</dd></div>
           {held > 0 && <div><dt>Held for approved work</dt><dd>{held.toLocaleString("en-NG")}</dd></div>}
           {perReport && <div><dt>Reports delivered</dt><dd>{Number(agentic.reports_completed || 0).toLocaleString("en-NG")}</dd></div>}
         </dl>
-      : (credit || perReport)
-        ? <dl className="jd-billing-figures">
-          {credit && <div><dt>Balance</dt><dd>{naira(credit.balance_minor)}</dd></div>}
-          {credit && held > 0 && <div><dt>Held for approved work</dt><dd>{naira(held)}</dd></div>}
-          {perReport && <div><dt>Reports delivered</dt><dd>{Number(agentic.reports_completed || 0).toLocaleString("en-NG")}</dd></div>}
-          {perReport && (charging
-            ? <div><dt>Taken so far</dt><dd>{naira(agentic.charged_minor)}</dd></div>
-            : <div><dt>Would have cost</dt><dd>{moneyInNaira(agentic.would_cost_minor, agentic.currency || "USD")}</dd></div>)}
-        </dl>
-        : <p className="jd-billing-muted">Specialist credit couldn't be loaded right now. This doesn't affect your plan.</p>}
+        : <p className="jd-billing-muted">Included rounds show here once the latest billing update is live. This doesn't affect your plan.</p>}
     {undelivered > 0 && <p className="jd-billing-credit-caption">{plural(undelivered, "run")} didn't deliver a report, so {undelivered === 1 ? "it costs" : "they cost"} nothing.</p>}
 
     <div className="jd-billing-topup">
@@ -610,7 +603,7 @@ export function BillingPage({ ctx }) {
             <ul className="jd-billing-how-list">
               <li><ShieldCheck size={18} aria-hidden="true"/><div><h3>Checked with Paystack</h3><p>JD confirms every payment with Paystack itself before adding time. The price is set by JD's server, never by your browser.</p></div></li>
               <li><CalendarDays size={18} aria-hidden="true"/><div><h3>Prepaid, never recurring</h3><p>You pay once for a fixed period. Nothing renews or charges you again; buy more time whenever you like and it starts when your current time ends.</p></div></li>
-              <li><Coins size={18} aria-hidden="true"/><div><h3>Work credits with your plan</h3><p>Each Builder month includes {MONTHLY_INCLUDED_WORK_CREDITS} specialist rounds. Extra rounds are a one-time top-up. Failed work takes nothing, and charging stays off until it is switched on.</p></div></li>
+              <li><Coins size={18} aria-hidden="true"/><div><h3>Work credits with your plan</h3><p>Each Builder month includes {MONTHLY_INCLUDED_WORK_CREDITS} specialist rounds. Extra rounds are a one-time top-up. Approving holds one credit per round; only delivered reports are taken, and failed work releases the hold.</p></div></li>
             </ul>
           </section>
         </div>

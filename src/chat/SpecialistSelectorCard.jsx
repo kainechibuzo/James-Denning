@@ -75,15 +75,9 @@ export function SpecialistSelectorCard({
   };
   const reportNote = (quote, minutes) => {
     const cap = `The ${minutes}-minute cap only limits how long it may run; its work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds.`;
-    if (workCredit(quote)) {
-      return quote.work_credit_charging_enabled === true
-        ? `This report uses ${WORK_CREDITS_PER_ROUND} work credit from your included monthly allowance, then any extra rounds you have bought. Taken only when the report arrives. ${cap}`
-        : `This report uses ${WORK_CREDITS_PER_ROUND} work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds each month. Specialist charging is switched off, so nothing is taken. ${cap}`;
-    }
-    const price = formatMinorAsNaira(quote.estimated_amount_minor, quote.currency);
-    return quote.charging_enabled === true
-      ? `One report, one price. Approving holds ${price} from your specialist credit; it's taken only when the report arrives, and released if it doesn't. ${cap}`
-      : `One report, one price: ${price}, and only if the report arrives. Specialist work isn't charged yet, so nothing is taken. ${cap}`;
+    return quote.work_credit_charging_enabled === true
+      ? `This report uses ${WORK_CREDITS_PER_ROUND} work credit from your included monthly allowance, then any extra rounds you have bought. Taken only when the report arrives. ${cap}`
+      : `This report uses ${WORK_CREDITS_PER_ROUND} work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds each month. Specialist charging is switched off, so nothing is taken. ${cap}`;
   };
 
   // The brief names what the selected specialist adds plus the user's
@@ -111,7 +105,7 @@ export function SpecialistSelectorCard({
           <strong>{label}: your quote</strong>
           {perReport ? (
             <div className="jd-agent-quote-figures">
-              <span>{workCredit(proposal) ? `${WORK_CREDITS_PER_ROUND} work credit for this report` : `${formatMinorAsNaira(proposal.estimated_amount_minor, proposal.currency)} for this report`}</span>
+              <span>{WORK_CREDITS_PER_ROUND} work credit for this report</span>
               <span>{minutes} min cap</span>
               {workCredit(proposal) && proposal.work_credit_charging_enabled === true && (
                 <span>{Number(proposal.work_credit.included_remaining || 0) + Number(proposal.work_credit.purchased_available || 0)} work credits free</span>

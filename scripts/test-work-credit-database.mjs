@@ -147,3 +147,11 @@ test("app roles cannot execute the ledger", async () => {
   assert.equal(privileges.service_execute, true);
   assert.equal(privileges.auth_execute, false);
 });
+
+test("the charging-on migration turns work-credit charging on and leaves it on", async () => {
+  assert.equal((await one("select public.jd_work_credit_charging_enabled() as v")).v, false);
+  await db.exec(read("supabase/migrations/20261213130000_jd_work_credit_charging_on.sql"));
+  assert.equal((await one("select public.jd_work_credit_charging_enabled() as v")).v, true);
+  await db.exec(read("supabase/migrations/20261213130000_jd_work_credit_charging_on.sql"));
+  assert.equal((await one("select public.jd_work_credit_charging_enabled() as v")).v, true);
+});
