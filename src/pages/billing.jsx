@@ -7,9 +7,13 @@ import {
   BUILDER_PLANS,
   CREDIT_DEFAULT_PACK_KEY,
   CREDIT_PACKS,
+  MONTHLY_INCLUDED_WORK_CREDITS,
   SPECIALIST_REPORT_PRICE_MINOR,
+  WORK_CREDIT_DEFAULT_PACK_KEY,
+  WORK_CREDIT_PACKS,
   findBuilderPlan,
   findCreditPack,
+  findWorkCreditPack,
   formatNairaMinor,
   monthlyEquivalentMinor,
   reportsFor,
@@ -46,8 +50,8 @@ const endsSoon = (value) => {
   return Number.isFinite(ms) && ms > 0 && ms <= 7 * DAY_MS;
 };
 const reportWord = (count) => plural(Math.max(0, Math.round(Number(count) || 0)), "report");
-/** A top-up's invoice (JDC-...) adds credit; it covers no plan period. */
-const isCreditInvoice = (invoice) => String(invoice?.invoice_number || "").startsWith("JDC-");
+/** A top-up's invoice (JDC-... or JDW-...) adds credit; it covers no plan period. */
+const isCreditInvoice = (invoice) => /^(JDC-|JDW-)/.test(String(invoice?.invoice_number || ""));
 const planLabel = (planKey, months) => {
   const plan = findBuilderPlan(planKey);
   if (plan) return `Builder · ${plan.label}`;
@@ -108,7 +112,7 @@ function PlanOption({ plan, selected, onSelect, onKeyDown, buttonRef }) {
       <span className="jd-billing-plan-option-duration">{plan.label}</span>
     </span>
     <span className="jd-billing-plan-option-price">{naira(plan.amountMinor)}</span>
-    <span className="jd-billing-plan-option-meta">{naira(monthlyEquivalentMinor(plan))} a month</span>
+    <span className="jd-billing-plan-option-meta">{naira(monthlyEquivalentMinor(plan))} a month · {MONTHLY_INCLUDED_WORK_CREDITS} rounds included</span>
     <span className="jd-billing-plan-option-foot">
       {savings > 0 ? `Save ${naira(plan.savingsMinor)} (${savings}%)` : "Standard monthly price"}
     </span>
@@ -116,31 +120,35 @@ function PlanOption({ plan, selected, onSelect, onKeyDown, buttonRef }) {
 }
 
 /**
- * Specialist credit: the prepaid Naira balance specialist reports are paid
- * from (like airtime), what has been delivered, and the top-up. A report is
- * one flat price; approving work holds it, a delivered report takes it, and
- * anything else takes nothing. JD's own chat work is part of the Builder plan,
- * so it is never counted here. While charging is off nothing is taken.
+ * Work credits: each Builder month includes 20 specialist rounds; extra
+ * rounds are bought as prepaid packs. Charging is off, so nothing is taken
+ * yet. Falls back to the earlier Naira-per-report card when the work-credit
+ * ledger is not in this workspace's database.
  */
-function SpecialistCredit({ agentic, credit, snapshotState, snapshot, working, packKey, onPack, onTopUp }) {
+function SpecialistCredit({ agentic, credit, workCredit, snapshotState, snapshot, working, packKey, onPack, onTopUp }) {
   const packRefs = useRef({});
-  const pack = findCreditPack(packKey) || findCreditPack(CREDIT_DEFAULT_PACK_KEY);
+  const workPacks = snapshot?.work_credit_packs?.length ? WORK_CREDIT_PACKS : null;
+  const usingWorkCredits = Boolean(workPacks);
+  const pack = usingWorkCredits
+    ? (findWorkCreditPack(packKey) || findWorkCreditPack(WORK_CREDIT_DEFAULT_PACK_KEY))
+    : (findCreditPack(packKey) || findCreditPack(CREDIT_DEFAULT_PACK_KEY));
   const price = Number(credit?.price_per_report_minor || agentic?.price_per_report_minor || snapshot?.specialist_report_price_minor) || SPECIALIST_REPORT_PRICE_MINOR;
   // A summary from before per-report pricing measured chat time; it is not shown.
   const perReport = agentic?.pricing_policy === "specialist-report-v1";
-  const charging = credit ? credit.charging_enabled === true : agentic?.charging_enabled === true;
-  const held = Number(credit?.reserved_minor) || 0;
+  const charging = usingWorkCredits
+    ? workCredit?.charging_enabled === true
+    : credit ? credit.charging_enabled === true : agentic?.charging_enabled === true;
+  const held = usingWorkCredits ? Number(workCredit?.held) || 0 : Number(credit?.reserved_minor) || 0;
   const undelivered = perReport ? Number(agentic.reports_undelivered) || 0 : 0;
   const ready = snapshotState === "ready";
-  // Top-ups use the same Paystack switch as plans, a server that sells them
-  // and a database that keeps the balance.
   const topUpBlocked = snapshotState === "loading" ? " "
     : !ready ? "Your billing details didn't load, so top-ups are paused. Refresh to try again."
       : snapshot?.checkout_enabled !== true ? "Online payment isn't switched on for this workspace yet, so nothing can be charged."
-        : snapshot?.credit_checkout_available !== true || !credit ? "Top-ups open here once the latest billing update is live."
-          : "";
+        : usingWorkCredits
+          ? (snapshot?.work_credit_checkout_available !== true || !workCredit ? "Top-ups open here once the latest billing update is live." : "")
+          : (snapshot?.credit_checkout_available !== true || !credit ? "Top-ups open here once the latest billing update is live." : "");
   const onPackKeyDown = (event) => {
-    const keys = CREDIT_PACKS.map((entry) => entry.packKey);
+    const keys = (usingWorkCredits ? WORK_CREDIT_PACKS : CREDIT_PACKS).map((entry) => entry.packKey);
     const index = keys.indexOf(pack.packKey);
     const moves = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
     let next = null;
@@ -153,14 +161,24 @@ function SpecialistCredit({ agentic, credit, snapshotState, snapshot, working, p
     packRefs.current[next]?.focus();
   };
 
+  const packList = usingWorkCredits ? WORK_CREDIT_PACKS : CREDIT_PACKS;
   return <section className="jd-billing-usage jd-billing-credit" aria-labelledby="jd-billing-usage-title">
     <div className="jd-billing-section-head">
       <div className="jd-billing-kicker"><Coins size={14} aria-hidden="true"/> Specialists</div>
-      <h2 id="jd-billing-usage-title">Specialist credit</h2>
-      <p>Each specialist report costs {naira(price)}: a one-off report, a round of a hire or a part of a launch plan. Top up like airtime. JD's own chat work is included in your Builder plan.</p>
+      <h2 id="jd-billing-usage-title">{usingWorkCredits ? "Work credits" : "Specialist credit"}</h2>
+      <p>{usingWorkCredits
+        ? `Each specialist round uses 1 work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds every month of your plan. JD's own chat work is included and never uses a credit.`
+        : `Each specialist report costs ${naira(price)}: a one-off report, a round of a hire or a part of a launch plan. Top up like airtime. JD's own chat work is included in your Builder plan.`}</p>
     </div>
-    {agentic === undefined && !credit
+    {agentic === undefined && !credit && !workCredit
       ? <div className="jd-billing-figures is-loading" aria-busy="true"><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-skeleton is-figure"/><span className="jd-billing-sr">Loading specialist credit…</span></div>
+      : usingWorkCredits && workCredit
+        ? <dl className="jd-billing-figures">
+          <div><dt>Included this month</dt><dd>{Number(workCredit.included_remaining || 0).toLocaleString("en-NG")}</dd></div>
+          <div><dt>Extra rounds</dt><dd>{Number(workCredit.purchased_available || 0).toLocaleString("en-NG")}</dd></div>
+          {held > 0 && <div><dt>Held for approved work</dt><dd>{held.toLocaleString("en-NG")}</dd></div>}
+          {perReport && <div><dt>Reports delivered</dt><dd>{Number(agentic.reports_completed || 0).toLocaleString("en-NG")}</dd></div>}
+        </dl>
       : (credit || perReport)
         ? <dl className="jd-billing-figures">
           {credit && <div><dt>Balance</dt><dd>{naira(credit.balance_minor)}</dd></div>}
@@ -176,15 +194,17 @@ function SpecialistCredit({ agentic, credit, snapshotState, snapshot, working, p
     <div className="jd-billing-topup">
       <h3 className="jd-billing-kicker" id="jd-billing-topup-title">Top up</h3>
       <div className="jd-billing-pack-grid" role="radiogroup" aria-labelledby="jd-billing-topup-title">
-        {CREDIT_PACKS.map((entry) => {
+        {packList.map((entry) => {
           const selected = entry.packKey === pack.packKey;
           return <button key={entry.packKey} type="button" role="radio" aria-checked={selected} tabIndex={selected ? 0 : -1}
             ref={(node) => { packRefs.current[entry.packKey] = node; }}
             className={`jd-billing-pack${selected ? " is-selected" : ""}`}
-            onClick={() => onPack(entry.packKey)} onKeyDown={onPackKeyDown}>{naira(entry.amountMinor)}</button>;
+            onClick={() => onPack(entry.packKey)} onKeyDown={onPackKeyDown}>{usingWorkCredits ? `${entry.credits} rounds` : naira(entry.amountMinor)}</button>;
         })}
       </div>
-      <p className="jd-billing-credit-caption">{naira(pack.amountMinor)} pays for {reportWord(reportsFor(pack.amountMinor, price))}. One-time payment with Paystack; no card is kept.</p>
+      <p className="jd-billing-credit-caption">{usingWorkCredits
+        ? `${naira(pack.amountMinor)} adds ${pack.credits} specialist rounds. One-time payment with Paystack; no card is kept.`
+        : `${naira(pack.amountMinor)} pays for ${reportWord(reportsFor(pack.amountMinor, price))}. One-time payment with Paystack; no card is kept.`}</p>
       <button type="button" className="jd-billing-secondary" onClick={onTopUp} disabled={Boolean(topUpBlocked) || Boolean(working)}>
         <span className="jd-billing-swap" key={working === "topup" ? "busy" : "idle"}>
           {working === "topup"
@@ -195,8 +215,8 @@ function SpecialistCredit({ agentic, credit, snapshotState, snapshot, working, p
       {topUpBlocked.trim() && <p className="jd-billing-topup-reason"><CircleAlert size={15} aria-hidden="true"/><span>{topUpBlocked}</span></p>}
     </div>
     <p className="jd-billing-usage-note"><ShieldCheck size={15} aria-hidden="true"/><span>{charging
-      ? "Approving work holds its price from your credit; only delivered reports are taken, and the rest is released. Work that doesn't fit waits for a top-up, so you never owe anything."
-      : "Nothing is taken yet: specialist charging is switched off. Credit you add stays in your balance, and you'll see it here before that changes."}</span></p>
+      ? "Approving work holds one credit per round; only delivered reports are taken, and the rest is released. Work that doesn't fit waits for a top-up, so you never owe anything."
+      : "Nothing is taken yet: specialist charging is switched off. Credits you add stay on this ledger, and you'll see them here before that changes."}</span></p>
   </section>;
 }
 
@@ -287,7 +307,7 @@ export function BillingPage({ ctx }) {
   const [lastUpdated, setLastUpdated] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedPlanKey, setSelectedPlanKey] = useState(BUILDER_DEFAULT_PLAN_KEY);
-  const [selectedPackKey, setSelectedPackKey] = useState(CREDIT_DEFAULT_PACK_KEY);
+  const [selectedPackKey, setSelectedPackKey] = useState(WORK_CREDIT_DEFAULT_PACK_KEY);
   const planRefs = useRef({});
   const tabRefs = useRef({});
   const workspaceName = ctx?.selectedSchool?.name || "Your organisation";
@@ -351,16 +371,19 @@ export function BillingPage({ ctx }) {
       .then(result => {
         if (!active) return;
         // A specialist credit top-up adds to the balance; a plan adds time.
+        const workTopUp = result.purpose === "work_credit";
         const topUp = result.purpose === "specialist_credit";
         setNotice(!result.verified
           ? { tone: "info", text: "Paystack hasn't confirmed this payment yet. If you paid, refresh in a minute." }
-          : topUp
+          : workTopUp
+            ? { tone: "success", text: `Payment confirmed. ${Number(result.work_credits) || 0} specialist rounds were added${Number.isFinite(Number(result.purchased_available)) ? `, so you have ${Number(result.purchased_available).toLocaleString("en-NG")} extra rounds` : ""}.` }
+            : topUp
             ? { tone: "success", text: `Payment confirmed. ${naira(result.amount_minor)} was added to your specialist credit${Number.isFinite(Number(result.balance_minor)) ? `, so your balance is ${naira(result.balance_minor)}` : ""}.` }
             : { tone: "success", text: `Payment confirmed. Your Builder access now runs to ${dateTime(result.period_end || result.current_period_end)}. This plan does not renew automatically.` });
         const url = new URL(window.location.href);
         url.searchParams.delete("billing"); url.searchParams.delete("reference"); url.searchParams.delete("trxref"); url.searchParams.delete("plan"); url.searchParams.delete("credit");
         window.history.replaceState({}, "", url.toString());
-        if (topUp) void loadAgenticRef.current();
+        if (topUp || workTopUp) void loadAgenticRef.current();
         return refresh();
       })
       .catch(err => {
@@ -459,13 +482,20 @@ export function BillingPage({ ctx }) {
   // are sent; the server sets the amount and Paystack confirms the payment
   // before the balance changes.
   const topUp = async () => {
-    const pack = findCreditPack(selectedPackKey);
+    const workPack = findWorkCreditPack(selectedPackKey);
+    const pack = workPack || findCreditPack(selectedPackKey);
     if (!pack) { setError("Choose how much credit to add"); return; }
     setWorking("topup"); setError(""); setNotice(null);
     try {
-      const result = await call({ action: "billing.credit.checkout", requestId: crypto.randomUUID(), packKey: pack.packKey });
+      const result = await call({
+        action: workPack ? "billing.work_credit.checkout" : "billing.credit.checkout",
+        requestId: crypto.randomUUID(),
+        packKey: pack.packKey,
+      });
       if (result?.verified && result?.status === "succeeded") {
-        setNotice({ tone: "success", text: "Your earlier top-up had already gone through, and it's now in your specialist credit." });
+        setNotice({ tone: "success", text: workPack
+          ? "Your earlier top-up had already gone through, and the specialist rounds are on your ledger."
+          : "Your earlier top-up had already gone through, and it's now in your specialist credit." });
         await Promise.all([refresh(), loadAgentic()]);
         setWorking("");
         return;
@@ -544,6 +574,7 @@ export function BillingPage({ ctx }) {
                 <div className="jd-billing-summary-row"><dt>Plan</dt><dd>{planLabel(selectedPlan.planKey, selectedPlan.periodMonths)}</dd></div>
                 <div className="jd-billing-summary-row"><dt>{projectedPeriod?.extended ? "Extension begins" : "Access starts"}</dt><dd>{projectedPeriod?.extended ? dateTime(projectedPeriod?.periodStart) : `Today, ${dateTime(projectedPeriod?.periodStart)}`}</dd></div>
                 <div className="jd-billing-summary-row"><dt>Access ends</dt><dd><span className="jd-billing-pop" key={selectedPlan.planKey}>{dateTime(projectedPeriod?.periodEnd)}</span></dd></div>
+                <div className="jd-billing-summary-row"><dt>Specialist rounds</dt><dd>{MONTHLY_INCLUDED_WORK_CREDITS} included each month</dd></div>
               </dl>
               <p className="jd-billing-summary-note">
                 {projectedPeriod?.extended
@@ -569,7 +600,7 @@ export function BillingPage({ ctx }) {
         </section>
 
         <div className="jd-billing-lower">
-          <SpecialistCredit agentic={agentic} credit={credit} snapshotState={snapshotState} snapshot={snapshot} working={working}
+          <SpecialistCredit agentic={agentic} credit={credit} workCredit={snapshotReady ? snapshot?.work_credit : null} snapshotState={snapshotState} snapshot={snapshot} working={working}
             packKey={selectedPackKey} onPack={setSelectedPackKey} onTopUp={topUp}/>
 
           <section className="jd-billing-how" aria-labelledby="jd-billing-how-title">
@@ -579,7 +610,7 @@ export function BillingPage({ ctx }) {
             <ul className="jd-billing-how-list">
               <li><ShieldCheck size={18} aria-hidden="true"/><div><h3>Checked with Paystack</h3><p>JD confirms every payment with Paystack itself before adding time. The price is set by JD's server, never by your browser.</p></div></li>
               <li><CalendarDays size={18} aria-hidden="true"/><div><h3>Prepaid, never recurring</h3><p>You pay once for a fixed period. Nothing renews or charges you again; buy more time whenever you like and it starts when your current time ends.</p></div></li>
-              <li><Coins size={18} aria-hidden="true"/><div><h3>Specialist credit, like airtime</h3><p>Top up once. Each delivered report takes {naira(SPECIALIST_REPORT_PRICE_MINOR)}; work that fails or is stopped takes nothing, and you never owe more than your balance.</p></div></li>
+              <li><Coins size={18} aria-hidden="true"/><div><h3>Work credits with your plan</h3><p>Each Builder month includes {MONTHLY_INCLUDED_WORK_CREDITS} specialist rounds. Extra rounds are a one-time top-up. Failed work takes nothing, and charging stays off until it is switched on.</p></div></li>
             </ul>
           </section>
         </div>
@@ -597,12 +628,12 @@ export function BillingPage({ ctx }) {
             <ul className="jd-billing-record-list" aria-label="Invoices">
               {invoices.map(invoice => <li className="jd-billing-record" key={invoice.id}>
                 <div className="jd-billing-record-line">
-                  <strong>{isCreditInvoice(invoice) ? "Specialist credit" : "Invoice"} · {dateTime(invoice.issued_at || invoice.period_start)}</strong>
+                  <strong>{isCreditInvoice(invoice) ? (String(invoice.invoice_number || "").startsWith("JDW-") ? "Work credits" : "Specialist credit") : "Invoice"} · {dateTime(invoice.issued_at || invoice.period_start)}</strong>
                   <strong className="jd-billing-record-amount">{moneyInNaira(invoice.total_minor, invoice.currency)}</strong>
                 </div>
                 <div className="jd-billing-record-meta">
                   <span className={`jd-billing-record-state${invoice.status === "paid" ? " is-done" : ""}`}>{invoice.status === "paid" ? <CircleCheck size={14} aria-hidden="true"/> : <CircleAlert size={14} aria-hidden="true"/>}{INVOICE_WORDS[invoice.status] || "Unknown"}</span>
-                  {isCreditInvoice(invoice) ? <span>Added to your specialist credit</span> : <span>Covers {dateTime(invoice.period_start)} – {dateTime(invoice.period_end)}</span>}
+                  {isCreditInvoice(invoice) ? <span>Added to your work credits</span> : <span>Covers {dateTime(invoice.period_start)} – {dateTime(invoice.period_end)}</span>}
                   {Number(invoice.paid_minor) !== Number(invoice.total_minor) && <span>Paid {moneyInNaira(invoice.paid_minor, invoice.currency)}</span>}
                 </div>
                 <code className="jd-billing-ref">{invoice.invoice_number}</code>
@@ -615,7 +646,7 @@ export function BillingPage({ ctx }) {
               const state = paymentState(payment);
               return <li className="jd-billing-record" key={payment.id}>
                 <div className="jd-billing-record-line">
-                  <strong>{payment.purpose === "specialist_credit" ? "Specialist credit" : payment.plan_key ? planLabel(payment.plan_key, payment.period_months) : "Legacy monthly"}</strong>
+                  <strong>{payment.purpose === "work_credit" ? "Work credits" : payment.purpose === "specialist_credit" ? "Specialist credit" : payment.plan_key ? planLabel(payment.plan_key, payment.period_months) : "Legacy monthly"}</strong>
                   <strong className="jd-billing-record-amount">{moneyInNaira(payment.amount_minor, payment.currency)}</strong>
                 </div>
                 <div className="jd-billing-record-meta">

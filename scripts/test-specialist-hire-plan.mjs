@@ -287,4 +287,6 @@ test('a hire waiting for specialist credit says so and how to carry on', () => {
   const waiting = hire({waiting_reason: 'credit_low', next_run_at: new Date(2026, 11, 12, 21, 10).toISOString()});
   assert.deepEqual(hireStatus(waiting, now), {tone: 'attention', label: 'Waiting for credit',
     detail: 'Its next report needs ₦500 of specialist credit. Top up in Billing and it carries on by itself.'});
+  const work = hire({waiting_reason: 'credit_low', work_credit: { included_remaining: 0, purchased_available: 0 }});
+  assert.equal(hireStatus(work, now).detail, 'Its next round needs 1 work credit. Top up in Billing and it carries on by itself.');
 });

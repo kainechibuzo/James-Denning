@@ -36,6 +36,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261124135133_jd_commercial_billing.sql",
   "supabase/migrations/20261126082931_jd_billing_payment_finalization.sql",
   "supabase/migrations/20261201120000_jd_builder_ngn_plans.sql",
+  "supabase/migrations/20261213120000_jd_work_credit_ledger.sql",
 ];
 
 // ---------------------------------------------------------------- fixtures ---
@@ -312,7 +313,7 @@ test("failed and abandoned payments mark the payment failed and grant nothing", 
 
 test("an unknown reference from the redirect is rejected without a provider call finalising", async () => {
   const paystack = createPaystackDouble();
-  await paystack.initialize({ reference: "JDBUNKNOWNREF1", amount: 7990000, currency: "NGN" });
+  await paystack.initialize({ reference: "JDBUNKNOWNREF1", amount: 2_790_000, currency: "NGN" });
   paystack.settle("JDBUNKNOWNREF1", "success");
   const [payment] = await rows("select * from public.jd_billing_payments where provider_reference='JDBUNKNOWNREF1'");
   assert.equal(payment, undefined, "no local record exists for this workspace");
@@ -400,7 +401,7 @@ test("a webhook for the wrong amount is rejected, not finalised", async () => {
     plan, email: "owner@example.com", reference, requestId: id(922),
     callbackUrl: "https://app.example.com/", workspaceId: TENANT,
   }));
-  const transaction = paystack.settle(reference, "success", { amount: 5490000 });
+  const transaction = paystack.settle(reference, "success", { amount: 1_890_000 });
   const body = { event: "charge.success", data: transaction };
   const signature = await signWebhook(body);
   await assert.rejects(deliverWebhook({ paystack, body, signature, secret: WEBHOOK_SECRET }), /paid amount does not match/);
@@ -432,7 +433,7 @@ test("a second purchase extends from the existing expiry (three months then two 
 
   const [sub] = await rows("select plan_key_v2,period_months,amount_minor,currency from public.jd_billing_subscriptions where school_id=$1", [TENANT]);
   assert.equal(sub.plan_key_v2, "builder_2m");
-  assert.equal(Number(sub.amount_minor), 5490000);
+  assert.equal(Number(sub.amount_minor), 1_890_000);
   assert.equal(sub.currency, "NGN");
   const [invoices] = await rows("select count(*)::int as n from public.jd_billing_invoices where school_id=$1", [TENANT]);
   assert.equal(invoices.n, 2, "each purchase produces its own invoice");
@@ -498,7 +499,7 @@ test("tenant isolation holds across the whole acceptance flow", async () => {
   // Finalising under the other tenant must not find this payment.
   await assert.rejects(
     rows(`select public.jd_billing_finalize_payment($1::uuid,$2::text,$3::bigint,$4::text,$5::timestamptz,$6::text,$7::uuid,$8::uuid) as result`,
-      [OTHER_TENANT, reference, 7990000, "NGN", "2026-12-01T10:00:00Z", null, OWNER, null]),
+      [OTHER_TENANT, reference, 2_790_000, "NGN", "2026-12-01T10:00:00Z", null, OWNER, null]),
     /not found/);
   const [otherSub] = await rows("select current_period_end from public.jd_billing_subscriptions where school_id=$1", [OTHER_TENANT]);
   assert.equal(otherSub.current_period_end, null);

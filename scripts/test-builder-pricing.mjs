@@ -23,10 +23,10 @@ import {
 } from "../src/config/billing.mjs";
 
 const EXPECTED = [
-  { planKey: "builder_1m", periodMonths: 1, amountMinor: 2_990_000, display: "₦29,900" },
-  { planKey: "builder_2m", periodMonths: 2, amountMinor: 5_490_000, display: "₦54,900" },
-  { planKey: "builder_3m", periodMonths: 3, amountMinor: 7_990_000, display: "₦79,900" },
-  { planKey: "builder_12m", periodMonths: 12, amountMinor: 28_990_000, display: "₦289,900" },
+  { planKey: "builder_1m", periodMonths: 1, amountMinor: 990_000, display: "₦9,900" },
+  { planKey: "builder_2m", periodMonths: 2, amountMinor: 1_890_000, display: "₦18,900" },
+  { planKey: "builder_3m", periodMonths: 3, amountMinor: 2_790_000, display: "₦27,900" },
+  { planKey: "builder_12m", periodMonths: 12, amountMinor: 9_990_000, display: "₦99,900" },
 ];
 
 test("exactly four Builder plans exist with the approved ids", () => {
@@ -56,17 +56,17 @@ test("the catalogue is NGN only", () => {
 
 test("monthly equivalent and savings are derived, never charged", () => {
   const one = findBuilderPlan("builder_1m");
-  assert.equal(one.monthlyEquivalentMinor, 2_990_000);
+  assert.equal(one.monthlyEquivalentMinor, 990_000);
   assert.equal(one.savingsMinor, 0);
   assert.equal(one.savingsPercent, 0);
 
   const three = findBuilderPlan("builder_3m");
-  assert.equal(three.monthlyEquivalentMinor, Math.round(7_990_000 / 3));
-  assert.equal(three.savingsMinor, 3 * BUILDER_MONTHLY_BASELINE_MINOR - 7_990_000);
+  assert.equal(three.monthlyEquivalentMinor, Math.round(2_790_000 / 3));
+  assert.equal(three.savingsMinor, 3 * BUILDER_MONTHLY_BASELINE_MINOR - 2_790_000);
   assert.ok(three.savingsPercent > 0);
 
   const twelve = findBuilderPlan("builder_12m");
-  assert.equal(twelve.savingsMinor, 12 * BUILDER_MONTHLY_BASELINE_MINOR - 28_990_000);
+  assert.equal(twelve.savingsMinor, 12 * BUILDER_MONTHLY_BASELINE_MINOR - 9_990_000);
   assert.ok(twelve.savingsPercent > three.savingsPercent, "longer plans save more");
 });
 
@@ -104,7 +104,7 @@ test("the browser catalogue mirror matches the server catalogue exactly", () => 
   assert.deepEqual(UI_PLANS.map(({ planKey, periodMonths, amountMinor, currency }) => ({ planKey, periodMonths, amountMinor, currency })),
     EXPECTED.map(({ planKey, periodMonths, amountMinor }) => ({ planKey, periodMonths, amountMinor, currency: "NGN" })));
   assert.equal(BILLING_CURRENCY, "NGN");
-  assert.equal(PLATFORM_PLAN.amountMinor, 7_990_000);
+  assert.equal(PLATFORM_PLAN.amountMinor, 2_790_000);
   assert.equal(PLATFORM_PLAN.interval, "one_time");
   assert.equal(PLATFORM_PLAN.recurring, false);
   assert.equal(BUILDER_DEFAULT_PLAN_KEY, "builder_3m");
@@ -138,13 +138,13 @@ test("live billing operations remain disabled until the release gates pass", () 
   });
 });
 
-test("the SQL catalogue in the migration matches the JavaScript catalogue", async () => {
-  const migration = await readFile(new URL("../supabase/migrations/20261201120000_jd_builder_ngn_plans.sql", import.meta.url), "utf8");
+test("the SQL catalogue in the work-credit migration matches the JavaScript catalogue", async () => {
+  const migration = await readFile(new URL("../supabase/migrations/20261213120000_jd_work_credit_ledger.sql", import.meta.url), "utf8");
   for (const plan of EXPECTED) {
     assert.match(migration, new RegExp(`when '${plan.planKey}'\\s+then ${plan.amountMinor}::bigint`));
-    assert.match(migration, new RegExp(`when '${plan.planKey}'\\s+then ${plan.periodMonths}::smallint`));
   }
-  // The database also enforces the amount for a stored plan key.
-  assert.match(migration, /jd_billing_payments_builder_plan_amount_check/);
-  assert.match(migration, /when 'builder_12m' then 28990000::bigint/);
+  assert.match(migration, /jd_builder_plan_amount_is_approved/);
+  assert.match(migration, /when 'builder_12m' then 28990000::bigint/, "historical amounts remain approved");
+  const original = await readFile(new URL("../supabase/migrations/20261201120000_jd_builder_ngn_plans.sql", import.meta.url), "utf8");
+  assert.match(original, /when 'builder_12m' then 28990000::bigint/);
 });

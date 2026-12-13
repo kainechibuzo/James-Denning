@@ -3,6 +3,7 @@ import { verifyPaystackWebhookSignature } from "../_shared/jd-paystack-webhook-c
 import { BUILDER_CURRENCY } from "../_shared/jd-builder-plans.mjs";
 import { BuilderCheckoutError, planForPayment, verifyTransaction } from "../_shared/jd-builder-checkout.mjs";
 import { creditPackForPayment, isCreditPayment } from "../_shared/jd-specialist-credit.mjs";
+import { isWorkCreditPayment, workCreditPackForPayment } from "../_shared/jd-work-credit-model.mjs";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -183,9 +184,11 @@ Deno.serve(async (req: Request) => {
       }
       // A specialist credit top-up must match its pack; a plan payment its plan.
       const topUp = isCreditPayment(payment);
+      const workTopUp = isWorkCreditPayment(payment);
       let plan = null;
       try {
-        if (topUp) creditPackForPayment(payment);
+        if (workTopUp) workCreditPackForPayment(payment);
+        else if (topUp) creditPackForPayment(payment);
         else plan = planForPayment(payment);
       } catch (error) {
         if (error instanceof BuilderCheckoutError) throw new Error(error.code);
@@ -218,9 +221,11 @@ Deno.serve(async (req: Request) => {
         p_actor_id: null,
         p_source_webhook_receipt_id: receiptId,
       };
-      const { data: finalised, error: finaliseError } = topUp
-        ? await db.rpc("jd_specialist_credit_finalize_topup", finaliseArgs)
-        : await db.rpc("jd_billing_finalize_payment", finaliseArgs);
+      const { data: finalised, error: finaliseError } = workTopUp
+        ? await db.rpc("jd_work_credit_finalize_topup", finaliseArgs)
+        : topUp
+          ? await db.rpc("jd_specialist_credit_finalize_topup", finaliseArgs)
+          : await db.rpc("jd_billing_finalize_payment", finaliseArgs);
       if (finaliseError || !finalised?.verified) throw new Error("billing_payment_finalisation_failed");
       await mark("processed");
       return json({
@@ -228,7 +233,7 @@ Deno.serve(async (req: Request) => {
         processed: true,
         reused: Boolean(finalised.reused),
         plan_key: finalised.plan_key ?? payment.plan_key ?? null,
-        purpose: topUp ? "specialist_credit" : "plan",
+        purpose: workTopUp ? "work_credit" : topUp ? "specialist_credit" : "plan",
         currency: payment.currency,
       });
     }

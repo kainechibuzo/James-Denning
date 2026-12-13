@@ -43,6 +43,14 @@ test("the pricing selector shows all four NGN plans with duration, total, monthl
   assert.match(page, /One-time payment · no auto-renewal/);
 });
 
+test("the billing page shows included work credits and top-up packs without client-supplied prices", () => {
+  assert.match(page, /MONTHLY_INCLUDED_WORK_CREDITS/);
+  assert.match(page, /WORK_CREDIT_PACKS/);
+  assert.match(page, /billing\.work_credit\.checkout/);
+  assert.match(page, /Work credits with your plan/);
+  assert.doesNotMatch(page, /PAYSTACK_SECRET_KEY/);
+});
+
 test("checkout sends only the selected planKey and never an amount, currency or duration", () => {
   assert.match(page, /action: "billing\.checkout\.create",\s*\n\s*requestId: crypto\.randomUUID\(\),\s*\n\s*planKey: selectedPlan\.planKey,/);
   const checkoutCall = page.slice(page.indexOf('action: "billing.checkout.create"'), page.indexOf('action: "billing.checkout.create"') + 200);

@@ -21,7 +21,7 @@ test('verify, reconciliation, and webhook validate payment purpose and route top
   assert.match(verify, /verifyTransaction\(\{ transaction: verifyResult.data/);
   const reconcile = billing.split('async function reconcilePendingCheckout')[1];
   assert.match(reconcile, /creditPackForPayment\(stalePayment\)/);
-  assert.match(reconcile, /purpose: staleTopUp \? "specialist_credit" : "plan"/);
+  assert.match(reconcile, /purpose: staleWorkTopUp \? "work_credit" : staleTopUp \? "specialist_credit" : "plan"/);
   assert.match(webhook, /verifyPaystackWebhookSignature/);
   assert.match(webhook, /creditPackForPayment\(payment\)/);
   assert.match(webhook, /verifyTransaction\(\{ transaction, payment, plan, reference: providerReference \}\)/);

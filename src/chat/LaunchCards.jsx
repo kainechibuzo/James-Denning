@@ -185,15 +185,21 @@ function LaunchManagerOffer({ launch, role, onOpenSpecialists }) {
       <div className="jd-agent-quote">
         {terms && (
           <div className="jd-agent-quote-figures">
-            <span>{formatCloudNaira(terms.price)} a report</span>
+            <span>{hiring?.work_credit ? "1 work credit a report" : `${formatCloudNaira(terms.price)} a report`}</span>
             <span>{terms.totalReports} reports: {parts} {parts === 1 ? "part" : "parts"}{parts >= 2 ? " and a final review" : ""}</span>
-            <span>Within {terms.durationDays} days · at most {formatCloudNaira(terms.totalAmountMinor)}</span>
+            <span>{hiring?.work_credit
+              ? `Within ${terms.durationDays} days · at most ${terms.totalReports} work credits`
+              : `Within ${terms.durationDays} days · at most ${formatCloudNaira(terms.totalAmountMinor)}`}</span>
           </div>
         )}
         {terms && !hired && !existing && (
           <p className="jd-agent-quote-note">
-            Each part is one report, up to {terms.reportsPerDay} a day; you pay only for reports delivered.
-            {charging ? " Approving holds the total from your specialist credit, and anything not used is released." : " Nothing is charged while charging is off."}
+            {hiring?.work_credit
+              ? (hiring.work_credit_charging_enabled === true
+                ? `Each part uses 1 work credit, up to ${terms.reportsPerDay} a day, from your included monthly allowance then any extra rounds you have bought.`
+                : `Each part uses 1 work credit, up to ${terms.reportsPerDay} a day. Builder includes 20 rounds each month. Nothing is charged while charging is off.`)
+              : <>Each part is one report, up to {terms.reportsPerDay} a day; you pay only for reports delivered.
+            {charging ? " Approving holds the total from your specialist credit, and anything not used is released." : " Nothing is charged while charging is off."}</>}
           </p>
         )}
         {state.loading && <p className="jd-specialist-status" role="status">Getting the quote…</p>}
@@ -209,7 +215,7 @@ function LaunchManagerOffer({ launch, role, onOpenSpecialists }) {
         <div className="jd-agent-recommendation-actions jd-specialist-actions">
           {terms && !block && !hired && !existing && (
             <button type="button" className="jd-specialist-primary-btn" disabled={busy} aria-busy={busy ? "true" : undefined} onClick={() => void approve()}>
-              {busy ? "Approving…" : `Approve up to ${formatCloudNaira(terms.totalAmountMinor)}`}
+              {busy ? "Approving…" : hiring?.work_credit ? `Approve up to ${terms.totalReports} work credits` : `Approve up to ${formatCloudNaira(terms.totalAmountMinor)}`}
             </button>
           )}
           {(hired || existing) && onOpenSpecialists && (

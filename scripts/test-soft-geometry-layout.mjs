@@ -349,7 +349,8 @@ try{for(const width of [360,393,1280]){
   await sheet.getByRole('radio',{name:'2 weeks'}).check();
   const cost=await sheet.locator('.jd-hire-cost').innerText();
   assert.match(cost,/Most it can cost: ₦2,000 a day \(up to 4 reports\) · ₦\d{2},\d{3} in total, until /,'the most it can use is shown before approval');
-  assert.match(cost,/Specialist work isn't charged yet/);
+  assert.match(cost,/Each round uses 1 work credit/);
+  assert.match(cost,/Specialist charging is switched off/);
   await sheet.locator('.jd-hire-cost').scrollIntoViewIfNeeded();
   await audit('specialists-hire-sheet');
   await sheet.getByRole('button',{name:'Approve schedule'}).click();

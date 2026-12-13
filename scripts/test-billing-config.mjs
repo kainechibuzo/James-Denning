@@ -5,15 +5,15 @@ import { BILLING_CURRENCY, PLATFORM_PLAN, EMPLOYEE_USAGE_PRICE, BILLING_RELEASE,
 test("platform subscription defaults are prepaid NGN Builder plans", () => {
   assert.equal(BILLING_CURRENCY, "NGN");
   assert.equal(PLATFORM_PLAN.key, "builder_3m");
-  assert.equal(PLATFORM_PLAN.amountMinor, 7_990_000);
+  assert.equal(PLATFORM_PLAN.amountMinor, 2_790_000);
   assert.equal(PLATFORM_PLAN.interval, "one_time");
   assert.equal(PLATFORM_PLAN.recurring, false);
   assert.equal(PLATFORM_PLAN.trialDays, 3);
   assert.deepEqual(BUILDER_PLANS.map((plan) => [plan.planKey, plan.amountMinor, plan.periodMonths]), [
-    ["builder_1m", 2_990_000, 1],
-    ["builder_2m", 5_490_000, 2],
-    ["builder_3m", 7_990_000, 3],
-    ["builder_12m", 28_990_000, 12],
+    ["builder_1m", 990_000, 1],
+    ["builder_2m", 1_890_000, 2],
+    ["builder_3m", 2_790_000, 3],
+    ["builder_12m", 9_990_000, 12],
   ]);
 });
 

@@ -425,7 +425,7 @@ export function hireStatus(hire, now = new Date()) {
     }
     if (hire.waiting_reason === "daily_cap_reached") return { tone: "waiting", label: "Daily cap reached", detail: `Resumes ${formatWhen(hire.next_run_at, now)}` };
     if (hire.waiting_reason === "credit_approval_required") return { tone: "attention", label: "New approval needed", detail: "This hire was approved before paid reports started. Stop it and approve a new hire to continue at the per-report price." };
-    if (hire.waiting_reason === "credit_low") return { tone: "attention", label: "Waiting for credit", detail: "Its next report needs ₦500 of specialist credit. Top up in Billing and it carries on by itself." };
+    if (hire.waiting_reason === "credit_low") return { tone: "attention", label: "Waiting for credit", detail: hire.work_credit ? "Its next round needs 1 work credit. Top up in Billing and it carries on by itself." : "Its next report needs ₦500 of specialist credit. Top up in Billing and it carries on by itself." };
     if (hire.waiting_reason === "capacity_busy") return { tone: "waiting", label: "Waiting for agent time", detail: `Other specialists are using the workspace's limit. Tries again ${formatWhen(hire.next_run_at, now)}.` };
     if (hire.waiting_reason === "retry_after_error") return { tone: "attention", label: "Retrying soon", detail: `The last attempt to start a round failed. Tries again ${formatWhen(hire.next_run_at, now)}.` };
     if (!last) return { tone: "scheduled", label: "Starting", detail: plan ? `Part 1 of ${plan.total} is about to start.` : "The first round is about to start." };
