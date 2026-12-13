@@ -21,13 +21,17 @@ export const CADENCE_OPTIONS = Object.freeze([
   { id: "daily", label: "Daily", seconds: 86400, every: "Every day" },
   { id: "weekly", label: "Weekly", seconds: 604800, every: "Every week" },
 ]);
-export const ROUND_OPTIONS = Object.freeze([900, 1800, 3600, 7200]);
+// Hire create still requires 300–14400 seconds (HIRE_ROUND_MIN_SECONDS). Work
+// always stops at SPECIALIST_WORK_SECONDS_MAX (~75s); 300 is the smallest
+// allocation the database will store, not how long a round works.
+export const HIRE_ROUND_SECONDS = 300;
+export const ROUND_OPTIONS = Object.freeze([HIRE_ROUND_SECONDS]);
 export const DAILY_CAP_OPTIONS = Object.freeze([3600, 7200, 14400, 28800, 86400]);
 // Each round is one report, so a daily cap is a number of reports a day: the
 // server takes that many rounds' time and reads it back the same way
 // (jd_specialist_hire_reports_per_day).
 export const REPORTS_PER_DAY_OPTIONS = Object.freeze([1, 2, 4, 8, 16]);
-/** The sheet's default: 30-minute rounds within 4 hours a day, up to 8 reports. */
+/** The sheet's default: up to 8 reports a day. Work credits still pace 2/hour, 4/day. */
 export const DEFAULT_REPORTS_PER_DAY = 8;
 // The most rounds a schedule can run in a day; continuous work runs back to back.
 const ROUNDS_PER_DAY = Object.freeze({ once: 1, hourly: 24, every_6_hours: 4, daily: 1, weekly: 1, continuous: Infinity });
@@ -35,7 +39,12 @@ export const roundsPerDayFor = (cadence) => ROUNDS_PER_DAY[cadence] ?? 1;
 /** Only a schedule that can run more than one round a day has reports a day to choose. */
 export const choosesReportsPerDay = (cadence) => roundsPerDayFor(cadence) > 1;
 export const DURATION_OPTIONS = Object.freeze([1, 3, 7, 14, 30, 90]);
-export const DEFAULTS = Object.freeze({ cadence: "daily", roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7 });
+export const DEFAULTS = Object.freeze({
+  cadence: "daily",
+  roundSeconds: HIRE_ROUND_SECONDS,
+  dailyCapSeconds: HIRE_ROUND_SECONDS * DEFAULT_REPORTS_PER_DAY,
+  durationDays: 7,
+});
 
 /**
  * The schedules this workspace can approve. Continuous hires need the server
@@ -69,10 +78,8 @@ export function planPreview(role) {
   return `The plan: its ${parts.length} standard parts (${shown}${parts.length > 3 ? ", …" : ""}), or number your own in the brief (1. …, 2. …).`;
 }
 
-// The hire sheet's note under "Cap per round". A round's specialist work
-// stops after about 75 seconds whatever the cap (specialistWorkLimitSeconds),
-// so the cap bounds spending; it is not how long a round works.
-export const ROUND_CAP_NOTE = `The longest one round may run, not how long it works: a round's work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds. Each round is one report.`;
+// Shown on the hire sheet: a round is one short report, not a 15–120 minute job.
+export const ROUND_CAP_NOTE = `Each round is one report, about ${SPECIALIST_WORK_SECONDS_MAX} seconds of work. Deeper work takes more rounds.`;
 export { SPECIALIST_WORK_SECONDS_MAX };
 
 /** What each specialist is good for, with a ready-to-edit example brief. */
@@ -202,10 +209,13 @@ export function hireMaximum({ cadence, roundSeconds, dailyCapSeconds, durationDa
   };
 }
 
-/** Round lengths the workspace's agent-time limit allows. */
+/** The stored round length, if the workspace's agent-time limit allows it. */
 export function roundOptions(ceilingSeconds = 3600) {
-  const allowed = ROUND_OPTIONS.filter((seconds) => seconds <= Number(ceilingSeconds || 3600));
-  return allowed.length ? allowed : [Math.max(300, Math.min(Number(ceilingSeconds || 3600), 900))];
+  const ceiling = Number(ceilingSeconds || 3600);
+  if (HIRE_ROUND_SECONDS <= ceiling) return [HIRE_ROUND_SECONDS];
+  // Below the stored hire floor the workspace cannot hire; still one value so
+  // the sheet has something to send (the server rejects it).
+  return [HIRE_ROUND_SECONDS];
 }
 
 /** Reports a day on offer with rounds of this length: each is that many rounds' time, at most a day. */
@@ -309,22 +319,21 @@ export function scheduleSummary(hire) {
 }
 
 /**
- * What a hire may use and what today has used: "Used today: 52 s · caps:
- * 30 min a round, 4 hours a day". The caps bound spending, not working time:
- * a round's specialist work stops after about 75 seconds (it once read "up to
- * 15 min a round" beside a 3-second round). While a round works its whole cap
- * is held for it, so today's use waits until the round settles.
+ * What a hire may use and what today has used. A round is one report (~75
+ * seconds of work); the stored round_seconds value is not shown as working
+ * time (it once read "up to 15 min a round" beside a 3-second round). While a
+ * round works its whole stored allocation is held, so today's use waits until
+ * the round settles.
  */
 export function limitsSummary(hire) {
   if (!hire) return "";
-  const round = formatDuration(hire.round_seconds);
-  if (hire.cadence === "once") return `Cap: ${round}`;
+  if (hire.cadence === "once") return `One report · about ${SPECIALIST_WORK_SECONDS_MAX} seconds of work`;
   // Priced per report: the daily cap reads as reports a day, never more than
   // the schedule has rounds (a daily or weekly hire makes one report a round).
   const perDay = Number.isInteger(hire.max_reports_per_day) ? hire.max_reports_per_day : reportsPerDay(hire.round_seconds, hire.daily_cap_seconds);
   const reports = hire.cadence === "weekly" ? "1 report a week" : hire.cadence === "daily" ? "1 report a day"
     : `up to ${reportCount(Math.min(perDay, roundsPerDayFor(hire.cadence)))} a day`;
-  const caps = `${reports}, ${round} a round`;
+  const caps = `${reports}, one report a round`;
   if (isWorking(hire)) return `Caps: ${caps}`;
   if (Number.isInteger(hire.reports_today)) {
     return `Today: ${hire.reports_today ? reportCount(hire.reports_today) : "no reports yet"} · caps: ${caps}`;

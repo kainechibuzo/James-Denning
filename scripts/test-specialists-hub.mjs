@@ -170,7 +170,7 @@ test("a failed approval shows the server's reason and a retry reuses its request
     const creates = calls.filter((c) => c.action === "agent.hire.create");
     assert.equal(creates.length, 2);
     assert.equal(creates[1].requestId, creates[0].requestId, "retrying the same approval reuses its request identifier");
-    assert.deepEqual([creates[0].cadence, creates[0].specialist, creates[0].roundSeconds, creates[0].dailyCapSeconds], ["weekly", "finance_analyst", 1800, 14400]);
+    assert.deepEqual([creates[0].cadence, creates[0].specialist, creates[0].roundSeconds, creates[0].dailyCapSeconds], ["weekly", "finance_analyst", 300, 2400]);
     act(() => { textarea.value = "Update our cash-flow forecast every week from the latest figures."; Simulate.change(textarea); });
     await act(async () => { Simulate.submit(document.querySelector(".jd-hire-sheet")); });
     await flush();
@@ -446,7 +446,7 @@ test("continuous work is offered only when both halves are live; then it is the 
       await act(async () => { Simulate.submit(sheet); });
       await flush();
       const [created] = later.filter((c) => c.action === "agent.hire.create");
-      assert.deepEqual([created.cadence, created.specialist, created.dailyCapSeconds, typeof created.endsAt], ["continuous", "software_engineer", 14400, "string"]);
+      assert.deepEqual([created.cadence, created.specialist, created.roundSeconds, created.dailyCapSeconds, typeof created.endsAt], ["continuous", "software_engineer", 300, 2400, "string"]);
       assert.equal("plan" in created, false, "the server writes the plan, not the page");
     } finally { next.cleanup(); }
     assert.equal(calls.filter((c) => c.action === "agent.hire.create").length, 0);
@@ -564,8 +564,8 @@ test("the hire sheet prices reports, keeps reports a day across round lengths, a
     assert.match(cost(), /Your credit has ₦5,000 free, less than this cap/, "₦5,000 can't cover ₦32,000");
     act(() => Simulate.click(byText(".jd-hire-cost button", "Top up in Billing")));
     assert.deepEqual(opened, ["billing"], "the link opens Billing");
-    // A shorter round keeps 8 reports a day (not 16), so the price a day stays the same.
-    act(() => Simulate.change(sheet.querySelector('input[name="jd-hire-round"][value="900"]'), { target: { checked: true } }));
+    assert.equal(sheet.querySelector('input[name="jd-hire-round"]'), null, "there is no fake minute-cap picker");
+    assert.match(sheet.textContent, /Each round is one report, about 75 seconds of work/);
     assert.equal(sheet.querySelector('input[name="jd-hire-cap"]:checked').closest("label").textContent, "Up to 8 reports");
     assert.match(cost(), /₦4,000 a day \(up to 8 reports\)/);
     // One report a day for a week fits the credit.
@@ -580,6 +580,6 @@ test("the hire sheet prices reports, keeps reports a day across round lengths, a
     await act(async () => { Simulate.submit(sheet); });
     await flush();
     const [created] = calls.filter((c) => c.action === "agent.hire.create");
-    assert.deepEqual([created.cadence, created.roundSeconds, created.dailyCapSeconds], ["every_6_hours", 900, 900], "one report a day of 15-minute rounds");
+    assert.deepEqual([created.cadence, created.roundSeconds, created.dailyCapSeconds], ["every_6_hours", 300, 300], "one report a day");
   } finally { env.cleanup(); }
 });

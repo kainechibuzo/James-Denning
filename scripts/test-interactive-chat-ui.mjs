@@ -187,12 +187,11 @@ test("StructuredResponse renders tactile multi-choice cards, recommended pills, 
   }
 });
 
-test("SpecialistSelectorCard offers one optional deep-dive, lets the user change specialist and time, and runs only after an approved server quote", async () => {
+test("SpecialistSelectorCard offers one optional deep-dive, lets the user change specialist, and runs only after an approved server quote", async () => {
   const { root, cleanup } = setupDom();
   const quotes = [];
   const decisions = [];
   const teamPlans = [];
-  let duration = 1800;
   let dismissed = false;
 
   try {
@@ -206,10 +205,6 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
               name: "Frontend Developer",
               mode: "team",
               task: "Build and launch our SaaS dashboard",
-            },
-            duration,
-            onDurationChange: (next) => {
-              duration = next;
             },
             onRequestQuote: (target) => quotes.push(target),
             onDecideProposal: (proposal, decision) => decisions.push([proposal.proposal_id, decision]),
@@ -227,28 +222,26 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     assert.match(text, /Go deeper with a Frontend Developer Agent/);
     assert.match(text, /the app's screens, components, states, offline support and starter code/);
     assert.doesNotMatch(text, /architecture|data model/, "the frontend offer promises frontend work, not backend design");
-    // The time is a cap and the flat report price is shown before quoting.
-    assert.match(text, /30 mins cap/);
+    assert.match(text, /about 75 seconds of work/);
     assert.match(text, /1 work credit a report/);
-    assert.doesNotMatch(text, /Up to \d/);
+    assert.doesNotMatch(text, /Up to \d|mins cap|Time cap/);
     // The heavy team roster and legal-sounding disclaimers are gone.
     assert.doesNotMatch(text, /Recommended Specialist Teams|Server-verified|indicative default|planning previews only/);
     assert.equal(document.querySelector('select[aria-label="Choose single specialist agent"]'), null, "options stay folded until asked for");
 
     const button = (label) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label));
-    await act(async () => button("Change specialist or time").click());
+    await act(async () => button("Change specialist").click());
     const agentSelect = document.querySelector('select[aria-label="Choose single specialist agent"]');
-    const timeSelect = document.querySelector('select[aria-label="Time cap"]');
-    assert.ok(agentSelect && timeSelect);
+    assert.ok(agentSelect);
+    assert.equal(document.querySelector('select[aria-label="Time cap"]'), null, "there is no fake minute-cap picker");
     await act(async () => {
       Simulate.change(agentSelect, { target: { value: "finance_analyst" } });
-      Simulate.change(timeSelect, { target: { value: "900" } });
     });
-    assert.equal(duration, 900);
 
     await act(async () => button("Get exact quote").click());
     assert.equal(quotes.length, 1);
     assert.equal(quotes[0].id, "finance_analyst");
+    assert.equal(quotes[0].seconds, 75);
     // The quote carries a complete brief aimed at the chosen specialist,
     // ending with the numbered deliverables its report is checked against.
     assert.equal(quotes[0].task, "A cash-flow forecast, unit economics and break-even point for: Build and launch our SaaS dashboard. Deliver: 1) Assumptions; 2) Unit economics; 3) 12-month cash-flow forecast; 4) Break-even point; 5) Sensitivity; 6) Funding need and runway.");
@@ -275,11 +268,10 @@ test("SpecialistSelectorCard offers one optional deep-dive, lets the user change
     });
     const quoteText = document.body.textContent;
     assert.match(quoteText, /Finance & Forecast Analyst: your quote/);
-    // A 15-minute approval is a spending cap: the quote never reads as 15 minutes of work.
-    assert.match(quoteText, /15 min cap/);
+    assert.match(quoteText, /about 75 seconds of work/);
     assert.match(quoteText, /At most ₦375/);
-    assert.match(quoteText, /This is a cap, not working time: the specialist's work stops after about 75 seconds, and only the time it uses counts\. Specialist time isn't charged yet\./);
-    assert.doesNotMatch(quoteText, /Up to 15 min|stops automatically at 15 minutes/);
+    assert.match(quoteText, /One report, about 75 seconds of work\. Specialist time isn't charged yet\./);
+    assert.doesNotMatch(quoteText, /15 min cap|Up to 15 min|stops automatically at 15 minutes/);
     await act(async () => button("Approve & run").click());
     assert.deepEqual(decisions, [["prop-1", "approve"]]);
 
@@ -318,7 +310,7 @@ test("a failed approved specialist run offers the same specialist, task and time
   const offer = specialistRetryOffer(approved());
   assert.equal(offer.id, "software_engineer");
   assert.equal(offer.exactTask, task);
-  assert.equal(offer.seconds, 1800);
+  assert.equal(offer.seconds, 75);
   assert.equal(offer.retry, true);
   assert.equal(specialistRetryOffer(approved("Standing assignment: round 3\n")), null, "a standing hire retries on its own schedule");
   assert.equal(specialistRetryOffer("Research the EV market in Nigeria"), null, "ordinary prompts have their own Retry button");
@@ -342,7 +334,7 @@ test("a failed approved specialist run offers the same specialist, task and time
     assert.doesNotMatch(text, /Go deeper|second pass/);
     assert.equal(document.querySelector("section").getAttribute("aria-label"), "Try the specialist again");
     await act(async () => button("Get a new quote").click());
-    assert.deepEqual(quotes, [{ id: "software_engineer", name: "Frontend Developer", task, seconds: 1800 }], "the exact approved task and time, re-quoted");
+    assert.deepEqual(quotes, [{ id: "software_engineer", name: "Frontend Developer", task, seconds: 75 }], "the exact approved task, re-quoted as one short report");
 
     // If the specialist had started, the card doesn't claim no time was used.
     await render({ id: "msg-failed-later", toolEvents: [{ name: "delegate_to_specialist_agent", status: "failed" }] });

@@ -132,7 +132,8 @@ try{
   const text=await page.locator('.jd-thread').innerText();
   assert.doesNotMatch(text,/provider configuration/,'the stale stored sentence is not shown');
   assert.match(text,/JD\u2019s AI service turned this request down, so nothing was done/);
-  assert.match(text,/Approved: Frontend Developer Agent · 30 min cap/);
+  assert.match(text,/Approved: Frontend Developer Agent/);
+  assert.doesNotMatch(text,/30 min cap/);
   assert.match(await retry.innerText(),/Try the Frontend Developer Agent again[\s\S]*no specialist time was used/);
   const fits=await retry.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth;});
   assert.ok(fits,`retry card fits at ${width}px`);
@@ -142,7 +143,7 @@ try{
   await page.getByText('Frontend Developer Agent: your quote').waitFor();
   assert.equal(await page.getByRole('button',{name:'Approve & run'}).count(),1,'the new quote waits for approval');
   const [quote]=await page.evaluate(()=>window.__quoteBodies);
-  assert.deepEqual({specialist:quote.specialist,task:quote.task,seconds:quote.seconds,spendCapSeconds:quote.spendCapSeconds,confirm:quote.confirm},{specialist:'software_engineer',task:approvedTask,seconds:1800,spendCapSeconds:1800,confirm:true},'the exact approved task and time are re-quoted');
+  assert.deepEqual({specialist:quote.specialist,task:quote.task,seconds:quote.seconds,spendCapSeconds:quote.spendCapSeconds,confirm:quote.confirm},{specialist:'software_engineer',task:approvedTask,seconds:75,spendCapSeconds:75,confirm:true},'the exact approved task is re-quoted as one short report');
   assert.equal(errors.length,0,JSON.stringify(errors));
   console.log(`Failed specialist retry ${width}x${height}: PASS`);await page.close();
  }

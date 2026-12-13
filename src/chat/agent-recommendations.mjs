@@ -347,7 +347,6 @@ export function describeControlPrompt(content) {
   if (!match) return null;
   if (match.kind === "approved_specialist") {
     const role = (text.match(/\nSpecialist:\s*([a-z_]+)/) || [])[1] || "";
-    const minutes = (text.match(/\nApproved allocation:\s*(\d+)\s*minutes/) || [])[1] || "";
     // Rounds of a standing hire (Specialists page) carry their round number;
     // a continuous hire's also say which part of its plan they work on.
     const round = (text.match(/\nStanding assignment: round (\d+)/) || [])[1] || "";
@@ -356,8 +355,7 @@ export function describeControlPrompt(content) {
     const spec = SPECIALISTS.find((entry) => entry.id === role);
     const label = spec ? spec.displayLabel : role ? role.replaceAll("_", " ") : "Specialist";
     const step = plan || (round ? `round ${round}` : "");
-    // The approved minutes are a spending cap, not how long it works.
-    return { kind: match.kind, label: `Approved: ${label}${step ? ` · ${step}` : ""}${minutes ? ` · ${minutes} min cap` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
+    return { kind: match.kind, label: `Approved: ${label}${step ? ` · ${step}` : ""}`, detail: task, ...(round ? { round: Number(round) } : {}) };
   }
   if (match.kind === "build_business") {
     const name = ((text.match(/\nBusiness: ([^\n]{1,140})/) || [])[1] || "").trim();
@@ -373,7 +371,6 @@ export const isControlPrompt = (content) => describeControlPrompt(content) !== n
 // specialist, task and time. Its approval was used up by the run that failed,
 // so nothing starts again without a new approval. Rounds of a standing hire
 // retry on their own schedule and get no one-off offer.
-const RETRY_ALLOCATIONS = [900, 1800, 3600, 7200];
 export function specialistRetryOffer(content) {
   const control = describeControlPrompt(content);
   if (!control || control.kind !== "approved_specialist" || control.round) return null;
@@ -382,10 +379,9 @@ export function specialistRetryOffer(content) {
   const task = String(control.detail || "").trim();
   // The server quotes briefs of 20 to 5,000 characters; it quoted this one before.
   if (!spec || task.length < 20 || task.length > 5000) return null;
-  const seconds = Number((text.match(/\nApproved allocation:\s*(\d+)\s*minutes/) || [])[1] || 0) * 60;
   return {
     id: spec.id, name: spec.name, displayLabel: spec.displayLabel, mode: "single",
-    task, exactTask: task, objective: task, seconds: RETRY_ALLOCATIONS.includes(seconds) ? seconds : 1800, retry: true,
+    task, exactTask: task, objective: task, seconds: SPECIALIST_WORK_SECONDS_MAX, retry: true,
   };
 }
 
