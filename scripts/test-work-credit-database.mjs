@@ -17,6 +17,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261126082931_jd_billing_payment_finalization.sql",
   "supabase/migrations/20261201120000_jd_builder_ngn_plans.sql",
   "supabase/migrations/20261213120000_jd_work_credit_ledger.sql",
+  "supabase/migrations/20261213140000_jd_work_credit_rate_limit.sql",
 ];
 
 async function run(fn) {
@@ -146,6 +147,32 @@ test("app roles cannot execute the ledger", async () => {
   assert.equal(privileges.auth_read, false);
   assert.equal(privileges.service_execute, true);
   assert.equal(privileges.auth_execute, false);
+});
+
+test("work credits are paced two an hour and four a day", async () => {
+  await run(() => db.query(
+    `insert into public.jd_work_credit_accounts(school_id, purchased_balance) values ($1, 10)
+     on conflict (school_id) do update set purchased_balance = 10`,
+    [tenant],
+  ));
+  const hold = (n) => one(
+    `select public.jd_work_credit_reserve($1::uuid, $2::uuid, 1) as v`,
+    [tenant, id(400 + n)],
+  );
+  assert.equal((await hold(1)).v.status, "held");
+  assert.equal((await hold(2)).v.status, "held");
+  await assert.rejects(() => hold(3), (error) => error.code === "JD429" && /hour/.test(error.message));
+  await run(() => db.query(
+    `update public.jd_work_credit_reservations set created_at = clock_timestamp() - interval '2 hours' where school_id = $1`,
+    [tenant],
+  ));
+  assert.equal((await hold(3)).v.status, "held");
+  assert.equal((await hold(4)).v.status, "held");
+  await assert.rejects(() => hold(5), (error) => error.code === "JD429" && /day/.test(error.message));
+  const state = (await one(`select public.jd_work_credit_state($1::uuid) as v`, [tenant])).v;
+  assert.equal(state.max_credits_per_hour, 2);
+  assert.equal(state.max_credits_per_day, 4);
+  assert.equal(state.used_today, 4);
 });
 
 test("the charging-on migration turns work-credit charging on and leaves it on", async () => {

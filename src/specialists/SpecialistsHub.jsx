@@ -5,7 +5,7 @@ import { useConfirm } from "../contexts/confirm.jsx";
 import {
   CONTINUOUS_COST_NOTE, CONTINUOUS_NOTE, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, ROUND_CAP_NOTE, SPECIALIST_WORK_SECONDS_MAX, WORK_MAX,
   DEFAULT_REPORTS_PER_DAY, addWorkRequest, cadenceOptions, choosesReportsPerDay, continuousPlanFor, dailyCapFor, defaultCadence, deviceTimezone, reportCount, reportsPerDay, reportsPerDayOptions, roundsPerDayFor,
-  formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRequest, hireStatus,
+  formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRecoveryAction, hireRequest, hireStatus,
   hiringUnavailableNotice, isWorking, limitsSummary, planPreview, planState, planSummary, rosterEntry, roundOptions, scheduleSummary, validateBrief, validateWork,
 } from "./hire-plan.mjs";
 import {
@@ -19,6 +19,9 @@ import "./specialists.css";
 // While a round or run is working (or a first round is starting) the page
 // refreshes itself.
 const POLL_MS = 15000;
+// Waiting reasons that clear themselves (a top-up, capacity, or the previous
+// round ending). The page refreshes so the card can change without a reload.
+const WAITING_CLEARS = new Set(["credit_low", "retry_after_error", "capacity_busy", "previous_round_running", "rate_limited"]);
 
 const newRequestId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
   ? crypto.randomUUID()
@@ -128,6 +131,7 @@ function HireCard({ hire, onOpenChat, onChange, onAddWork, busy }) {
   const status = hireStatus(hire);
   const limits = limitsSummary(hire);
   const actions = hireActions(hire);
+  const recovery = hireRecoveryAction(hire);
   const label = entry?.label || hire.specialist_role;
   const [adding, setAdding] = useState(false);
   return (
@@ -148,12 +152,17 @@ function HireCard({ hire, onOpenChat, onChange, onAddWork, busy }) {
         <AddWorkForm hire={hire} label={label} onCancel={() => setAdding(false)}
           onSubmit={async (work) => { await onAddWork(hire, work); setAdding(false); }} />
       )}
-      {(hire.conversation_id || actions.length > 0) && (
+      {(hire.conversation_id || actions.length > 0 || recovery) && (
         <div className="jd-hire-actions">
           {hire.conversation_id && (
-            <button type="button" className="jd-hire-btn is-primary" onClick={() => onOpenChat?.({ id: hire.conversation_id, business_id: hire.business_id })}
+            <button type="button" className={`jd-hire-btn${recovery ? "" : " is-primary"}`} onClick={() => onOpenChat?.({ id: hire.conversation_id, business_id: hire.business_id })}
               aria-label={`Open ${label}'s chat`}>
               <MessageSquare size={15} aria-hidden="true" /> <span>Open chat</span>
+            </button>
+          )}
+          {recovery === "topup" && (
+            <button type="button" className="jd-hire-btn is-primary" onClick={openBilling} aria-label={`Top up work credits for ${label}`}>
+              Top up in Billing
             </button>
           )}
           {actions.includes("add_work") && !adding && (
@@ -167,7 +176,7 @@ function HireCard({ hire, onOpenChat, onChange, onAddWork, busy }) {
             </button>
           )}
           {actions.includes("resume") && (
-            <button type="button" className="jd-hire-btn" disabled={busy} onClick={() => onChange(hire, "resume")} aria-label={`Resume ${label}`}>
+            <button type="button" className={`jd-hire-btn${recovery === "resume" ? " is-primary" : ""}`} disabled={busy} onClick={() => onChange(hire, "resume")} aria-label={`Resume ${label}`}>
               <Play size={15} aria-hidden="true" /> <span>Resume</span>
             </button>
           )}
@@ -446,8 +455,8 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
                   : <>It costs <strong>{formatNaira(maximum.totalAmountMinor)}</strong> for one report</>}
           </p>
           <p>{(hiring?.work_credit_charging_enabled ?? hiring?.charging_enabled) === true
-            ? "Each round uses 1 work credit from your included monthly allowance, then any extra rounds you have bought."
-            : "Each round uses 1 work credit. Builder includes 20 rounds each month. Specialist charging is switched off, so nothing is taken yet."}</p>
+            ? "Each round uses 1 work credit from your included monthly allowance, then any extra rounds you have bought. Rounds are paced (2 an hour, 4 a day) so a month's work cannot run in one go."
+            : "Each round uses 1 work credit. Builder includes 20 rounds each month. Rounds are paced (2 an hour, 4 a day). Specialist charging is switched off, so nothing is taken yet."}</p>
           {creditShort && (
             <p className="jd-hire-note">
               Your credit has {formatNaira(creditFree)} free, less than this cap.{" "}
@@ -497,7 +506,7 @@ export function SpecialistsHub({ businesses = [], activeBusinessId = null, onOpe
 
   useEffect(() => { void load(); }, [load]);
   // A continuous hire between parts is moving too: its next part starts within a minute.
-  const live = hires.some((hire) => isWorking(hire) || (hire.status === "active" && (!hire.last_round || (hire.cadence === "continuous" && !hire.waiting_reason))))
+  const live = hires.some((hire) => isWorking(hire) || (hire.status === "active" && (!hire.last_round || WAITING_CLEARS.has(hire.waiting_reason) || (hire.cadence === "continuous" && !hire.waiting_reason))))
     || Boolean(runs?.some(isActiveRun));
   useEffect(() => {
     if (!live) return undefined;

@@ -16,7 +16,7 @@ more time.
 | `builder_3m` | 3 months | ₦27,900 | `2790000` | 60 |
 | `builder_12m` | 12 months | ₦99,900 | `9990000` | 240 |
 
-Each calendar month of a paid plan includes 20 specialist rounds (one credit per delivered round). Extra rounds are sold as prepaid packs `work_10` (₦2,500) and `work_40` (₦9,000). Work-credit charging is on (`jd_work_credit_policy.charging_enabled`): approving holds one credit per round, and only a delivered report is taken. Prepaid Naira specialist credit stays off so a round is never taken twice. Pending checkouts at the previous catalogue (₦29,900 / ₦54,900 / ₦79,900 / ₦289,900) remain verifiable as approved historical amounts; they grant time only, not work credits.
+Each calendar month of a paid plan includes 20 specialist rounds (one credit per delivered round). Extra rounds are sold as prepaid packs `work_10` (₦2,500) and `work_40` (₦9,000). Work-credit charging is on (`jd_work_credit_policy.charging_enabled`): approving holds one credit per round, and only a delivered report is taken. Rounds are paced (2 an hour, 4 a day) so a month's work cannot run in one go. Prepaid Naira specialist credit stays off so a round is never taken twice. Pending checkouts at the previous catalogue (₦29,900 / ₦54,900 / ₦79,900 / ₦289,900) remain verifiable as approved historical amounts; they grant time only, not work credits.
 
 - Currency: `NGN`. Amounts are stored and sent to Paystack in **kobo**
   (`amount_minor`), i.e. 100 kobo = ₦1.

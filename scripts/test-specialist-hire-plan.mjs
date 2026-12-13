@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   HIRE_ROSTER, CADENCE_OPTIONS, DEFAULTS, hireMaximum, roundOptions, dailyCapOptions, hireRequest, validateBrief,
-  formatWhen, formatDuration, formatElapsed, formatNaira, scheduleSummary, limitsSummary, hireStatus, hireActions, isWorking, rosterEntry,
+  formatWhen, formatDuration, formatElapsed, formatNaira, scheduleSummary, limitsSummary, hireStatus, hireActions, hireRecoveryAction, isWorking, rosterEntry,
   hiringUnavailableNotice, ROUND_CAP_NOTE, cadenceOptions, defaultCadence, planParts, planPreview, planState, planSummary,
   addWorkRequest, validateWork, CONTINUOUS_NOTE, continuousPlanFor, planReports, reportCount, reportsPerDay,
   DEFAULT_REPORTS_PER_DAY, dailyCapFor, reportsPerDayOptions, roundsPerDayFor, choosesReportsPerDay,
@@ -280,13 +280,20 @@ test('a continuous hire\'s chat chip says which part of the plan it works on', (
   assert.equal(describeControlPrompt(control('Standing assignment: round 11\nWork plan: final review of 10 parts')).label, 'Approved: Frontend Developer Agent · final review · 15 min cap');
 });
 
-// 12 December 2026: with charging on, a hire round that doesn't fit the
-// owner's prepaid credit waits (never a debt) and says what unblocks it.
-test('a hire waiting for specialist credit says so and how to carry on', () => {
+// Work-credit charging is on: a hire round that doesn't fit waits (never a
+// debt) and says the top-up that unblocks it. Rounds that hit JD's AI credit
+// running out pause until the owner resumes.
+test('a hire waiting for work credits says so and how to carry on', () => {
   const now = new Date(2026, 11, 12, 21, 0, 0);
   const waiting = hire({waiting_reason: 'credit_low', next_run_at: new Date(2026, 11, 12, 21, 10).toISOString()});
   assert.deepEqual(hireStatus(waiting, now), {tone: 'attention', label: 'Waiting for credit',
-    detail: 'Its next report needs ₦500 of specialist credit. Top up in Billing and it carries on by itself.'});
-  const work = hire({waiting_reason: 'credit_low', work_credit: { included_remaining: 0, purchased_available: 0 }});
-  assert.equal(hireStatus(work, now).detail, 'Its next round needs 1 work credit. Top up in Billing and it carries on by itself.');
+    detail: 'Its next round needs 1 work credit. Top up in Billing and it carries on by itself.'});
+  assert.equal(hireRecoveryAction(waiting), 'topup');
+  assert.equal(hireRecoveryAction(hire({status: 'paused', status_reason: 'paused_by_user'})), null);
+  const noCredit = {round_number: 3, run_status: 'failed', error_code: 'provider_out_of_credit'};
+  assert.equal(hireRecoveryAction(hire({status: 'paused', status_reason: 'rounds_failing', last_round: noCredit})), 'resume');
+  assert.equal(hireRecoveryAction(hire({status: 'paused', status_reason: 'rounds_failing', last_round: {round_number: 3, run_status: 'failed'}})), null);
+  const paced = hire({waiting_reason: 'rate_limited', next_run_at: new Date(2026, 11, 12, 22, 0).toISOString()});
+  assert.deepEqual(hireStatus(paced, now), {tone: 'waiting', label: 'Pacing specialist work',
+    detail: "Rounds are paced so a month's work can't run in one go. Tries again at 22:00."});
 });

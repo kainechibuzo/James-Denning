@@ -1,4 +1,4 @@
-import { AGENTIC_TIME_PRICE, BILLING_RELEASE, SPECIALIST_REPORT_PRICE_MINOR } from "../config/billing.mjs";
+import { AGENTIC_TIME_PRICE, BILLING_RELEASE } from "../config/billing.mjs";
 import { formatMinorAsNaira } from "../lib/currency-display.mjs";
 import {
   SPECIALIST_ROLES,
@@ -470,7 +470,8 @@ const QUOTE_ERRORS = [
 // Approving or declining a quote: an expired or already-decided quote is a
 // "request conflict" on the server.
 const DECISION_ERRORS = [
-  [/not enough specialist credit/i, `Not enough specialist credit: this report needs ${formatMinorAsNaira(SPECIALIST_REPORT_PRICE_MINOR, "NGN")} free in your balance. Top up in Billing, then approve again. Nothing was charged or started.`],
+  [/not enough (work|specialist) credits?/i, "Not enough work credits: this report needs 1 work credit free. Top up in Billing, then approve again. Nothing was charged or started."],
+  [/rate limit|paced/i, "Specialist rounds are paced: up to 2 an hour and 4 a day, so a month's work can't run in one go. Nothing was started. Try again in a bit."],
   [/request conflict/i, "This quote has expired or was already decided. Get a fresh quote; nothing was charged or started."],
   [/authority, independence or mode requirements/i, "Only the owner or admin who requested this quote can approve it. Nothing was charged or started."],
   [/rejected as invalid/i, "JD couldn't record that decision. Try again; nothing was charged or started."],

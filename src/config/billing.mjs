@@ -63,6 +63,8 @@ export {
 } from "../../supabase/functions/_shared/jd-specialist-credit.mjs";
 
 export {
+  MAX_WORK_CREDITS_PER_DAY,
+  MAX_WORK_CREDITS_PER_HOUR,
   MONTHLY_INCLUDED_WORK_CREDITS,
   WORK_CREDIT_DEFAULT_PACK_KEY,
   WORK_CREDIT_PACKS,

@@ -344,6 +344,10 @@ test("quote and approval failures are explained in plain words, never as discove
   assert.match(friendlyQuoteError("Discovery or request conflict. Reload the record; reuse the same request identifier after an uncertain submission."), /changed while it was being prepared/);
   assert.match(friendlyQuoteError("Discovery or request conflict. Reload the record; reuse the same request identifier after an uncertain submission.", "decision"), /expired or was already decided/);
   assert.match(friendlyQuoteError("Authority, independence or mode requirements were not met for this discovery action.", "decision"), /who requested this quote/);
+  assert.match(friendlyQuoteError("Not enough specialist credit: each report needs ₦500 held from your balance.", "decision"), /1 work credit/);
+  assert.match(friendlyQuoteError("Not enough work credits for this.", "decision"), /1 work credit/);
+  assert.match(friendlyQuoteError("Work credit rate limit: hour", "decision"), /2 an hour and 4 a day/);
+  assert.doesNotMatch(friendlyQuoteError("Not enough specialist credit for this report.", "decision"), /₦500|specialist credit/);
   assert.equal(friendlyQuoteError("Quote expired after 15 minutes."), "Quote expired after 15 minutes.", "specific messages pass through");
   assert.match(friendlyQuoteError(""), /could not verify the specialist quote/);
   for (const message of ["The discovery request was rejected as invalid; nothing was changed.", "Discovery or request conflict. Reload the record; reuse the same request identifier after an uncertain submission.", "Authority, independence or mode requirements were not met for this discovery action."]) {

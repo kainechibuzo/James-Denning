@@ -124,7 +124,7 @@ export function SpecialistSelectorCard({
           <p className="jd-agent-quote-note">{perReport ? reportNote(proposal, minutes) : capNote}</p>
           {short && proposal.status === "awaiting_approval" && (
             <p className="jd-agent-quote-blocked" role="status">
-              {workCredit(proposal) ? "Not enough work credits for this report." : "Not enough specialist credit for this report."}{" "}
+              Not enough work credits for this report.{" "}
               <button type="button" className="jd-specialist-link-btn is-inline" onClick={openBilling}>Top up in Billing</button>
               , then come back and approve it.
             </p>

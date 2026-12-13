@@ -13,6 +13,9 @@ export const WORK_CREDIT_MODEL = "builder-work-credit-v1";
 export const MONTHLY_INCLUDED_WORK_CREDITS = 20;
 export const WORK_CREDIT_PRODUCT_KEY = "work_credit";
 export const WORK_CREDITS_PER_ROUND = 1;
+// A month's included rounds cannot run in one burst: 2 an hour, 4 a day.
+export const MAX_WORK_CREDITS_PER_HOUR = 2;
+export const MAX_WORK_CREDITS_PER_DAY = 4;
 
 export const WORK_BUILDER_PLANS = Object.freeze(BUILDER_PLANS.map((plan) =>
   Object.freeze({ planKey: plan.planKey, months: plan.periodMonths, amountMinor: plan.amountMinor }),
@@ -68,6 +71,17 @@ export function workAllowanceWindow({ periodStart, months, at }) {
  * The caller supplies available balances after subtracting all outstanding
  * holds. The database is responsible for enforcing this under a lock.
  */
+/** Whether this reservation fits the hour and day pace. */
+export function workCreditFitsRateLimit({ usedHour, usedDay, credits = WORK_CREDITS_PER_ROUND,
+  hourLimit = MAX_WORK_CREDITS_PER_HOUR, dayLimit = MAX_WORK_CREDITS_PER_DAY } = {}) {
+  for (const value of [usedHour, usedDay, credits, hourLimit, dayLimit]) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("credits must be non-negative safe integers");
+  }
+  if (usedHour + credits > hourLimit) return { ok: false, scope: "hour" };
+  if (usedDay + credits > dayLimit) return { ok: false, scope: "day" };
+  return { ok: true, scope: null };
+}
+
 export function allocateWorkCredits({ includedAvailable, purchasedAvailable, credits }) {
   for (const value of [includedAvailable, purchasedAvailable, credits]) {
     if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("credits must be non-negative safe integers");

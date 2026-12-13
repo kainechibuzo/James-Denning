@@ -57,6 +57,18 @@ test("jd-billing snapshot, checkout and verify route work-credit separately from
   assert.match(webhook, /isWorkCreditPayment\(payment\)/);
 });
 
+test("work-credit pacing caps holds at two an hour and four a day", () => {
+  const sql = readFileSync("supabase/migrations/20261213140000_jd_work_credit_rate_limit.sql", "utf8");
+  assert.match(sql, /max_credits_per_hour integer/);
+  assert.match(sql, /max_credits_per_day integer/);
+  assert.match(sql, /Work credit rate limit: hour/);
+  assert.match(sql, /Work credit rate limit: day/);
+  assert.match(sql, /errcode = 'JD429'/);
+  const hire = readFileSync("supabase/migrations/20261213141000_jd_work_credit_hire_pacing.sql", "utf8");
+  assert.match(hire, /waiting_reason = 'rate_limited'/);
+  assert.doesNotMatch(hire, /update public\\.jd_specialist_credit_policy/);
+});
+
 test("work-credit charging is switched on without enabling prepaid Naira specialist charging", () => {
   const chargingOn = readFileSync("supabase/migrations/20261213130000_jd_work_credit_charging_on.sql", "utf8");
   assert.match(chargingOn, /update public\.jd_work_credit_policy/);
