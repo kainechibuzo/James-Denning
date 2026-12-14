@@ -226,7 +226,8 @@ test("specialist execution is approval-gated, time-bounded and settled server-si
   assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above."]),null);
   assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","Start using the specialist"])?.id,"research_analyst");
   assert.equal(resolveSpecialistOffer(["Research the EV market in Nigeria","thanks"]),null);
-  assert.match(chat,/value=\{900\}/);
+  assert.match(chat,/SPECIALIST_WORK_SECONDS_MAX/);
+  assert.doesNotMatch(chat,/value=\{900\}|value=\{1800\}|value=\{3600\}|value=\{7200\}/);
   assert.match(chat,/specialistUsage/);
   // Measured specialist time and its naira amount, via the shared helper (which says when it isn't charged).
   assert.match(chat,/specialistSpendText\(\{seconds:item\.specialistUsage\.elapsed_seconds,amountMinor:item\.specialistUsage\.actual_amount_minor,currency:item\.specialistUsage\.currency/);
@@ -291,7 +292,7 @@ test("specialist triage delivers the work first and never gates the answer on a 
 test("internal control prompts render as compact event labels, never raw instructions", () => {
   const approved = describeControlPrompt("[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it.\n\nSpecialist: research_analyst\nApproved allocation: 30 minutes\n\nApproved task:\nResearch attendance apps in Nigeria");
   assert.equal(approved.kind, "approved_specialist");
-  assert.equal(approved.label, "Approved: Market Research Analyst · 30 min cap", "the approved time is a cap, not working time");
+  assert.equal(approved.label, "Approved: Market Research Analyst");
   assert.equal(approved.detail, "Research attendance apps in Nigeria");
   const team = describeControlPrompt("[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the Market Research & Strategy Team (2 proposed specialists: a, b): who owns what.");
   assert.equal(team.label, "Team plan requested: Market Research & Strategy Team");

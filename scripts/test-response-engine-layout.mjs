@@ -59,9 +59,8 @@ try{for(const width of [320,708,1280]){
  assert.equal(await page.getByText('Recommended Specialist Teams',{exact:true}).count(),0,'no heavy team roster under the answer');
  await page.locator('.jd-execution-drawer summary').filter({hasText:'Activity details'}).waitFor();
  await page.locator('.jd-execution-drawer summary').filter({hasText:'Execution records'}).waitFor();
- await page.getByRole('button',{name:/^Change specialist or time/}).click();
+ await page.getByRole('button',{name:/^Change specialist/}).click();
  await page.getByLabel('Choose single specialist agent').selectOption('research_analyst');
- await page.getByLabel('Time cap').selectOption('900');
  await page.getByRole('button',{name:'Get exact quote',exact:true}).click();
  await page.getByText('Market Research Analyst: your quote',{exact:true}).waitFor();
  // One tap approves and queues the run; the internal hand-off instruction is
@@ -69,7 +68,7 @@ try{for(const width of [320,708,1280]){
  // The send is held open so the next step really happens mid-send.
  await page.evaluate(()=>{window.__holdSubmit=true;});
  await page.getByRole('button',{name:'Approve & run',exact:true}).click();
- await page.locator('.jd-control-chip').filter({hasText:'Approved: Market Research Analyst · 15 min cap'}).waitFor();
+ await page.locator('.jd-control-chip').filter({hasText:'Approved: Market Research Analyst'}).waitFor();
  assert.equal(await page.getByText('[JD APPROVED SPECIALIST RUN]',{exact:false}).count(),0,'no raw control prompt in the thread');
  assert.ok((await page.evaluate(()=>JSON.parse(sessionStorage.getItem('engine-db')).requests)).some(r=>r.action==='submit'&&String(r.message).startsWith('[JD APPROVED SPECIALIST RUN]')&&r.agentApprovalId),'server still receives the exact approved task');
  const specGeo=await page.evaluate(()=>({width:innerWidth,doc:document.documentElement.scrollWidth}));

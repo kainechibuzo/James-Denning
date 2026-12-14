@@ -1,5 +1,5 @@
 import {newRequestId} from "./conversation-state.mjs";
-import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer,specialistRetryOffer,specialistQuoteTask,friendlyQuoteError,SPECIALIST_TASK_MIN,toolEventsFromSteps,needsSpecialistReport,specialistLiveLine,specialistSpendText} from "./agent-recommendations.mjs";
+import {extractAgentDeliverables,describeControlPrompt,resolveSpecialistOffer,specialistRetryOffer,specialistQuoteTask,friendlyQuoteError,SPECIALIST_TASK_MIN,SPECIALIST_WORK_SECONDS_MAX,toolEventsFromSteps,needsSpecialistReport,specialistLiveLine,specialistSpendText} from "./agent-recommendations.mjs";
 import { SpecialistReport } from "./SpecialistReport.jsx";
 import {friendlyRunFailure} from "./run-history.mjs";
 import { SpecialistSelectorCard } from "./SpecialistSelectorCard.jsx";
@@ -55,7 +55,6 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const [selectedConnectorId, setSelectedConnectorId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [agentProposals,setAgentProposals]=useState({});
-  const [agentDurations,setAgentDurations]=useState({});
   const [conversations, setConversations] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError,setHistoryError] = useState("");
@@ -438,7 +437,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
 
 
   const prepareAgentProposal = async (item,target) => {
-    const seconds=Number(agentDurations[item.id]||target?.seconds||1800);
+    const seconds=SPECIALIST_WORK_SECONDS_MAX;
     // The server only quotes a brief of 20+ characters; anything shorter is
     // turned into a full brief instead of being sent to fail.
     const givenTask=String(target.task||"").trim();
@@ -460,7 +459,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     try{
       const task=String(proposal.task||"").trim();
       if(task.length<20)throw new Error("The exact task attached to this approved quote is unavailable. No run was queued.");
-      const approvedText="[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: "+proposal.role+"\nApproved allocation: "+Math.round(proposal.allocated_seconds/60)+" minutes\n\nApproved task:\n"+task;
+      const approvedText="[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: "+proposal.role+"\nApproved allocation: "+SPECIALIST_WORK_SECONDS_MAX+" seconds\n\nApproved task:\n"+task;
       const launchKey="run:"+proposal.proposal_id;
       if(!agentProposalRequests.current.has(launchKey))agentProposalRequests.current.set(launchKey,newRequestId());
       const queued=await send(approvedText,null,null,agentProposalRequests.current.get(launchKey),proposal.proposal_id);
@@ -696,7 +695,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
               {item.role==="assistant" && extractAgentDeliverables(item.toolEvents).map((agent,agentIndex)=><SpecialistReport key={agent.id+"-"+agentIndex} agent={agent} usage={item.specialistUsage} onOpenPreview={onOpenPreview} businessId={businessId} businesses={businesses}/>)}
               {item.role==="assistant" && item.streaming ? <div className="jd-stream-text">{streamText(item.content)}</div> : item.role==="assistant"&&validateResponse(item.response) ? <StructuredResponse response={item.response} messageId={item.id} scope={taskScope} role={user?.role} answers={messages.filter(m=>m.role==="user"&&m.interaction).map(m=>m.interaction)} disabled={sending||queuePaused} renderMarkdown={renderMessageContent} onReview={()=>setShowReview(true)} onConnectService={entry=>{setSelectedConnectorId(entry?.id||null);setShowConnectors(true);}} onAnswer={(interaction,requestId)=>{const block=item.response.blocks.find(b=>b.id===interaction.blockId);return send(answerText(block,interaction.values),conversationId,interaction,requestId);}}/> : controlPrompt ? <div className="jd-control-chip" role="note" title={controlPrompt.detail||undefined}><Check size={13} aria-hidden="true"/><span>{controlPrompt.label}</span></div> : item.content ? renderMessageContent(item.role==="assistant"?decodeResponse(item.content).content:item.content) : null}
               {item.role==="assistant" && !item.streaming && hasLaunchCards(item) && <Suspense fallback={null}><LaunchCards events={item.toolEvents} role={user?.role} building={buildingNames} onBuild={buildIdea} onOpenBusiness={onOpenBusiness} onOpenSpecialists={onOpenSpecialists} onLaunched={noteLaunched}/></Suspense>}
-              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !builtLaunch(item) && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const userTexts=messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content);const recommendation=resolveSpecialistOffer(userTexts)||((item.jobStatus||item.run?.status)==="failed"&&!item.streaming?specialistRetryOffer(userTexts[userTexts.length-1]):null);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} duration={agentDurations[item.id]||recommendation.seconds||1800} onDurationChange={value=>setAgentDurations(current=>({...current,[item.id]:Number(value)}))/* value={900} value={1800} value={3600} value={7200} */} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
+              {item.role==="assistant" && index===messages.map(m=>m.role).lastIndexOf("assistant") && !extractAgentDeliverables(item.toolEvents).length && !builtLaunch(item) && !item.agentRecommendationDismissed && !(validateResponse(item.response)?.blocks?.some(b=>b.type==="choice"&&b.variant==="specialist_teams")) && (()=>{const userTexts=messages.slice(0,index).filter(m=>m.role==="user").map(m=>m.content);const recommendation=resolveSpecialistOffer(userTexts)||((item.jobStatus||item.run?.status)==="failed"&&!item.streaming?specialistRetryOffer(userTexts[userTexts.length-1]):null);return recommendation?<SpecialistSelectorCard item={item} recommendation={recommendation} proposal={agentProposals[item.id]} disabled={sending||queuePaused} onRequestQuote={target=>prepareAgentProposal(item,target||recommendation)} onDecideProposal={(proposal,decision)=>decideAgentProposal(item,proposal,decision)} onLaunchApproved={proposal=>launchApprovedAgent(item,proposal)} onCoordinateTeam={team=>send(`[JD TEAM PLANNING PREVIEW] Write the actual work plan for my request above for the ${team.title} (${team.agentCount} proposed specialists: ${team.deliverables.join(", ")}): who owns what, in what order, the deliverables, dependencies and decision points. Each specialist runs separately after its own approval, so do not claim the team is approved, deployed or running.`)} onDismiss={()=>setMessages(current=>current.map(m=>m.id===item.id?{...m,agentRecommendationDismissed:true}:m))}/>:null})()}
               {item.role === "assistant" && !item.streaming && item.toolEvents?.length > 0 && !contextualWorkspace(item.visualWorkspace)?.blocks?.some(b=>b.type==="timeline") && (
                 <div className="jd-execution-drawers">
                   <details className="jd-execution-drawer">

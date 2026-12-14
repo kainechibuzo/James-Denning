@@ -102,14 +102,15 @@ export function parseLaunchControlPrompt(message) {
 
 /**
  * The Launch Manager: a continuous Business Strategy Advisor hire that works
- * through the launch plan one part per round. 30-minute rounds, up to 4 hours
- * a day, for 7 days; the owner approves the caps and the rate first.
+ * through the launch plan one part per round. Each round is one report (~75
+ * seconds of work); up to 8 reports a day, for 7 days. The stored round length
+ * is the hire floor (300s), not working time.
  */
 export const LAUNCH_MANAGER = Object.freeze({
   role: "business_advisor",
   label: "Launch Manager",
   cadence: "continuous",
-  roundSeconds: 1800,
-  dailyCapSeconds: 14400,
+  roundSeconds: 300,
+  dailyCapSeconds: 2400,
   durationDays: 7,
 });

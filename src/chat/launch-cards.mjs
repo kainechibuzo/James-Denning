@@ -88,10 +88,10 @@ export const IDEA_FACTS = Object.freeze([
 ]);
 
 /**
- * The Launch Manager hire this workspace can approve: 30-minute rounds (or
- * the longest its agent-time limit allows), up to 8 reports a day, for 7
- * days, priced per report: a report per plan part plus the final review
- * (four parts: NGN 2,500), the exact most it can come to.
+ * The Launch Manager hire this workspace can approve: one report a round
+ * (~75 seconds of work), up to 8 reports a day, for 7 days, priced per
+ * report: a report per plan part plus the final review (four parts: NGN
+ * 2,500), the exact most it can come to.
  */
 export function launchManagerTerms({ hiring, timezone = "Africa/Lagos", now = new Date(), parts = 4 } = {}) {
   const rate = Number(hiring?.rate_minor_per_hour || 0);

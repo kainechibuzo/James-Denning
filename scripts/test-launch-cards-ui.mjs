@@ -189,7 +189,7 @@ test("what Build set up is listed, and the Launch Manager is hired only after Ap
     const created = calls.filter((call) => call.body.action === "agent.hire.create");
     assert.equal(created.length, 1);
     assert.deepEqual([created[0].body.specialist, created[0].body.cadence, created[0].body.businessId, created[0].body.roundSeconds, created[0].body.dailyCapSeconds, created[0].body.rateMinorPerHour, created[0].body.confirm],
-      ["business_advisor", "continuous", BUSINESS, 1800, 14400, 150000, true]);
+      ["business_advisor", "continuous", BUSINESS, 300, 2400, 150000, true]);
     assert.match(created[0].body.requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.match(text(env.container), /Approved\. The Launch Manager starts its first part within a minute/);
     await click(button(env.container, "Open Specialists"));

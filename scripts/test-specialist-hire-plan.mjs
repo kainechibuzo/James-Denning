@@ -23,7 +23,7 @@ test('the roster lists all nine specialists with what they add and an example br
   assert.equal(rosterEntry('outreach_specialist').label, 'Outreach & Distribution Agent');
   assert.equal(rosterEntry('outreach_specialist').summary, 'A prospect list from live search, an email sequence and ready-to-post messages');
   assert.deepEqual(CADENCE_OPTIONS.map((o) => o.id), ['once', 'continuous', 'hourly', 'every_6_hours', 'daily', 'weekly']);
-  assert.deepEqual(DEFAULTS, {cadence: 'daily', roundSeconds: 1800, dailyCapSeconds: 14400, durationDays: 7});
+  assert.deepEqual(DEFAULTS, {cadence: 'daily', roundSeconds: 300, dailyCapSeconds: 2400, durationDays: 7});
 });
 
 // 12 December 2026: specialist work is priced per report (₦500 a report,
@@ -57,13 +57,14 @@ test('the most a schedule can cost matches the database arithmetic, per report',
 });
 
 test('round and cap choices respect the workspace limit and each other', () => {
-  assert.deepEqual(roundOptions(3600), [900, 1800, 3600]);
-  assert.deepEqual(roundOptions(86400), [900, 1800, 3600, 7200]);
-  assert.deepEqual(roundOptions(600), [600], 'a tight workspace limit still offers one valid round');
+  assert.deepEqual(roundOptions(3600), [300]);
+  assert.deepEqual(roundOptions(86400), [300]);
+  assert.deepEqual(roundOptions(200), [300], 'a tight workspace limit still has one stored round length');
   // Daily caps are up to 1, 2, 4, 8 or 16 reports a day: that many rounds' time, at most a day.
   assert.deepEqual(dailyCapOptions(3600), [3600, 7200, 14400, 28800, 57600]);
   assert.deepEqual(dailyCapOptions(7200), [7200, 14400, 28800, 57600]);
   assert.deepEqual(dailyCapOptions(1800), [1800, 3600, 7200, 14400, 28800]);
+  assert.deepEqual(dailyCapOptions(300), [300, 600, 1200, 2400, 4800]);
   // The choice is kept as reports a day, so a shorter round never allows more reports.
   assert.equal(reportsPerDay(DEFAULTS.roundSeconds, DEFAULTS.dailyCapSeconds), DEFAULT_REPORTS_PER_DAY);
   assert.deepEqual([600, 900, 1800, 3600, 7200].map((round) => dailyCapFor(round, 8)), [4800, 7200, 14400, 28800, 57600], 'up to 8 reports a day at any round');
@@ -138,33 +139,33 @@ test('a hire card shows its caps as caps and the time rounds actually used', () 
   assert.equal(scheduleSummary(live), 'Every 6 hours · until Sun 13 Dec');
   // Caps read as reports a day; a receipt from before per-report pricing still shows time used.
   // A schedule makes no more reports a day than it has rounds: every 6 hours is up to 4.
-  assert.equal(limitsSummary(live), 'Used today: none yet · caps: up to 4 reports a day, 15 min a round');
-  assert.equal(limitsSummary(hire({used_today_seconds: 52})), 'Used today: 52 s · caps: 1 report a day, 30 min a round');
-  assert.equal(limitsSummary(hire({used_today_seconds: 94})), 'Used today: 1 min 34 s · caps: 1 report a day, 30 min a round');
-  assert.equal(limitsSummary(hire({used_today_seconds: 5400})), 'Used today: 1.5 hours · caps: 1 report a day, 30 min a round');
-  assert.equal(limitsSummary(hire({cadence: 'weekly'})), 'Used today: 3 min · caps: 1 report a week, 30 min a round');
-  assert.equal(limitsSummary(hire({cadence: 'hourly', reports_today: 2, max_reports_per_day: 8})), 'Today: 2 reports · caps: up to 8 reports a day, 30 min a round');
-  assert.equal(limitsSummary(hire({cadence: 'hourly', reports_today: 0, max_reports_per_day: 4})), 'Today: no reports yet · caps: up to 4 reports a day, 30 min a round');
-  assert.equal(limitsSummary(hire({cadence: 'once', round_seconds: 900})), 'Cap: 15 min');
+  assert.equal(limitsSummary(live), 'Used today: none yet · caps: up to 4 reports a day, one report a round');
+  assert.equal(limitsSummary(hire({used_today_seconds: 52})), 'Used today: 52 s · caps: 1 report a day, one report a round');
+  assert.equal(limitsSummary(hire({used_today_seconds: 94})), 'Used today: 1 min 34 s · caps: 1 report a day, one report a round');
+  assert.equal(limitsSummary(hire({used_today_seconds: 5400})), 'Used today: 1.5 hours · caps: 1 report a day, one report a round');
+  assert.equal(limitsSummary(hire({cadence: 'weekly'})), 'Used today: 3 min · caps: 1 report a week, one report a round');
+  assert.equal(limitsSummary(hire({cadence: 'hourly', reports_today: 2, max_reports_per_day: 8})), 'Today: 2 reports · caps: up to 8 reports a day, one report a round');
+  assert.equal(limitsSummary(hire({cadence: 'hourly', reports_today: 0, max_reports_per_day: 4})), 'Today: no reports yet · caps: up to 4 reports a day, one report a round');
+  assert.equal(limitsSummary(hire({cadence: 'once', round_seconds: 900})), 'One report · about 75 seconds of work');
   // A round in flight holds its whole cap, which is not time used: today's use waits for it to settle.
   const working = hire({used_today_seconds: 1852, last_round: {round_number: 3, run_status: 'running', proposal_status: 'running', actual_seconds: 0}});
-  assert.equal(limitsSummary(working), 'Caps: 1 report a day, 30 min a round');
+  assert.equal(limitsSummary(working), 'Caps: 1 report a day, one report a round');
   assert.equal(hireStatus(working, now).detail, 'Round 3');
   // A round that ended without starting the specialist shows no time.
   assert.equal(hireStatus(hire({last_round: {round_number: 2, run_status: 'failed', proposal_status: 'linked', actual_seconds: 0}}), now).detail, 'The last round failed. Open its chat for details.');
   assert.equal(hireStatus(hire({status: 'stopped', last_round: {round_number: 4, run_status: 'completed', proposal_status: 'timed_out', actual_seconds: 75}}), now).detail, 'Round 4 · 1 min 15 s of specialist time');
   // A cap on time never reads as working time ("up to 15 min"); reports a day are a count.
   for (const text of [scheduleSummary(live), limitsSummary(live), hireStatus(live, now).detail]) assert.doesNotMatch(text, /up to \d+ (s|min|hour)/, text);
-  assert.equal(ROUND_CAP_NOTE, "The longest one round may run, not how long it works: a round's work stops after about 75 seconds. Each round is one report.");
+  assert.equal(ROUND_CAP_NOTE, 'Each round is one report, about 75 seconds of work. Deeper work takes more rounds.');
   assert.deepEqual([formatElapsed(3), formatElapsed(94), formatElapsed(900), formatElapsed(3900)], ['3 s', '1 min 34 s', '15 min', '1 h 5 min']);
 });
 
 test('a scheduled round shows its round number in the chat chip', () => {
   const chip = describeControlPrompt('[JD APPROVED SPECIALIST RUN] Execute the exact approved task below. Do not reinterpret it, add another approval request, or ask the user to repeat it.\n\nSpecialist: research_analyst\nApproved allocation: 30 minutes\nStanding assignment: round 3\n\nApproved task:\nStanding assignment, round 3. Brief: Track competitor pricing.');
-  assert.equal(chip.label, 'Approved: Market Research Analyst · round 3 · 30 min cap');
+  assert.equal(chip.label, 'Approved: Market Research Analyst · round 3');
   assert.equal(chip.round, 3);
   const manual = describeControlPrompt('[JD APPROVED SPECIALIST RUN] Execute.\n\nSpecialist: software_engineer\nApproved allocation: 30 minutes\n\nApproved task:\nPlan the build.');
-  assert.equal(manual.label, 'Approved: Frontend Developer Agent · 30 min cap', 'one-off chat hires read the same way');
+  assert.equal(manual.label, 'Approved: Frontend Developer Agent', 'one-off chat hires read the same way');
 });
 
 test('the unavailable notice names the half of the release that is missing', () => {
@@ -236,7 +237,7 @@ test('a continuous hire reads as the part it is on, the review, or standby', () 
   assert.deepEqual(hireStatus(standby, now), {tone: 'scheduled', label: 'Plan done · on standby', detail: 'All 3 parts are in its chat. Add work to start it again.'});
   assert.equal(planSummary(standby), 'Plan: all 3 parts done and pulled together');
   assert.equal(scheduleSummary(standby), 'Continuously · until Sun 13 Dec');
-  assert.equal(limitsSummary(standby), 'Used today: 3 min · caps: up to 16 reports a day, 15 min a round');
+  assert.equal(limitsSummary(standby), 'Used today: 3 min · caps: up to 16 reports a day, one report a round');
   assert.equal(hireStatus(continuous({status: 'paused', status_reason: 'paused_by_user'}), now).label, 'Paused');
   assert.equal(planState(hire()), null, 'other hires have no plan');
   assert.equal(planSummary(hire()), '');
@@ -276,8 +277,8 @@ test('a continuous hire takes more work while running or paused, through an expl
 test('a continuous hire\'s chat chip says which part of the plan it works on', () => {
   const control = (lines) => `[JD APPROVED SPECIALIST RUN] Execute the exact approved task below.\n\nSpecialist: software_engineer\nApproved allocation: 15 minutes\n${lines}\n\nApproved task:\nContinuous work.`;
   const part = describeControlPrompt(control('Standing assignment: round 4\nWork plan: part 3 of 10'));
-  assert.deepEqual([part.label, part.round], ['Approved: Frontend Developer Agent · part 3 of 10 · 15 min cap', 4]);
-  assert.equal(describeControlPrompt(control('Standing assignment: round 11\nWork plan: final review of 10 parts')).label, 'Approved: Frontend Developer Agent · final review · 15 min cap');
+  assert.deepEqual([part.label, part.round], ['Approved: Frontend Developer Agent · part 3 of 10', 4]);
+  assert.equal(describeControlPrompt(control('Standing assignment: round 11\nWork plan: final review of 10 parts')).label, 'Approved: Frontend Developer Agent · final review');
 });
 
 // Work-credit charging is on: a hire round that doesn't fit waits (never a

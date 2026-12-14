@@ -5,8 +5,8 @@ import { useConfirm } from "../contexts/confirm.jsx";
 import {
   CONTINUOUS_COST_NOTE, CONTINUOUS_NOTE, DEFAULTS, DURATION_OPTIONS, HIRE_BRIEF_MAX, HIRE_ROSTER, ROUND_CAP_NOTE, SPECIALIST_WORK_SECONDS_MAX, WORK_MAX,
   DEFAULT_REPORTS_PER_DAY, addWorkRequest, cadenceOptions, choosesReportsPerDay, continuousPlanFor, dailyCapFor, defaultCadence, deviceTimezone, reportCount, reportsPerDay, reportsPerDayOptions, roundsPerDayFor,
-  formatDate, formatDays, formatDuration, formatNaira, hireActions, hireMaximum, hireRecoveryAction, hireRequest, hireStatus,
-  hiringUnavailableNotice, isWorking, limitsSummary, planPreview, planState, planSummary, rosterEntry, roundOptions, scheduleSummary, validateBrief, validateWork,
+  formatDate, formatDays, formatNaira, hireActions, hireMaximum, hireRecoveryAction, hireRequest, hireStatus,
+  hiringUnavailableNotice, isWorking, limitsSummary, planPreview, planState, planSummary, rosterEntry, scheduleSummary, validateBrief, validateWork,
 } from "./hire-plan.mjs";
 import {
   RUNS_COLLAPSED, RUN_FILTERS, filterRuns, formatPast, hasReport, isActiveRun, isTeamRun, normaliseRuns, runCounts, runMembers,
@@ -324,8 +324,7 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
   const [businessId, setBusinessId] = useState(defaultBusinessId && businesses.some((b) => b.id === defaultBusinessId) ? defaultBusinessId : "");
   const schedules = cadenceOptions(hiring);
   const [cadence, setCadence] = useState(defaultCadence(hiring));
-  const rounds = roundOptions(hiring?.spend_ceiling_seconds);
-  const [roundSeconds, setRoundSeconds] = useState(rounds.includes(DEFAULTS.roundSeconds) ? DEFAULTS.roundSeconds : rounds[rounds.length - 1]);
+  const roundSeconds = DEFAULTS.roundSeconds;
   // Kept as reports a day: the daily cap is that many rounds' time.
   const [perDay, setPerDay] = useState(DEFAULT_REPORTS_PER_DAY);
   const [durationDays, setDurationDays] = useState(DEFAULTS.durationDays);
@@ -427,11 +426,7 @@ function HireSheet({ specialistId, hiring, businesses, defaultBusinessId, onClos
 
         <ChoiceGroup legend="How often" name="jd-hire-cadence" value={cadence} onChange={setCadence}
           options={schedules.map((option) => ({ value: option.id, label: option.label }))}
-          describe={continuous ? CONTINUOUS_NOTE : ""} />
-        <ChoiceGroup legend="Cap per round" name="jd-hire-round" value={roundSeconds}
-          onChange={setRoundSeconds}
-          options={rounds.map((seconds) => ({ value: seconds, label: formatDuration(seconds) }))}
-          describe={ROUND_CAP_NOTE} />
+          describe={continuous ? `${CONTINUOUS_NOTE} ${ROUND_CAP_NOTE}` : ROUND_CAP_NOTE} />
         {repeating && (
           <>
             {choosesReportsPerDay(cadence) && (

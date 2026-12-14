@@ -7,7 +7,6 @@ import {
   SPECIALISTS,
   SPECIALIST_OFFER_SUMMARY,
   SPECIALIST_WORK_SECONDS_MAX,
-  formatSingleAgentEstimate,
   recommendSpecialistTeams,
   specialistQuoteTask,
 } from "./agent-recommendations.mjs";
@@ -17,7 +16,7 @@ const BLOCK_REASONS = {
   subscription_required: "a Builder plan is needed to run specialists",
   subscription_expired: "your plan or trial has ended. Renew it in Billing to run specialists",
   subscription_not_eligible: "your current plan doesn't include specialists",
-  workspace_time_ceiling_exceeded: "this is more time than your workspace limit allows. Pick a shorter time",
+  workspace_time_ceiling_exceeded: "this is more than your workspace can run right now",
   workspace_time_capacity_unavailable: "another specialist is using your workspace time right now. Try again shortly",
 };
 
@@ -34,8 +33,6 @@ const roleLabel = (role) => {
 export function SpecialistSelectorCard({
   item,
   recommendation,
-  duration = 1800,
-  onDurationChange,
   proposal,
   onRequestQuote,
   onDecideProposal,
@@ -47,7 +44,6 @@ export function SpecialistSelectorCard({
   const [selectedAgentId, setSelectedAgentId] = useState(recommendation?.id || "research_analyst");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const agent = SPECIALISTS.find((entry) => entry.id === selectedAgentId) || SPECIALISTS[0];
-  const estimate = formatSingleAgentEstimate(duration);
   const team = recommendation?.mode === "team"
     ? recommendSpecialistTeams(recommendation?.task || "", recommendation?.id).find((entry) => entry.recommended)
     : null;
@@ -57,12 +53,9 @@ export function SpecialistSelectorCard({
   const retry = recommendation?.retry === true;
   const specialistStarted = item?.toolEvents?.some((event) => event.name === "delegate_to_specialist_agent" && ["started", "running", "completed", "failed"].includes(event.status));
   const optionsId = `jd-specialist-options-${item?.id || "offer"}`;
-  // The time chosen is a spending cap, not how long the specialist works: its
-  // work stops after about 75 seconds (specialistWorkLimitSeconds). The quote
-  // once read "Up to 15 min" beside runs that took seconds.
-  const capNote = `This is a cap, not working time: the specialist's work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds, and ${BILLING_RELEASE.agenticTimeChargingEnabled
-    ? "you're charged only for the time it uses."
-    : "only the time it uses counts. Specialist time isn't charged yet."}`;
+  const workNote = `One report, about ${SPECIALIST_WORK_SECONDS_MAX} seconds of work. ${BILLING_RELEASE.agenticTimeChargingEnabled
+    ? "You're charged only if the report arrives."
+    : "Specialist time isn't charged yet."}`;
   // Per-report pricing: one report uses one work credit when the ledger is
   // live; older servers still quote prepaid Naira. Quotes from before
   // per-report pricing keep the hourly figures above.
@@ -73,11 +66,11 @@ export function SpecialistSelectorCard({
     const remaining = Number(quote.work_credit.included_remaining || 0) + Number(quote.work_credit.purchased_available || 0);
     return remaining < WORK_CREDITS_PER_ROUND;
   };
-  const reportNote = (quote, minutes) => {
-    const cap = `The ${minutes}-minute cap only limits how long it may run; its work stops after about ${SPECIALIST_WORK_SECONDS_MAX} seconds.`;
+  const reportNote = (quote) => {
+    const work = `One report, about ${SPECIALIST_WORK_SECONDS_MAX} seconds of work.`;
     return quote.work_credit_charging_enabled === true
-      ? `This report uses ${WORK_CREDITS_PER_ROUND} work credit from your included monthly allowance, then any extra rounds you have bought. Taken only when the report arrives. ${cap}`
-      : `This report uses ${WORK_CREDITS_PER_ROUND} work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds each month. Specialist charging is switched off, so nothing is taken. ${cap}`;
+      ? `This report uses ${WORK_CREDITS_PER_ROUND} work credit from your included monthly allowance, then any extra rounds you have bought. Taken only when the report arrives. ${work}`
+      : `This report uses ${WORK_CREDITS_PER_ROUND} work credit. Builder includes ${MONTHLY_INCLUDED_WORK_CREDITS} rounds each month. Specialist charging is switched off, so nothing is taken. ${work}`;
   };
 
   // The brief names what the selected specialist adds plus the user's
@@ -87,12 +80,10 @@ export function SpecialistSelectorCard({
     id: agent.id,
     name: agent.name,
     task: retry && recommendation?.exactTask && agent.id === recommendation.id ? recommendation.exactTask : specialistQuoteTask(agent.id, recommendation),
-    seconds: duration,
+    seconds: SPECIALIST_WORK_SECONDS_MAX,
   });
 
   if (proposal?.proposal_id) {
-    // Settlement bills at most the allocated time, so that is the cap shown.
-    const minutes = Math.round(Number(proposal.allocated_seconds || 0) / 60);
     const label = roleLabel(proposal.role || agent.id);
     const perReport = reportPriced(proposal);
     // With charging on, approval needs a free work credit (or, on an older
@@ -106,7 +97,7 @@ export function SpecialistSelectorCard({
           {perReport ? (
             <div className="jd-agent-quote-figures">
               <span>{WORK_CREDITS_PER_ROUND} work credit for this report</span>
-              <span>{minutes} min cap</span>
+              <span>about {SPECIALIST_WORK_SECONDS_MAX} seconds of work</span>
               {workCredit(proposal) && proposal.work_credit_charging_enabled === true && (
                 <span>{Number(proposal.work_credit.included_remaining || 0) + Number(proposal.work_credit.purchased_available || 0)} work credits free</span>
               )}
@@ -117,11 +108,11 @@ export function SpecialistSelectorCard({
           ) : (
             <div className="jd-agent-quote-figures">
               <span>{formatMinorAsNaira(proposal.rate_minor_per_hour, proposal.currency)} / hour</span>
-              <span>{minutes} min cap</span>
+              <span>about {SPECIALIST_WORK_SECONDS_MAX} seconds of work</span>
               <span>At most {formatMinorAsNaira(proposal.estimated_amount_minor, proposal.currency)}</span>
             </div>
           )}
-          <p className="jd-agent-quote-note">{perReport ? reportNote(proposal, minutes) : capNote}</p>
+          <p className="jd-agent-quote-note">{perReport ? reportNote(proposal) : workNote}</p>
           {short && proposal.status === "awaiting_approval" && (
             <p className="jd-agent-quote-blocked" role="status">
               Not enough work credits for this report.{" "}
@@ -201,7 +192,7 @@ export function SpecialistSelectorCard({
         </div>
       </div>
       <div className="jd-specialist-offer-meta">
-        <span><Clock3 size={13} aria-hidden="true" /> {estimate.estTimeLabel} cap</span>
+        <span><Clock3 size={13} aria-hidden="true" /> about {SPECIALIST_WORK_SECONDS_MAX} seconds of work</span>
         <span><Box size={13} aria-hidden="true" /> {WORK_CREDITS_PER_ROUND} work credit a report</span>
       </div>
 
@@ -223,7 +214,7 @@ export function SpecialistSelectorCard({
           disabled={disabled}
           onClick={() => setOptionsOpen((open) => !open)}
         >
-          Change specialist or time <ChevronDown size={13} aria-hidden="true" />
+          Change specialist <ChevronDown size={13} aria-hidden="true" />
         </button>
       </div>
 
@@ -240,20 +231,6 @@ export function SpecialistSelectorCard({
               {SPECIALISTS.map((entry) => (
                 <option key={entry.id} value={entry.id}>{entry.displayLabel}</option>
               ))}
-            </select>
-          </label>
-          <label className="jd-specialist-offer-field">
-            <span>Time cap</span>
-            <select
-              aria-label="Time cap"
-              value={duration}
-              disabled={disabled}
-              onChange={(event) => onDurationChange?.(Number(event.target.value))}
-            >
-              <option value={900}>15 minutes</option>
-              <option value={1800}>30 minutes</option>
-              <option value={3600}>1 hour</option>
-              <option value={7200}>2 hours</option>
             </select>
           </label>
           {team && onCoordinateTeam && (
