@@ -10,7 +10,7 @@ import { useInactivityTimeout } from "./useInactivityTimeout.js";
 import { DarkCtx, useDark } from './contexts/dark.jsx';
 import { ConfirmProvider, useConfirm } from './contexts/confirm.jsx';
 import { OrganizationProvider, useOrganization } from './contexts/organization.jsx';
-import { LIGHT as THEME_LIGHT, DARK as THEME_DARK, setTheme } from './config/theme.js';
+import { LIGHT as THEME_LIGHT, DARK as THEME_DARK, setTheme, GLASS, MOTION, RADIUS, glass } from './config/theme.js';
 import { PRODUCT } from './config/product.js';
 import { PERM_ROLE_DEFAULTS } from './config/permissions.mjs';
 import { HeritageRule, HeritageWordmark } from "./components/reference-brand.jsx";
@@ -80,6 +80,7 @@ function DarkProvider({children}){
     const mode=dark?"dark":"light";
     document.documentElement.dataset.theme=mode;
     document.body.dataset.theme=mode;
+    document.documentElement.classList.toggle("jd-dark",dark);
     document.documentElement.style.colorScheme=mode;
     document.body.style.background=dark?DARK.offWhite:LIGHT.offWhite;
   },[dark]);
@@ -1277,6 +1278,7 @@ function AppInner(){
   const isDesktopSplit = !useIsMobile(960);
   const isDesktopNav = !useIsMobile(1024);
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(false);
+  const g = glass();
 
   // ── Inactivity timeout — value loaded from school_settings on login ──────────
   const _inactivityWarning = inactivityMs >= 99999*60*1000 ? 60000 : Math.min(60000, Math.max(30000, inactivityMs*0.2));
@@ -1710,7 +1712,7 @@ function AppInner(){
   const navPersistent = isDesktopNav && !desktopNavCollapsed;
 
   return(
-    <div className={`jd-workspace-shell jd-shell-v2${showRootDock ? " jd-shell-has-dock" : ""}${isDesktopNav ? " jd-shell-desktop-nav" : ""}`} inert={showWorkspaceSwitch ? "" : undefined} style={{display:"flex",flexDirection:isDesktopNav?"row":"column",minHeight:"100vh",background:"var(--jd-paper)",
+    <div className={`jd-workspace-shell jd-shell-v2${showRootDock ? " jd-shell-has-dock" : ""}${isDesktopNav ? " jd-shell-desktop-nav" : ""}`} inert={showWorkspaceSwitch ? "" : undefined} style={{display:"flex",flexDirection:isDesktopNav?"row":"column",minHeight:"100vh",background:g.surface,
       fontFamily:"'JD Inter',system-ui,sans-serif",transition:"background .2s"}}>
 
       {/* On-demand navigation drawer (accessible via menu button or Ctrl+K) */}
@@ -1732,6 +1734,8 @@ function AppInner(){
         top:0,
         height:"100dvh",zIndex: 5,
         overflow:"hidden",
+        background:g.surfaceStrong,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,
+        boxShadow:g.specular+", "+g.shadowRest,
       } : {
         width: "min(304px, 90vw)",
         transition:"transform .25s cubic-bezier(.4,0,.2,1)",
@@ -1740,6 +1744,8 @@ function AppInner(){
         top:0, left:0,
         height:"100dvh",zIndex: 499,
         overflow:"hidden",
+        background:g.surfaceStrong,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,
+        boxShadow:g.specular+", "+g.shadowRest,
         transform: sideOpen?"translateX(0)":"translateX(-100%)",
       }}>
 
@@ -1786,6 +1792,7 @@ function AppInner(){
           {assistantTools.length>0 && <section className="jd-assistant-navigation" aria-label="JD AI assistant" style={{border:0,padding:0,margin:0}}>
             <h2 className="jd-drawer-heading">JD Assistant</h2>
             {chatEntry&&<button className={"jd-drawer-item"+(page==="jd-chat"&&!(assistantRequest?.view&&assistantRequest.view!=="chat")?" is-selected":"")}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&!(assistantRequest?.view&&assistantRequest.view!=="chat")?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
               type="button" aria-label="JD Assistant" aria-current={page==="jd-chat"?"page":undefined} data-tour="nav-jd-chat"
               onClick={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:"chat"});setPage("jd-chat");setSidebarSearch("");closeSideOnMobile();}}>
               <Sparkles size={20} aria-hidden="true" style={{flexShrink:0}}/>
@@ -1793,6 +1800,7 @@ function AppInner(){
             </button>}
             {assistantTools.filter(tool=>!SECONDARY_ASSISTANT.has(tool.id)).map(tool=>(
               <button className={"jd-drawer-item"+(page==="jd-chat"&&assistantRequest?.view===tool.id?" is-selected":"")} key={tool.id} type="button"
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&assistantRequest?.view===tool.id?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
                 aria-label={tool.label} aria-current={page==="jd-chat"&&assistantRequest?.view===tool.id?"page":undefined} title={tool.label}
                 onClick={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:tool.id});setPage("jd-chat");setSidebarSearch("");closeSideOnMobile();}}>
                 <AssistantIcon name={tool.id} size={19}/>
@@ -1802,6 +1810,7 @@ function AppInner(){
             <div className="jd-drawer-divider" aria-hidden="true"/>
             {assistantTools.filter(tool=>SECONDARY_ASSISTANT.has(tool.id)).map(tool=>(
               <button className={"jd-drawer-item"+(page==="jd-chat"&&assistantRequest?.view===tool.id?" is-selected":"")} key={tool.id} type="button"
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&assistantRequest?.view===tool.id?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
                 aria-label={tool.label} aria-current={page==="jd-chat"&&assistantRequest?.view===tool.id?"page":undefined} title={tool.label}
                 onClick={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:tool.id});setPage("jd-chat");setSidebarSearch("");closeSideOnMobile();}}>
                 <AssistantIcon name={tool.id} size={19}/>
@@ -1818,6 +1827,7 @@ function AppInner(){
               <section className="jd-assistant-navigation" aria-label="Businesses directory" style={{border:0,padding:0,margin:0}}>
                 <h2 className="jd-drawer-heading">Businesses</h2>
                 <button className={"jd-drawer-item"+(page==="businesses"?" is-selected":"")} type="button"
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="businesses"?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
                   aria-label="Businesses" aria-current={page==="businesses"?"page":undefined} data-tour="nav-businesses"
                   onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("businesses");setSidebarSearch("");closeSideOnMobile();}}>
                   <Building2 size={20} aria-hidden="true" style={{flexShrink:0}}/>
@@ -1835,6 +1845,7 @@ function AppInner(){
               <section className="jd-assistant-navigation" aria-label="Specialists directory" style={{border:0,padding:0,margin:0}}>
                 <h2 className="jd-drawer-heading">Specialists</h2>
                 <button className={"jd-drawer-item"+(page==="specialists"?" is-selected":"")} type="button"
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="specialists"?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
                   aria-label="Specialists" aria-current={page==="specialists"?"page":undefined} data-tour="nav-specialists"
                   onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("specialists");setSidebarSearch("");closeSideOnMobile();}}>
                   <UsersRound size={20} aria-hidden="true" style={{flexShrink:0}}/>
@@ -1861,6 +1872,7 @@ function AppInner(){
                     {children.map(child=>{
                       const active=page===child.id;
                       return <button className={"jd-drawer-item"+(active?" is-selected":"")} key={child.id} type="button"
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(active?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
                         aria-label={child.label} aria-current={active?"page":undefined} title={child.label}
                         data-tour={`nav-${child.id}`}
                         onClick={()=>{if(child.id==="jd-chat")setAssistantRequest({view:"chat"});setPage(child.id);setSidebarSearch("");closeSideOnMobile();}}>
@@ -1882,6 +1894,7 @@ function AppInner(){
             const active=page===n.id;
             return(
               <button className={"jd-drawer-item"+(active?" is-selected":"")} key={n.id+i} type="button"
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(active?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
                 aria-label={n.label} aria-current={active?"page":undefined} title={n.label} data-tour={`nav-${n.id}`}
                 onClick={()=>{if(n.id==="jd-chat")setAssistantRequest({view:"chat"});setPage(n.id);setSidebarSearch("");closeSideOnMobile();}}>
                 <AppIcon name={n.icon} size={19}/>
@@ -1918,7 +1931,7 @@ function AppInner(){
 
       {/* MAIN */}
       <div className="jd-workspace-main" style={{flex:1,display:"flex",flexDirection:"column",minWidth:0}}>
-        <header className="reference-workspace-header jd-topbar">
+        <header className="reference-workspace-header jd-topbar" style={{background:g.surface,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,boxShadow:g.specular+", "+g.shadowHover}}>
           <span className="jd-topbar-art" aria-hidden="true"/>
           <div className="reference-header-left jd-shell-topbar-left">
             <button className="jd-topbar-menu" data-tour="workspace-menu" ref={navigationToggleRef} aria-label={isDesktopNav?(desktopNavCollapsed?"Show navigation sidebar":"Hide navigation sidebar"):(sideOpen?"Close navigation":"Open navigation")} aria-expanded={isDesktopNav?!desktopNavCollapsed:sideOpen} aria-controls="workspace-navigation" onClick={()=>{ if(isDesktopNav){ setDesktopNavCollapsed(v=>!v); } else { setSide(p=>!p); } }}>
@@ -1990,7 +2003,7 @@ function AppInner(){
           </div>
         )}
 
-        <main className={page==="jd-chat"?"jd-workspace-chat":"jd-workspace-page"} style={{flex:1,padding:page==="jd-chat"?0:(isMobile?12:20),overflowY:"auto",background:"var(--jd-paper)",transition:"background .2s",display:"flex",flexDirection:"column"}}>
+        <main className={page==="jd-chat"?"jd-workspace-chat":"jd-workspace-page"} style={{flex:1,padding:page==="jd-chat"?0:(isMobile?12:20),overflowY:"auto",background:g.surface,transition:"background .2s",display:"flex",flexDirection:"column"}}>
           {page==="admin-dashboard" && (role==="admin" ? <AdminDashboardPage ctx={ctx}/> : <AccessDenied/>)}
           {page==="jd-chat" && (role!=="owner"||canAccess("jd-chat") ? (
             activeProject && !(assistantRequest?.view && assistantRequest.view !== "chat") ? (() => {
@@ -2209,21 +2222,25 @@ function AppInner(){
         </main>
 
         {showRootDock && (
-          <nav className="jd-dock-wrap" aria-label="Primary workspace tabs">
+          <nav className="jd-dock-wrap" aria-label="Primary workspace tabs" style={{background:g.surfaceDock,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,boxShadow:g.specular+", "+g.shadowRest,borderRadius:RADIUS.pill,padding:8}}>
             <div className="jd-dock">
               <button type="button" className={`jd-dock-btn${page==="jd-chat" && rootTab==="home"?" is-active":""}`} aria-current={page==="jd-chat" && rootTab==="home"?"page":undefined}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&rootTab==="home"?{background:g.surfaceStrong,transform:MOTION.lift,boxShadow:g.specularSoft}:{})}}
                 onClick={()=>{setPage("jd-chat");setRootTab("home");setActiveBusiness(null);setAssistantRequest(null);}}>
                 <Home size={15}/> Home
               </button>
               <button type="button" className={`jd-dock-btn${page==="businesses"?" is-active":""}`} aria-current={page==="businesses"?"page":undefined}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="businesses"?{background:g.surfaceStrong,transform:MOTION.lift,boxShadow:g.specularSoft}:{})}}
                 onClick={()=>{setPage("businesses");setRootTab("businesses");setActiveBusiness(null);setAssistantRequest(null);}}>
                 <BriefcaseBusiness size={15}/> Businesses
               </button>
               <button type="button" className={`jd-dock-btn${page==="specialists"?" is-active":""}`} aria-current={page==="specialists"?"page":undefined}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="specialists"?{background:g.surfaceStrong,transform:MOTION.lift,boxShadow:g.specularSoft}:{})}}
                 onClick={()=>{setPage("specialists");setActiveBusiness(null);setAssistantRequest(null);}}>
                 <UsersRound size={15}/> Specialists
               </button>
               <button type="button" className={`jd-dock-btn${page==="jd-chat" && rootTab==="chats"?" is-active":""}`} aria-current={page==="jd-chat" && rootTab==="chats"?"page":undefined}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&rootTab==="chats"?{background:g.surfaceStrong,transform:MOTION.lift,boxShadow:g.specularSoft}:{})}}
                 onClick={()=>{setPage("jd-chat");setRootTab("chats");setActiveBusiness(null);setAssistantRequest(null);}}>
                 <MessageSquare size={15}/> Chats
               </button>

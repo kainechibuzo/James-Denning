@@ -19,6 +19,7 @@ import { invokeWithRetry } from "../lib/edge-invoke.mjs";
 import { JDVisualWorkspace } from "./JDVisualWorkspace.jsx";
 import {savedTaskKey} from "./operational-task-records.mjs";
 import {useOperationalTaskRecords} from "./use-operational-task-records.jsx";
+import { GLASS, MOTION, RADIUS, glass } from "../config/theme.js";
 
 const lazyChatModule = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
 const ConnectorDirectory = lazyChatModule(() => import("../connectors/ConnectorDirectory.jsx"), "ConnectorDirectory");
@@ -84,6 +85,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
   const pendingKey=(message,id)=>"jd:request:"+resumeKey+":"+(id||"new")+":"+message;
   const rememberConversation=id=>{try{if(id)sessionStorage.setItem("jd:active:"+resumeKey,id);else sessionStorage.removeItem("jd:active:"+resumeKey);}catch{}};
   const [error, setError] = useState("");
+  const g = glass();
   const taskKey = savedTaskKey(messages);
   const taskScope = JSON.stringify([organizationId,user?._authUserId||user?.id,user?.role,conversationId]);
   const taskRecords = useOperationalTaskRecords({client:supabase,role:user?.role,scopeKey:taskScope,taskKey});
@@ -556,11 +558,11 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
 
 
   return (
-    <div className={`jd-command reference-command jd-conversation${messages.length===0 ? " is-empty" : ""}`}>
+    <div className={`jd-command reference-command jd-conversation${messages.length===0 ? " is-empty" : ""}`} style={{background:g.surface,borderRadius:RADIUS.card,transition:`all ${MOTION.fast} ${MOTION.easeOut}`}}>
       {showConnectors ? <Suspense fallback={<div className="jd-hub"><div className="jd-muted">Loading connectors...</div></div>}><ConnectorDirectory key={selectedConnectorId||"all"} initialConnectorId={selectedConnectorId} organizationName={organizationName} role={user?.role} onBack={()=>{setShowConnectors(false);setSelectedConnectorId(null);onReturnHome?.();}}/></Suspense> : historyOpen ? <Suspense fallback={<div className="jd-hub"><div className="jd-muted">Loading conversations...</div></div>}><ConversationHistory conversations={conversations} loading={historyLoading} error={historyError} openingId={openingId} currentId={conversationId}
         onOpen={loadConversation} onRefresh={loadHistory} onNew={newConversation} onBack={()=>{conversationSequence.current++;setOpeningId(null);setHistoryOpen(false);onReturnHome?.();}}/></Suspense> : (
       <section className="jd-main">
-        <header className="jd-top">
+        <header className="jd-top" style={{background:g.surfaceStrong,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,borderBottom:"1px solid var(--jd-hairline)"}}>
           <div className="jd-top-left">
             <button className="jd-icon-btn" type="button" aria-label="Toggle sidebar" onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen?<PanelLeftClose size={17}/>:<Menu size={18}/>}</button>
             <div><div className="jd-top-title">James-Denning</div><div className="jd-top-sub">{organizationName}</div></div>
@@ -642,8 +644,8 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
             {/* Embedded in a page that already has its own title (a business
                 workspace), the welcome skips the greeting and asks its question. */}
             {compactWelcome
-              ? <h2 className="jd-heading">{welcomeQuestion}</h2>
-              : <><h1 className="jd-heading">{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
+              ? <h2 className="jd-heading" style={{letterSpacing:"-0.02em"}}>{welcomeQuestion}</h2>
+              : <><h1 className="jd-heading" style={{letterSpacing:"-0.02em"}}>{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
                 <p className="jd-subtitle">{welcomeQuestion}</p></>}
             <p className="jd-welcome-description">{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Ask for research, a business plan, prices or marketing copy. JD writes it right here, and nothing is spent or sent without your OK."}</p>
             <div className="jd-starter-chips" aria-label="Quick prompts">
@@ -741,7 +743,7 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
 
           </div>}
         </div>
-        <div className="jd-compose-wrap" ref={composeWrapRef}>
+        <div className="jd-compose-wrap" ref={composeWrapRef} style={{background:g.surface,backdropFilter:g.blurSoft,WebkitBackdropFilter:g.blurSoft,borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`}}>
           {error&&<div className="jd-error">{error}</div>}
           <div className="jd-compose">
             {attachments.length > 0 && (

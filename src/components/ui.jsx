@@ -15,7 +15,7 @@ import React, { useId, useState, useEffect, useRef, Component } from "react";
 import ReactDOM from "react-dom";
 import { ArrowLeft, LayoutDashboard, Users, Link2, TrendingUp, Megaphone, Mail, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, UserCircle, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, TrendingDown, Banknote, Calculator, BookMarked, Award, ClipboardList, UserCheck, UserX, Table, CheckCircle, Share2, Printer, Save, Copy, Target, Package, Type, MapPin as MapPinIcon } from "lucide-react";
 
-import { C, LIGHT } from "../config/theme.js";
+import { C, LIGHT, MOTION, RADIUS, glass } from "../config/theme.js";
 import { useIsMobile }    from "../utils/hooks.js";
 import { useOrganization } from "../contexts/organization.jsx";
 import { useConfirm }     from "../contexts/confirm.jsx";
@@ -111,16 +111,20 @@ export function Logo({ size = 44 }) {
 // ── Card ───────────────────────────────────────────────────────────────────────
 export function Card({ children, style = {}, onClick }) {
   const [h, setH] = useState(false);
+  const [p, setP] = useState(false);
+  const g = glass();
   return (
     <div className="jd-ui-card" onClick={onClick}
       onMouseEnter={() => onClick && setH(true)}
-      onMouseLeave={() => setH(false)}
-      style={{ background:C.white, borderRadius:18, padding:22,
-        boxShadow:h ? C.shadowMd : C.shadow,
-        border:`1px solid ${h && onClick ? C.blue+"28" : C.border}`,
+      onMouseLeave={() => { setH(false); setP(false); }}
+      onMouseDown={() => setP(true)}
+      onMouseUp={() => setP(false)}
+      style={{ background:g.surface, backdropFilter:g.blur, WebkitBackdropFilter:g.blur,
+        borderRadius:RADIUS.card, padding:22,
+        boxShadow:`${h ? g.shadowHover : g.shadowRest}, ${h && onClick ? g.specular : g.specularSoft}`,
         cursor:onClick ? "pointer" : "default",
-        transform:h && onClick ? "translateY(-2px)" : "none",
-        transition:"all .2s ease", ...style }}>
+        transform:p ? MOTION.press : (h && onClick ? MOTION.lift : "none"),
+        transition:`transform ${MOTION.base} ${MOTION.easeOut}, box-shadow ${MOTION.base} ${MOTION.easeOut}`, ...style }}>
       {children}
     </div>
   );
@@ -145,9 +149,9 @@ export function Btn({ children, onClick, color, outline = false, sm = false, xs 
         border: outline ? `1.5px solid ${disabled ? C.border : btnColor}` : "none",
         padding:p, borderRadius:rad, cursor:disabled ? "not-allowed" : "pointer",
         fontSize:fs, fontWeight:700, display:"inline-flex", alignItems:"center", gap:5,
-        whiteSpace:"nowrap", transition:"all .15s ease", opacity:disabled ? .55 : 1,
+        whiteSpace:"nowrap", transition:`all ${MOTION.fast} ${MOTION.easeOut}`, opacity:disabled ? .55 : 1,
         boxShadow: (!outline && !disabled && h) ? "0 4px 12px rgba(0,0,0,.12)" : "none",
-        transform: (!disabled && h) ? "translateY(-1px)" : "none",
+        transform: (!disabled && h) ? MOTION.lift : "none",
         letterSpacing:".01em", ...style,
       }}>
       {children}
@@ -158,10 +162,11 @@ export function Btn({ children, onClick, color, outline = false, sm = false, xs 
 // ── Badge ──────────────────────────────────────────────────────────────────────
 export function Badge({ children, color, style = {} }) {
   const badgeColor = color || C.blue;
+  const g = glass();
   return (
-    <span className="jd-ui-badge" style={{ background:"var(--jd-soft)", color:badgeColor, padding:"3px 10px", borderRadius:20,
-      fontSize:11, fontWeight:700, border:"1px solid var(--jd-border)", whiteSpace:"nowrap",
-      letterSpacing:".02em", ...style }}>
+    <span className="jd-ui-badge" style={{ background:g.surfaceStrong, backdropFilter:g.blurSoft, WebkitBackdropFilter:g.blurSoft,
+      color:badgeColor, padding:"3px 10px", borderRadius:20, boxShadow:g.specularSoft,
+      fontSize:11, fontWeight:700, whiteSpace:"nowrap", letterSpacing:".02em", ...style }}>
       {children}
     </span>
   );
@@ -171,6 +176,7 @@ export function Badge({ children, color, style = {} }) {
 export function Inp({ label, value, onChange, type = "text", placeholder = "", disabled = false, required = false, style = {} }) {
   const fieldId = useId();
   const [focused, setFocused] = useState(false);
+  const g = glass();
   return (
     <div style={{ marginBottom:14 }}>
       {label && (
@@ -186,8 +192,9 @@ export function Inp({ label, value, onChange, type = "text", placeholder = "", d
         onBlur={e  => { setFocused(false); e.target.style.borderColor=C.border; e.target.style.boxShadow="none"; }}
         style={{ display:"block", width:"100%", padding:"10px 13px",
           border:`1.5px solid ${focused ? C.blue : C.border}`,
-          borderRadius:9, fontSize:13, background:disabled ? C.offWhite : C.white,
-          color:C.text, transition:"border-color .15s,box-shadow .15s", outline:"none",
+          borderRadius:9, fontSize:13, background:disabled ? C.offWhite : g.surface,
+          backdropFilter:g.blurSoft, WebkitBackdropFilter:g.blurSoft,
+          color:C.text, transition:`border-color ${MOTION.fast},box-shadow ${MOTION.fast}`, outline:"none",
           boxSizing:"border-box", ...style }}/>
     </div>
   );
@@ -223,6 +230,7 @@ export function Sel({ label, value, onChange, options = [], disabled = false }) 
 // ── Modal ──────────────────────────────────────────────────────────────────────
 export function Modal({ title, children, onClose, width = 520 }) {
   const isMobile = useIsMobile();
+  const g = glass();
   return (
     <div style={{ position:"fixed", inset:0, background:"rgba(6,6,6,.6)", backdropFilter:"blur(6px)",
       display:"flex",
@@ -230,12 +238,12 @@ export function Modal({ title, children, onClose, width = 520 }) {
       justifyContent:"center",
       zIndex:800, padding:isMobile ? "0" : "28px 16px", overflowY:isMobile ? "hidden" : "auto" }}
       onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="jd-ui-modal" role="dialog" aria-modal="true" aria-label={title} style={{ background:C.white,
-        borderRadius: isMobile ? "20px 20px 0 0" : "20px",
+      <div className="jd-ui-modal" role="dialog" aria-modal="true" aria-label={title} style={{ background:g.surfaceStrong, backdropFilter:g.blur, WebkitBackdropFilter:g.blur,
+        borderRadius: isMobile ? "20px 20px 0 0" : `${RADIUS.outer}px`,
         width:"100%", maxWidth: isMobile ? "100%" : width,
         maxHeight: isMobile ? "92vh" : "none",
         display:"flex", flexDirection:"column",
-        boxShadow:C.shadowXl,
+        boxShadow:g.shadowHover,
         animation: isMobile ? "sheetUp .28s cubic-bezier(.34,1.3,.64,1)" : "modalUp .22s cubic-bezier(.34,1.56,.64,1)",
         transition:"background .2s" }}>
         <div className="jd-ui-modal-head" style={{ background:`linear-gradient(135deg,${C.blue} 0%,${C.blueDark} 100%)`,
@@ -274,12 +282,13 @@ export function Toast({ t, rm }) {
     warn:    { bg:"linear-gradient(135deg,var(--jd-muted),var(--jd-text-soft))",          icon:"warning", bdr:"var(--jd-muted)"   },
   };
   const cfg = configs[type] || configs.success;
+  const g   = glass();
   return (
-    <div style={{ background:cfg.bg, color:"var(--jd-card)", padding:"12px 16px", borderRadius:12,
-      fontWeight:600, fontSize:13, boxShadow:`0 8px 24px ${cfg.bdr}40`,
+    <div style={{ background:g.surfaceStrong, backdropFilter:g.blur, WebkitBackdropFilter:g.blur,
+      color:"var(--jd-card)", padding:"12px 16px", borderRadius:RADIUS.card,
+      fontWeight:600, fontSize:13, boxShadow:g.shadowHover,
       display:"flex", alignItems:"center", gap:10, minWidth:240, maxWidth:360,
-      animation:"slideInRight .28s cubic-bezier(.34,1.56,.64,1)",
-      border:`1px solid ${cfg.bdr}80` }}>
+      animation:"slideInRight .28s cubic-bezier(.34,1.56,.64,1)" }}>
       <div style={{ width:22, height:22, borderRadius:"50%", background:"color-mix(in srgb, var(--jd-card) 20%, transparent)",
         display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
         <AppIcon name={cfg.icon} size={13} color="var(--jd-card)"/>
@@ -300,6 +309,7 @@ export function StatCard({ label, value, icon, color, sub, valueSize = 28 }) {
   const [h, setH] = useState(false);
   const [displayed, setDisplayed] = useState(0);
   const cardColor = color || C.blue;
+  const g         = glass();
   const isNum = typeof value === "number" && isFinite(value);
 
   useEffect(() => {
@@ -319,10 +329,10 @@ export function StatCard({ label, value, icon, color, sub, valueSize = 28 }) {
 
   return (
     <div data-jd-stat="" onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-      style={{ background:C.white, borderRadius:18, padding:"18px 20px",
-        boxShadow:h ? C.shadowMd : C.shadow, border:`1px solid ${h ? cardColor+"30" : C.border}`,
+      style={{ background:g.surface, borderRadius:RADIUS.card, padding:"18px 20px",
+        boxShadow:h ? g.shadowHover : g.shadowRest, border:`1px solid ${h ? cardColor+"30" : C.border}`,
         position:"relative", overflow:"hidden", minWidth:0, containerType:"inline-size",
-        transform:h ? "translateY(-2px)" : "none", transition:"all .2s ease" }}>
+        transform:h ? MOTION.lift : "none", transition:`all ${MOTION.fast} ${MOTION.easeOut}` }}>
       <div style={{ position:"absolute", top:0, left:0, right:0, height:3,
         background:`linear-gradient(90deg,${cardColor},${cardColor}88)` }}/>
       <div style={{ position:"absolute", bottom:-16, right:-16, width:80, height:80,
@@ -333,7 +343,8 @@ export function StatCard({ label, value, icon, color, sub, valueSize = 28 }) {
           <div style={{ fontSize:10.5, fontWeight:700, color:C.muted, textTransform:"uppercase",
             letterSpacing:.9, marginBottom:8, overflowWrap:"anywhere" }}>{label}</div>
           <div style={{ fontSize:valueSize, fontWeight:900, color:C.text, lineHeight:1, marginBottom:sub?4:0,
-            whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{displayValue}</div>
+            fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}
+          >{displayValue}</div>
           {sub && <div style={{ fontSize:11.5, color:C.muted, marginTop:3 }}>{sub}</div>}
         </div>
         <div className="jd-stat-icon" style={{ width:46, height:46, borderRadius:13, flexShrink:0,

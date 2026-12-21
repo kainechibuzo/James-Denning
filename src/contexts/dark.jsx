@@ -29,6 +29,7 @@ export function DarkProvider({ children }) {
     document.body.style.background = dark ? DARK.offWhite : LIGHT.offWhite;
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document.body.dataset.theme = dark ? "dark" : "light";
+    document.documentElement.classList.toggle("jd-dark", dark);
   }, [dark]);
 
   return <DarkCtx.Provider value={{ dark, toggle }}>{children}</DarkCtx.Provider>;
