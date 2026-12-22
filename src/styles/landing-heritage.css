@@ -139,3 +139,26 @@
  .landing-rate-ledger dt,.landing-rate-ledger article small{font-size:12px}
  .reference-landing .landing-footer{font-size:12px}
 }
+
+
+/* Keep the marketing shell crisp on ordinary laptop and narrow desktop widths. */
+@media (min-width:641px) and (max-width:1100px){
+  .reference-landing .reference-landing-body{padding:48px 32px 44px}
+  .reference-landing .reference-hero-copy{padding-left:0}
+  .reference-landing .reference-hero h1{font-size:clamp(40px,6vw,58px);max-width:13ch}
+  .reference-landing .reference-features{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .reference-landing .reference-landing-body{padding:38px 18px 36px}
+  .reference-landing .reference-site-header{padding-inline:14px}
+  .reference-landing .reference-site-header .reference-primary{min-height:40px;padding:9px 12px}
+  .reference-landing .reference-hero-actions{display:flex;flex-direction:column;align-items:stretch}
+  .reference-landing .reference-explore{justify-content:center}
+  .reference-landing .reference-folio{border-radius:14px}
+  .reference-landing .reference-folio-head{padding:12px 14px}
+  .reference-landing .reference-folio-objective{padding:20px 16px}
+  .reference-landing .reference-folio-row{padding:13px 14px;gap:9px}
+  .reference-landing .reference-folio-record{padding:15px 16px}
+  .reference-landing .reference-folio-foot{padding:13px 14px;gap:8px;flex-wrap:wrap}
+  .reference-landing .reference-features article{padding:16px}
+}

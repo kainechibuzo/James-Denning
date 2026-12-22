@@ -7,8 +7,8 @@ import "../styles/landing-heritage.css";
 import "../styles/liquid-glass.css";
 
 const SPECIALIST_TEAMS = [
-  {id:"full",letter:"A",title:"Full Product Launch Team",recommended:true,sub:"4-agent team",rate:"NGN 6,000 / active hour",items:["Market & competitor research","Product positioning & UX plan","Frontend & backend architecture"],time:"1.5–2.5 hrs",cost:"NGN 9,000–15,000"},
-  {id:"mvp",letter:"B",title:"Lean MVP Builder Team",recommended:false,sub:"3-agent team",rate:"NGN 4,500 / active hour",items:["Product & UX design","Core web app development"],time:"1–2 hrs",cost:"NGN 4,500–9,000"},
+  {id:"connected",letter:"A",title:"Use connected tools",recommended:true,sub:"Existing agents and integrations",rate:"Choose the best available capability",items:["Claude Code, Codex or a connected coding agent","Research, browser and document tools","One scoped assignment with reviewable output"],time:"Based on the task",cost:"Shown before execution"},
+  {id:"custom",letter:"B",title:"Use a JD-managed specialist",recommended:false,sub:"Tenant-approved specialist",rate:"Only when a suitable capability is unavailable",items:["A versioned specialist definition","Explicit tools, permissions and budget","Independent review and outcome evidence"],time:"Based on the task",cost:"Quoted before execution"},
 ];
 
 function LandingBrand(){return <span className="landing-brand"><HeritageTile size={38}/><span><HeritageWordmark/><HeritageRule compact/></span></span>;}
@@ -78,8 +78,8 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
     {
       name:"Specialist teams",
       question:"Build and launch our customer portal MVP.",
-      answer:"Coordinate a tailored specialist team or single AI employee with transparent active-time estimates and explicit approval.",
-      outcome:"Every specialist assignment is scoped, quoted and approved by you before anything runs.",
+      answer:"Choose from connected AI tools first. JD scopes the work, grants only the required permissions, supervises the run and verifies the deliverable.",
+      outcome:"Connected capabilities do the specialist work; JD owns the brief, permissions, approval gates and evidence.",
       specialistPreview:true,
     },
   ];
