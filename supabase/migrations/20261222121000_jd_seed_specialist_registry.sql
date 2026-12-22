@@ -12,7 +12,7 @@
 -- Idempotent: a template already registered for a workspace is skipped.
 -- Workspaces without an owner/admin profile are skipped (no actor exists).
 
-do 2632
+do $$
 declare
   r record;
   t record;
@@ -60,4 +60,4 @@ begin
       );
     end loop;
   end loop;
-end 2632;
+end $$;

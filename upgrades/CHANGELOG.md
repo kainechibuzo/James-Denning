@@ -10,6 +10,19 @@
 - **UI**: `CapabilityDirectory` (grouped by kind, blocker text, two-step override control, migration-pending and empty states) in Operations → Capabilities; `ExecutiveBrief` on Operations overview and the Admin dashboard "Executive" tab. Manager access to the directory is read-only; the brief is owner/admin only.
 - **Tests**: `npm run test:capability-registry` (21 tests: honesty contract, override limits, runner signing/idempotency/approval gate, brief sourcing, verification rules) wired into `npm run verify`.
 
+## 2026-12-22 — JD-236 Phase 2: external execution service wired (runner.submit/poll/cancel/result)
+
+- New `_shared/jd-external-execution-service.ts`, dispatched from `jd-automation` (`runner.*` actions, owner/admin submit+cancel, manager+ read). Only registry entries with `webhook_runner` execution mode are runner-backed (Claude Code/Codex via `JD_CODE_RUNNER_URL`/`JD_CODE_RUNNER_SECRET`, browser via `JD_BROWSER_RUNNER_*`); URL/secret names come from the registry entry, never the client.
+- Write-effect operations fail closed: the service loads the referenced `jd_approvals` row (workspace-scoped) and requires status `approved` and unexpired before the adapter is called; the adapter independently refuses writes without an approval reference. Read operations (`inspect_repository`, `browse_page`) need no approval; unknown operations default to write.
+- Unconfigured runners refuse with HTTP 409 and the named missing env vars before any network call. Submissions, confirmed cancellations and terminal polls are persisted to `jd_audit_events` with the deterministic idempotency key. Browser methods `db.submitRunnerAssignment/pollRunnerAssignment/cancelRunnerAssignment/getRunnerResult` added.
+- Tests: `scripts/test-external-runner-service.mjs` (4 tests in `npm run test:capability-registry`, now 25 total) covering capability selection, effect classification and the approval gate.
+
+## 2026-12-22 — JD-236 migrations rehearsed on disposable Postgres (PGlite); seed syntax bug fixed
+
+- `npm run test:capability-registry-migration` applies both JD-236 migrations and the rollback verbatim against faithful stubs (roles, schools/profiles, `jd_save_agent_definition`). Asserts: RLS + service-role-only grants, CHECK/FK constraint rejection, rollback refusal while records exist, seed scope (16 templates for owner/admin workspaces, none for manager-only), seed idempotency, clean rollback.
+- **Bug caught by rehearsal:** the generated seed used `do 2632 … end 2632;` instead of `do $$ … end $$;` — invalid SQL that would have failed on real Postgres. Fixed in the migration file.
+- Production remains untouched; a real dev-branch rehearsal still requires the Pro plan (402 entitlement_required, 2026-12-22).
+
 ## 2026-11-23 — Release automation: merge = release (no more manual dispatch ritual)
 
 - New `auto-release.yml`: on every merge to master it records the release approval variables (approved SHA, the merged PR as the approval reference, staging-verified SHA) and automatically dispatches the reviewed Supabase Deploy workflow for that exact commit. Owner controls: PR review before merge, `JD_AUTO_RELEASE_DISABLED` kill switch, manual overrides. Static contract `scripts/test-auto-release.mjs` wired into CI.
