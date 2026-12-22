@@ -78,8 +78,8 @@ export function PublicLanding({ onSignIn, onGetStarted }) {
     {
       name:"Specialist teams",
       question:"Build and launch our customer portal MVP.",
-      answer:"Coordinate a tailored specialist team or single AI employee with transparent active-time estimates and explicit approval.",
-      outcome:"Every specialist assignment is scoped, quoted and approved by you before anything runs.",
+      answer:"Choose from connected AI tools first. JD scopes the work, grants only the required permissions, supervises the run and verifies the deliverable.",
+      outcome:"Connected capabilities do the specialist work; JD owns the brief, permissions, approval gates and evidence.",
       specialistPreview:true,
     },
   ];
