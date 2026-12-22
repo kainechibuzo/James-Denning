@@ -4,6 +4,7 @@ import { handleProjects } from "../_shared/jd-projects-service.ts";
 import { handleBusinesses } from "../_shared/jd-businesses-service.ts";
 import { handleCloud, handleOutreach } from "../_shared/jd-cloud-service.ts";
 import { handleCapabilityRegistry } from "../_shared/jd-capability-registry-service.ts";
+import { handleExternalExecution } from "../_shared/jd-external-execution-service.ts";
 import { upsertJdBusinessMemory } from "../_shared/jd-memory-upsert.mjs";
 import { handleAgentRegistry } from "../_shared/jd-agent-registry-service.ts";
 import { handleSkills } from "../_shared/jd-skills-service.ts";

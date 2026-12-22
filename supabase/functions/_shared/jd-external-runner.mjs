@@ -70,6 +70,7 @@ export function classifyHttpStatus(httpStatus) {
  * Create a runner client. Throws RunnerError("runner_not_configured") when
  * baseUrl/secret are missing — callers must surface that as unavailable,
  * never fall back to pretending the agent ran locally.
+ * @param {{baseUrl?: string, secret?: string, fetchImpl?: Function, now?: () => Date, timeoutMs?: number}} [options]
  */
 export function createExternalRunner({ baseUrl, secret, fetchImpl = fetch, now = () => new Date(), timeoutMs = 30000 } = {}) {
   const base = String(baseUrl || "").trim().replace(/\/+$/, "");
@@ -112,6 +113,9 @@ export function createExternalRunner({ baseUrl, secret, fetchImpl = fetch, now =
 
   return Object.freeze({
     baseUrl: base,
+    /**
+     * @param {{assignmentId: string, capabilityId: string, operation: string, objective: string, inputs?: Object, approvalRef?: string|null, effect?: string|null}} args
+     */
     async submit({ assignmentId, capabilityId, operation, objective, inputs = {}, approvalRef = null, effect = null } = {}) {
       const aId = safeId(assignmentId, "Assignment id");
       const cId = safeId(capabilityId, "Capability id");

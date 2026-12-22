@@ -276,7 +276,12 @@ export function validateCapabilityOverride({ capabilityId, status, reason } = {}
 
 /**
  * Resolve the registry for one workspace.
- * hasEnv(name)->bool, flagTrue(name)->bool,
+ * @param {Object} [args]
+ * @param {(name: string) => boolean} [args.hasEnv]
+ * @param {(name: string) => boolean} [args.flagTrue]
+ * @param {Object<string, any>} [args.evidence]
+ * @param {Object<string, any>} [args.verification]
+ * @param {Object<string, any>} [args.overrides]
  * evidence: {key: count|null} tenant/workspace record counts (null = unreadable),
  * verification: {capabilityId: "evidence reference string"},
  * overrides: {capabilityId: {status, reason, updated_at}} persisted tenant records.

@@ -16,6 +16,7 @@
 - Write-effect operations fail closed: the service loads the referenced `jd_approvals` row (workspace-scoped) and requires status `approved` and unexpired before the adapter is called; the adapter independently refuses writes without an approval reference. Read operations (`inspect_repository`, `browse_page`) need no approval; unknown operations default to write.
 - Unconfigured runners refuse with HTTP 409 and the named missing env vars before any network call. Submissions, confirmed cancellations and terminal polls are persisted to `jd_audit_events` with the deterministic idempotency key. Browser methods `db.submitRunnerAssignment/pollRunnerAssignment/cancelRunnerAssignment/getRunnerResult` added.
 - Tests: `scripts/test-external-runner-service.mjs` (4 tests in `npm run test:capability-registry`, now 25 total) covering capability selection, effect classification and the approval gate.
+- **CI fix (2026-12-22, PR #241):** the Edge Bundle Validation workflow's `deno check` caught defects local node tests could not: the `handleExternalExecution` import in `jd-automation/index.ts` was missing (lost in a parallel edit), and JSDoc-inferred types for `resolveCapabilityRegistry`/`createExternalRunner`/`submit` rejected valid callers. Fixed with the restored import and explicit JSDoc parameter types; the full eight-entrypoint `deno check --frozen` now passes locally and in CI.
 
 ## 2026-12-22 — JD-236 migrations rehearsed on disposable Postgres (PGlite); seed syntax bug fixed
 
