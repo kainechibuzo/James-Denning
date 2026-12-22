@@ -708,6 +708,30 @@ export const db = {
 
   },
 
+  async submitRunnerAssignment({capabilityId,assignmentId,operation,objective,inputs={},approvalId=null}={}){
+
+    return this._invokeAutomation('runner.submit',{capability_id:capabilityId,assignment_id:assignmentId,operation,objective,inputs,approval_id:approvalId});
+
+  },
+
+  async pollRunnerAssignment(capabilityId,assignmentId){
+
+    return this._invokeAutomation('runner.poll',{capability_id:capabilityId,assignment_id:assignmentId});
+
+  },
+
+  async cancelRunnerAssignment(capabilityId,assignmentId){
+
+    return this._invokeAutomation('runner.cancel',{capability_id:capabilityId,assignment_id:assignmentId});
+
+  },
+
+  async getRunnerResult(capabilityId,assignmentId){
+
+    return this._invokeAutomation('runner.result',{capability_id:capabilityId,assignment_id:assignmentId});
+
+  },
+
   async markNotificationRead(id){
 
     return supabase.from('notifications').update({read_at:new Date().toISOString()}).eq('id',id)

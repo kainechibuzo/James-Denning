@@ -88,6 +88,10 @@ Deno.serve(async (req) => {
  // JD-236: unified capability registry + executive brief. The typeof guard keeps
  // stripped-import test harnesses (which inject only their own handlers) safe.
  if(typeof payload.action==="string"&&(payload.action.startsWith("capability.")||payload.action.startsWith("executive."))&&typeof handleCapabilityRegistry==="function")return handleCapabilityRegistry({payload,admin,profile,actorId:authData.user.id,json,envGet:(name:string)=>Deno.env.get(name)});
+ // JD-236 Phase 2: external runner execution (coding-agent / browser runners).
+ // Submissions are config-gated and write operations require a persisted
+ // approved approval; see jd-external-execution-service.ts.
+ if(typeof payload.action==="string"&&payload.action.startsWith("runner.")&&typeof handleExternalExecution==="function")return handleExternalExecution({payload,admin,profile,actorId:authData.user.id,json,envGet:(name:string)=>Deno.env.get(name)});
  if(payload.action==="software.agents.preview"){
   if(!hasRole(ADMIN_ROLES,profile.role))return json({error:"Workspace administrator required to design agent teams"},403);
   try{return json({design:buildSaasAgentTeam(payload.project)});}catch{return json({error:"Invalid agent project. Check the explicit requirements and remove credentials; no agents were created."},400);}

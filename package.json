@@ -20,7 +20,7 @@
     "android:run": "npx cap run android",
     "verify:web": "npm run build:web && node scripts/verify-web-build.mjs",
     "verify": "npm run test:foundation && npm run test:capability-registry && npm run test:guards && npm run test:dependency-security && npm run test:jd-edge-contract && npm run test:admin-intelligence && npm run test:lovable-shell && npm run test:agent-recommendations && npm run test:approval-reconciliation && npm run test:production-readiness && npm run verify:web",
-    "test:capability-registry": "node --test scripts/test-capability-registry.mjs scripts/test-executive-brief.mjs",
+    "test:capability-registry": "node --test scripts/test-capability-registry.mjs scripts/test-executive-brief.mjs && node --experimental-strip-types --test scripts/test-external-runner-service.mjs",
     "test:guards": "node scripts/test-verification-guards.mjs",
     "test:tasks": "node --test scripts/test-operational-task-client.mjs scripts/test-operational-task-database.mjs scripts/test-task-assignment-endpoint.mjs scripts/test-task-assignment-release.mjs scripts/test-operational-task-records.mjs scripts/test-task-workspace-ui.mjs scripts/test-operational-task-writes.mjs scripts/test-task-queue-ui.mjs",
     "test:checklist": "node --test scripts/test-execution-checklist.mjs && node scripts/check-execution-checklist.mjs",
