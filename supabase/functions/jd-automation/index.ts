@@ -3,6 +3,7 @@ import { handleChatAttachment } from "../_shared/jd-chat-attachments-service.ts"
 import { handleProjects } from "../_shared/jd-projects-service.ts";
 import { handleBusinesses } from "../_shared/jd-businesses-service.ts";
 import { handleCloud, handleOutreach } from "../_shared/jd-cloud-service.ts";
+import { handleCapabilityRegistry } from "../_shared/jd-capability-registry-service.ts";
 import { upsertJdBusinessMemory } from "../_shared/jd-memory-upsert.mjs";
 import { handleAgentRegistry } from "../_shared/jd-agent-registry-service.ts";
 import { handleSkills } from "../_shared/jd-skills-service.ts";
@@ -84,6 +85,9 @@ Deno.serve(async (req) => {
  // person's own email connector, sent only after they approve each batch.
  if(typeof payload.action==="string"&&payload.action.startsWith("cloud."))return handleCloud({payload,admin,profile,actorId:authData.user.id,json});
  if(typeof payload.action==="string"&&payload.action.startsWith("outreach."))return handleOutreach({payload,admin,profile,actorId:authData.user.id,json});
+ // JD-236: unified capability registry + executive brief. The typeof guard keeps
+ // stripped-import test harnesses (which inject only their own handlers) safe.
+ if(typeof payload.action==="string"&&(payload.action.startsWith("capability.")||payload.action.startsWith("executive."))&&typeof handleCapabilityRegistry==="function")return handleCapabilityRegistry({payload,admin,profile,actorId:authData.user.id,json,envGet:(name:string)=>Deno.env.get(name)});
  if(payload.action==="software.agents.preview"){
   if(!hasRole(ADMIN_ROLES,profile.role))return json({error:"Workspace administrator required to design agent teams"},403);
   try{return json({design:buildSaasAgentTeam(payload.project)});}catch{return json({error:"Invalid agent project. Check the explicit requirements and remove credentials; no agents were created."},400);}

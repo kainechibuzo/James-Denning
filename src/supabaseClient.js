@@ -675,6 +675,39 @@ export const db = {
 
   },
 
+  // JD-236: unified capability registry + executive brief, served by the
+  // authenticated jd-automation Edge Function (server resolves configuration
+  // and workspace evidence; the browser never supplies secrets or claims).
+  async _invokeAutomation(action,extra={}){
+
+    const {data,error}=await supabase.functions.invoke('jd-automation',{body:{action,...extra}});
+
+    if(error)return{data:null,error:{message:error.message||'JD service could not confirm this request.'}};
+
+    if(data?.error)return{data:null,error:{message:data.error}};
+
+    return{data,error:null};
+
+  },
+
+  async getCapabilityRegistry(){
+
+    return this._invokeAutomation('capability.registry.get');
+
+  },
+
+  async setCapabilityOverride(capabilityId,status,reason=''){
+
+    return this._invokeAutomation('capability.override.set',{capability_id:capabilityId,status,reason});
+
+  },
+
+  async getExecutiveBrief(){
+
+    return this._invokeAutomation('executive.brief.get');
+
+  },
+
   async markNotificationRead(id){
 
     return supabase.from('notifications').update({read_at:new Date().toISOString()}).eq('id',id)
