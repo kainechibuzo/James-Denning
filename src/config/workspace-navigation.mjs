@@ -64,3 +64,9 @@ export function buildWorkspaceNavigation({role, canAccess = () => false}) {
     ...accountPages.map((entry) => ({...entry, gid: organisation.id})),
   ];
 }
+
+// Quick links are destinations in the unified navigation catalogue. They are not workspace routes; access is still decided by the role and permission checks.
+export const SITE_QUICK_LINKS = Object.freeze([
+  {id:"businesses",label:"Businesses",icon:"building",searchTerms:["businesses","business","organisation","organization","companies","company"]},
+  {id:"specialists",label:"Specialists",icon:"members",searchTerms:["specialists","specialist","hire","hiring","agents","agent","experts","analyst"]},
+]);

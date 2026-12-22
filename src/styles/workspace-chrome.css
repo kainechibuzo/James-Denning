@@ -23,7 +23,8 @@
 .reference-workspace-header.jd-topbar .reference-header-controls svg{width:18px;height:18px;stroke-width:1.65}
 .reference-workspace-header.jd-topbar .reference-profile{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;border-radius:50%!important;background:var(--jd-paper-sunk)!important;color:var(--jd-ink-heading)!important;border:1px solid var(--jd-hairline)!important;font-family:var(--jd-font-ui)!important;font-size:11px!important;font-weight:650!important;letter-spacing:.02em;box-shadow:none!important;margin-left:4px}
 
-#workspace-navigation.jd-drawer{background:var(--jd-paper)!important;border-right:1px solid var(--jd-hairline);box-shadow:none!important;font-family:var(--jd-font-body);color:var(--jd-ink);overflow:hidden;width:280px}
+#workspace-navigation.jd-drawer{background:var(--jd-paper)!important;border-right:1px solid var(--jd-hairline);box-shadow:none!important;font-family:var(--jd-font-body);color:var(--jd-ink);overflow:hidden}
+#workspace-navigation.jd-drawer.is-persistent{min-width:260px}
 #workspace-navigation.jd-drawer.is-mobile{width:min(300px,90vw)!important}
 #workspace-navigation.jd-drawer.is-rail{border-right:0}
 #workspace-navigation :is(.jd-drawer-plate-art,.jd-drawer-plate-sweep,.jd-drawer-skyline){display:none}

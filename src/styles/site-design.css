@@ -17,7 +17,6 @@ button,input,select,textarea{font-family:inherit}
 :where(input,select,textarea){accent-color:var(--jd-action)}
 .jd-workspace-shell{font-family:'JD Inter',Inter,system-ui,sans-serif!important;background:var(--jd-canvas)!important}
 .jd-workspace-page{background:var(--jd-canvas) url('/design/workspace-curves.svg') center top/100% 1100px no-repeat!important;color:var(--jd-text);padding:28px!important}
-.jd-workspace-page>div{max-width:1240px;margin-left:auto;margin-right:auto}
 .jd-workspace-page h1,.jd-workspace-page h2,.jd-workspace-page h3{letter-spacing:-.035em;font-weight:600}
 .jd-workspace-page p{line-height:1.65}
 .jd-workspace-page :is(button,summary){font-family:inherit}

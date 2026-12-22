@@ -18,7 +18,7 @@ import "./styles/reference-design.css";
 import { ChatHome } from "./chat/ChatHome.jsx";
 import { GlobalApprovalLauncher } from "./components/global-approval-launcher.jsx";
 import { searchNavigation, isNavGroupCollapsed } from "./config/navigation-search.mjs";
-import { canOpenOperations, WORKSPACE_NAVIGATION, buildWorkspaceNavigation, defaultCollapsedGroups, businessGroupForPage } from "./config/workspace-navigation.mjs";
+import { canOpenOperations, WORKSPACE_NAVIGATION, buildWorkspaceNavigation, defaultCollapsedGroups, businessGroupForPage, SITE_QUICK_LINKS } from "./config/workspace-navigation.mjs";
 import { bindMobileNavigation } from "./components/mobile-navigation.mjs";
 import { WorkspaceSwitchDialog } from "./components/workspace-switch-dialog.jsx";
 import { signOutForWorkspaceSwitch } from "./utils/switch-workspace.mjs";
@@ -1725,8 +1725,6 @@ function AppInner(){
         role={navPersistent ? undefined : "dialog"} aria-modal={navPersistent ? undefined : (sideOpen?true:undefined)}
         aria-hidden={navPersistent ? undefined : (!sideOpen ? true : undefined)} inert={navPersistent ? undefined : (!sideOpen ? "" : undefined)}
         style={navPersistent ? {
-        width: 292,
-        transition:"width .22s cubic-bezier(.4,0,.2,1)",
         flexShrink:0,display:"flex",flexDirection:"column",
         position:"sticky",
         top:0,
@@ -1810,39 +1808,22 @@ function AppInner(){
             ))}
           </section>}
 
-          {(() => {
+          {SITE_QUICK_LINKS.map((link) => {
             const q = navigationQuery.trim().toLowerCase();
-            const matches = !q || ["businesses","business","organisation","organization","companies","company"].some((term) => term.includes(q) || q.split(/\s+/).some((part) => part && term.includes(part)));
+            const matches = !q || link.searchTerms.some((term) => term.includes(q) || q.split(/\s+/).some((part) => part && term.includes(part)));
             if (!matches) return null;
             return (
-              <section className="jd-assistant-navigation" aria-label="Businesses directory" style={{border:0,padding:0,margin:0}}>
-                <h2 className="jd-drawer-heading">Businesses</h2>
-                <button className={"jd-drawer-item"+(page==="businesses"?" is-selected":"")} type="button"
-                  aria-label="Businesses" aria-current={page==="businesses"?"page":undefined} data-tour="nav-businesses"
-                  onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("businesses");setSidebarSearch("");closeSideOnMobile();}}>
-                  <Building2 size={20} aria-hidden="true" style={{flexShrink:0}}/>
-                  <span>Businesses</span>
+              <section key={link.id} className="jd-assistant-navigation" aria-label={`${link.label} directory`} style={{border:0,padding:0,margin:0}}>
+                <h2 className="jd-drawer-heading">{link.label}</h2>
+                <button className={"jd-drawer-item"+(page===link.id?" is-selected":"")} type="button"
+                  aria-label={link.label} aria-current={page===link.id?"page":undefined} data-tour={`nav-${link.id}`}
+                  onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage(link.id);setSidebarSearch("");closeSideOnMobile();}}>
+                  <AppIcon name={link.icon} size={20}/>
+                  <span>{link.label}</span>
                 </button>
               </section>
             );
-          })()}
-
-          {(() => {
-            const q = navigationQuery.trim().toLowerCase();
-            const matches = !q || ["specialists","specialist","hire","hiring","agents","agent","experts","analyst"].some((term) => term.includes(q) || q.split(/\s+/).some((part) => part && term.includes(part)));
-            if (!matches) return null;
-            return (
-              <section className="jd-assistant-navigation" aria-label="Specialists directory" style={{border:0,padding:0,margin:0}}>
-                <h2 className="jd-drawer-heading">Specialists</h2>
-                <button className={"jd-drawer-item"+(page==="specialists"?" is-selected":"")} type="button"
-                  aria-label="Specialists" aria-current={page==="specialists"?"page":undefined} data-tour="nav-specialists"
-                  onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("specialists");setSidebarSearch("");closeSideOnMobile();}}>
-                  <UsersRound size={20} aria-hidden="true" style={{flexShrink:0}}/>
-                  <span>Specialists</span>
-                </button>
-              </section>
-            );
-          })()}
+          })}
 
           {visibleNavigation.map((n,i)=>{
             // ── Department header ──
