@@ -130,3 +130,40 @@
 [data-theme='dark'] .reference-command .jd-compose textarea::placeholder,[data-theme='dark'] .reference-command .jd-compose-hint{color:var(--jd-night-ink-muted)}
 [data-theme='dark'] .reference-command .jd-welcome-divider{color:var(--jd-night-ink)}
 [data-theme='dark'] .reference-command .jd-welcome-divider:before,[data-theme='dark'] .reference-command .jd-welcome-divider:after{background:linear-gradient(90deg,transparent,var(--jd-night-ink-soft))}
+
+
+/* Responsive landing-page repair: never force the hero headline onto one line.
+   The folio and headline must share the available width, not fight it. */
+.reference-landing .reference-hero{
+  grid-template-columns:minmax(0,.92fr) minmax(420px,1.08fr);
+  gap:clamp(28px,4vw,64px);
+}
+.reference-landing .reference-hero-copy{min-width:0;max-width:620px}
+.reference-landing .reference-hero h1{
+  max-width:12ch;
+  white-space:normal;
+  overflow-wrap:normal;
+  text-wrap:balance;
+  font-size:clamp(38px,4.2vw,62px);
+  letter-spacing:-.045em;
+  line-height:1.06;
+}
+.reference-landing .reference-lead{max-width:54ch;font-size:16px;line-height:1.7}
+.reference-landing .reference-folio{min-width:0;width:100%}
+.reference-landing .reference-features{max-width:1180px;gap:20px}
+.reference-landing .reference-features article{min-width:0}
+@media(max-width:1100px){
+  .reference-landing .reference-hero{grid-template-columns:minmax(0,1fr);gap:34px}
+  .reference-landing .reference-hero-copy{max-width:760px}
+  .reference-landing .reference-hero h1{max-width:14ch}
+  .reference-landing .reference-folio{max-width:900px}
+}
+@media(max-width:640px){
+  .reference-landing .reference-hero h1{font-size:clamp(36px,10vw,48px);max-width:12ch}
+  .reference-landing .reference-lead{font-size:15px;line-height:1.6}
+  .reference-landing .reference-hero-actions{align-items:stretch;flex-wrap:wrap}
+  .reference-landing .reference-hero-actions .reference-primary{width:100%}
+  .reference-landing .reference-folio-row{grid-template-columns:24px 20px minmax(0,1fr)}
+  .reference-landing .reference-folio-state{grid-column:3;white-space:normal}
+  .reference-landing .reference-features{grid-template-columns:minmax(0,1fr);gap:10px}
+}
