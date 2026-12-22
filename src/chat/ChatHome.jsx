@@ -94,6 +94,23 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   }, []);
   const firstName = (user?.name || "").trim().split(/\s+/)[0];
+  const styleOptions = [{value:"concise",label:"A · Concise"},{value:"balanced",label:"B · Balanced"},{value:"detailed",label:"C · Detailed"}];
+  const styleIndex = styleOptions.findIndex((option) => option.value === responseStyle);
+  const styleRefs = useRef({});
+  const [focusedStyleIndex, setFocusedStyleIndex] = useState(() => styleIndex);
+  const mode = EXECUTION_MODES.find((m) => m.id === executionMode);
+  const jdBorder = "1px solid var(--jd-border)";
+  const jdPill = "var(--jd-radius-pill)";
+  const jdSurface = "var(--jd-surface)";
+  const jdSurfaceHover = "var(--jd-surface-hover)";
+  const jdTextPrimary = "var(--jd-text-primary)";
+  const jdTextSecondary = "var(--jd-text-secondary)";
+  const jdTextTertiary = "var(--jd-text-tertiary)";
+  const jdAccent = "var(--jd-accent)";
+  const jdShadowSm = "var(--jd-shadow-sm)";
+  const iconButton = {border:jdBorder,borderRadius:jdPill,width:44,height:44,display:"grid",placeItems:"center",cursor:"pointer"};
+  const segmentButton = {flex:1,border:"none",borderRadius:jdPill,padding:"8px 14px",fontSize:"var(--jd-text-sm)",fontWeight:600,textAlign:"center",cursor:"pointer",transition:"background 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out"};
+  const composeCard = {background:jdSurface,border:jdBorder,borderRadius:jdPill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`};
   const welcomeQuestion = project ? project.name : activeBusiness ? `What should we work on for ${activeBusiness.name}?` : "What should we work on today?";
   const activeJobCount = messages.filter((item) => item.role === "assistant" && !item.pollUnavailable && item.jobId && ["queued", "running", "retry_wait", "planning"].includes(item.jobStatus || item.run?.status)).length;
   const backgroundWorking = activeJobCount > 0;
@@ -241,6 +258,28 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
     window.addEventListener("pointerdown", onPointer, true);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onPointer, true); };
   }, [businessPickerOpen]);
+
+  useEffect(() => {
+    const element = styleRefs.current[responseStyle];
+    if (element) element.focus();
+  }, [responseStyle]);
+
+  const onStyleSegmentKeyDown = (event, index) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = (index + 1) % styleOptions.length;
+      setFocusedStyleIndex(next);
+      styleRefs.current[styleOptions[next].value]?.focus();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const previous = (index - 1 + styleOptions.length) % styleOptions.length;
+      setFocusedStyleIndex(previous);
+      styleRefs.current[styleOptions[previous].value]?.focus();
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setResponseStyle(styleOptions[index].value);
+    }
+  };
 
   // A specialist's full report is saved with its run, not on the chat
   // message, so reopening a chat fetches it back for each finished specialist
@@ -645,9 +684,9 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                 workspace), the welcome skips the greeting and asks its question. */}
             {compactWelcome
               ? <h2 className="jd-heading" style={{letterSpacing:"-0.02em"}}>{welcomeQuestion}</h2>
-              : <><h1 className="jd-heading" style={{letterSpacing:"-0.02em"}}>{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
-                <p className="jd-subtitle">{welcomeQuestion}</p></>}
-            <p className="jd-welcome-description">{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Ask for research, a business plan, prices or marketing copy. JD writes it right here, and nothing is spent or sent without your OK."}</p>
+              : <><h1 className="jd-heading" style={{letterSpacing:"-0.02em",fontSize:"var(--jd-text-3xl)",fontWeight:400,lineHeight:1.1,color:jdTextPrimary}}>{greeting}{firstName ? `, ${firstName}` : ""}.</h1>
+                <p className="jd-subtitle" style={{color:jdTextSecondary,fontSize:"var(--jd-text-md)",lineHeight:1.6,maxWidth:"60ch"}}>{welcomeQuestion}</p></>}
+            <p className="jd-welcome-description" style={{color:jdTextSecondary,lineHeight:1.6}}>{project ? (project.description || "Plan tasks, inspect previews, and ship deliverables inside this project.") : "Ask for research, a business plan, prices or marketing copy. JD writes it right here, and nothing is spent or sent without your OK."}</p>
             <div className="jd-starter-chips" aria-label="Quick prompts">
               {(project?.kind === "software"
                 ? [
@@ -743,9 +782,9 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
 
           </div>}
         </div>
-        <div className="jd-compose-wrap" ref={composeWrapRef} style={{background:g.surface,backdropFilter:g.blurSoft,WebkitBackdropFilter:g.blurSoft,borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`}}>
+        <div className="jd-compose-wrap" ref={composeWrapRef} style={{...composeCard,boxShadow:jdShadowSm}}>
           {error&&<div className="jd-error">{error}</div>}
-          <div className="jd-compose">
+          <div className="jd-compose" style={{background:"transparent",border:"none",boxShadow:"none",padding:"12px 13px 10px"}}>
             {attachments.length > 0 && (
               <ul className="jd-attachment-chips" aria-label="Attachments">
                 {attachments.map((item) => {
@@ -769,28 +808,58 @@ export function ChatHome({navigationRequest, user, organizationName = "Your orga
                   <input ref={attachmentInputRef} type="file" hidden multiple aria-hidden="true" tabIndex={-1}
                     accept="image/*,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.ppt,.pptx,.odp,.zip,.tar,.gz"
                     onChange={handleFilesSelected} />
-                  <button type="button" className="jd-add-tool" aria-label="Attach files" title="Attach files" onClick={() => attachmentInputRef.current?.click()}><Paperclip size={17} /></button>
+                  <button type="button" className="jd-add-tool" aria-label="Attach files" title="Attach files" onClick={() => attachmentInputRef.current?.click()} style={{...iconButton,background:jdSurfaceHover,color:jdTextPrimary}}><Paperclip size={17} /></button>
                 </>
               )}
               toolbarExtra={
-                <button type="button" className="jd-exec-modes--trigger" aria-haspopup="dialog" aria-label={`Execution mode: ${EXECUTION_MODES.find((m) => m.id === executionMode)?.label || executionMode}. Change mode`} title={EXECUTION_MODES.find((m) => m.id === executionMode)?.hint || "Execution mode"} onClick={() => setShowModeSheet(true)}>
-                  <span className="jd-mode-trigger-dot" aria-hidden="true" />
-                  {EXECUTION_MODES.find((m) => m.id === executionMode)?.label || executionMode}
-                  <ChevronDown size={13} aria-hidden="true" />
-                </button>
+                <div role="group" aria-label="Execution mode" style={{display:"flex",gap:6}}>
+                  <button type="button" className="jd-exec-modes--trigger" aria-haspopup="dialog" aria-label={`Use ${mode?.label || executionMode} mode`} title={mode?.hint || "Execution mode"} onClick={() => setShowModeSheet(true)} style={{background:jdSurface,color:jdTextPrimary,fontSize:"var(--jd-text-sm)",fontWeight:600,border:jdBorder,boxShadow:"var(--jd-shadow-xs)"}}>
+                    <span className="jd-mode-trigger-dot" aria-hidden="true" style={{width:8,height:8,borderRadius:"50%",background:jdAccent,display:"inline-block"}} />
+                    {mode?.label || executionMode}
+                  </button>
+                  <button type="button" aria-label="Change execution mode" title={mode?.hint || "Execution mode"} onClick={() => setShowModeSheet(true)} style={{...iconButton,background:jdSurfaceHover,color:jdTextPrimary}}>
+                    <ChevronDown size={13} aria-hidden="true" />
+                  </button>
+                </div>
               }
               onNavigate={view=>{setShowConnectors(view==="connectors");setShowReview(view==="review");setShowRuns(view==="runs");setShowWorkforce(view==="workforce");setShowUsage(false);setShowDepartments(false);}}>
-              <div style={{display:"flex",alignItems:"center",gap:7}}>{speechRecognitionSupported && <button className={"jd-mic"+(listening?" is-listening":"")} type="button" aria-pressed={listening} aria-label={listening?"Stop dictation":"Dictate prompt with microphone"} title={listening?"Stop dictation":"Dictate with microphone"} disabled={isWorking} onClick={toggleDictation}><Mic size={16} aria-hidden="true"/></button>}{isWorking && draft.trim() && <button className="jd-pause" type="button" disabled={queuePaused} onClick={()=>send()}>Send alongside</button>}<button className="jd-send" type="button" disabled={isWorking ? false : (!draft.trim() || queuePaused || attachmentsBlocking(attachments))} title={attachmentsBlocking(attachments) ? "Wait for uploads to finish, or remove failed attachments, to send" : undefined} onClick={()=>isWorking ? setQueuePaused(value=>!value) : send()} aria-label={isWorking ? (queuePaused ? "Resume new requests" : "Pause new requests") : "Send message"}>{isWorking ? (queuePaused ? <Play size={15}/> : <Pause size={15}/>) : <Send size={17}/>}</button></div>
+              <div style={{display:"flex",alignItems:"center",gap:10}}>{speechRecognitionSupported && <button className={"jd-mic"+(listening?" is-listening":"")} type="button" aria-pressed={listening} aria-label={listening?"Stop dictation":"Dictate prompt with microphone"} title={listening?"Stop dictation":"Dictate with microphone"} disabled={isWorking} onClick={toggleDictation} style={{...iconButton,background:listening?`var(--jd-accent-surface)`:jdSurfaceHover,color:listening?jdAccent:jdTextPrimary,opacity:isWorking?0.5:1}}><Mic size={16} aria-hidden="true"/></button>}{isWorking && draft.trim() && <button className="jd-pause" type="button" disabled={queuePaused} onClick={()=>send()} style={{border:jdBorder,borderRadius:jdPill,background:jdSurfaceHover,color:jdTextPrimary,fontSize:"var(--jd-text-sm)",fontWeight:600,padding:"8px 16px",opacity:queuePaused?0.5:1}}>Send alongside</button>}<button className="jd-send" type="button" disabled={isWorking ? false : (!draft.trim() || queuePaused || attachmentsBlocking(attachments))} title={attachmentsBlocking(attachments) ? "Wait for uploads to finish, or remove failed attachments, to send" : undefined} onClick={()=>isWorking ? setQueuePaused(value=>!value) : send()} aria-label={isWorking ? (queuePaused ? "Resume new requests" : "Pause new requests") : "Send message"} style={{...iconButton,border:"none",background:jdAccent,color:"#fff",opacity:(isWorking ? false : (!draft.trim() || queuePaused || attachmentsBlocking(attachments))) ? 0.35 : 1}}>{isWorking ? (queuePaused ? <Play size={15}/> : <Pause size={15}/>) : <Send size={17}/>}</button></div>
             </ComposerTools>
           </div>
-          <div className="jd-composer-footer-row">
-            <div className="jd-response-style" role="group" aria-label="Preferred response style"><span>Style</span>{[{value:"concise",label:"A · Concise"},{value:"balanced",label:"B · Balanced"},{value:"detailed",label:"C · Detailed"}].map(option=><button key={option.value} type="button" className={responseStyle===option.value?"active":""} aria-pressed={responseStyle===option.value} onClick={()=>setResponseStyle(option.value)}>{option.label}</button>)}</div>
-            {!project && onCreateProject && draft.trim().length >= 4 && (
-              <button type="button" className="jd-save-project-link" onClick={()=>onCreateProject(draft)}>Save as project</button>
-            )}
+          <div className="jd-composer-footer-row" style={{display:"flex",flexDirection:"column",gap:10,width:"100%",justifyContent:"flex-start"}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",width:"100%",gap:12}}>
+              <div className="jd-response-style" role="group" aria-label="Preferred response style" style={{width:"auto",margin:0}}>
+                <span style={{fontSize:"var(--jd-text-xs)",color:jdTextTertiary,marginRight:6}}>Style</span>
+                <div className="jd-style-segmented" style={{position:"relative",display:"inline-flex",borderRadius:jdPill,background:jdSurfaceHover,border:jdBorder}}>
+                  {styleOptions.map((option,index)=>{
+                    const active = responseStyle === option.value;
+                    return (
+                      <button
+                        ref={element => { styleRefs.current[option.value] = element; }}
+                        key={option.value}
+                        type="button"
+                        tabIndex={focusedStyleIndex === index ? 0 : -1}
+                        aria-pressed={active}
+                        onClick={() => setResponseStyle(option.value)}
+                        onKeyDown={(event) => onStyleSegmentKeyDown(event, index)}
+                        style={{...segmentButton,color:active?jdTextPrimary:jdTextSecondary,background:active?jdSurface:"transparent",boxShadow:active?jdShadowSm:"none"}}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                  <div className="jd-style-slide" aria-hidden="true" style={{position:"absolute",top:2,bottom:2,background:jdSurface,boxShadow:jdShadowSm,borderRadius:jdPill,pointerEvents:"none",width:"33.33%",transform:`translateX(${styleIndex * 33.33}%)`,transition:"transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1)"}} />
+                </div>
+              </div>
+              {!project && onCreateProject && draft.trim().length >= 4 && (
+                <button type="button" className="jd-save-project-link" onClick={()=>onCreateProject(draft)} style={{fontSize:"var(--jd-text-xs)",color:jdTextSecondary,border:"none",background:"none",padding:"6px 12px",cursor:"pointer",borderRadius:"var(--jd-radius-sm)"}}>Save as project</button>
+              )}
+            </div>
+            <div className="jd-status-footer" role="status" style={{display:"flex",alignItems:"center",gap:8,width:"100%",color:jdTextTertiary,fontSize:"var(--jd-text-xs)"}}>
+              <span className="jd-footer-dot" aria-hidden="true" style={{width:6,height:6,borderRadius:"50%",background:jdAccent,flexShrink:0,animation:"jd-pulse 1.25s ease-in-out infinite"}} />
+              <span>{activeSends > 0 ? `${activeSends} request${activeSends === 1 ? "" : "s"} submitting${queuePaused ? " · new requests paused" : ""}` : "Runs continue in the background — safe to close this tab."}</span>
+            </div>
           </div>
-            {activeSends>0&&<div className="jd-queue-note"><span><strong>{activeSends}</strong> request{activeSends===1?"":"s"} submitting{queuePaused?" · new requests paused":""}</span></div>}
-          <div className="jd-disclaimer">{queuePaused ? "New requests are paused. Running jobs continue in the background — safe to close this tab." : "Runs continue in the background — safe to close this tab."}</div>
         </div>
       </section>)}
       <Suspense fallback={null}>

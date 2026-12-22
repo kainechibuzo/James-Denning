@@ -53,3 +53,36 @@ export let C=LIGHT;
 export const setTheme=dark=>{C=dark?DARK:LIGHT};
 export const glass=()=>"undefined"!==typeof document&&document.documentElement.classList.contains("jd-dark")?GLASS.dark:GLASS.light;
 export const PLAN_COLORS={free:{bg:"#f1f2f5",color:"#60616b"},starter:{bg:"#ececf0",color:"#34353b"},pro:{bg:"#dddfe5",color:"#17191c"},enterprise:{bg:"#17191c",color:"#ffffff"}};
+// Premium design system tokens (mirror src/styles/premium-theme.css CSS variables).
+export const DESIGN={
+ light:{
+  canvas:"#fafafa",surface:"#ffffff",surfaceHover:"#f4f5f7",border:"rgba(0,0,0,0.08)",borderFocus:"#007AFF",
+  textPrimary:"#1d1d1f",textSecondary:"#86868b",textTertiary:"#aeaeb2",
+  accent:"#007AFF",accentHover:"#0066CC",accentPressed:"#0055AA",accentSurface:"rgba(0,122,255,0.08)",
+  success:"#34C759",warning:"#FF9500",destructive:"#FF3B30",
+  radiusSm:12,radiusMd:16,radiusLg:24,radiusXl:32,radiusPill:999,
+  shadowXs:"0 1px 3px rgba(0,0,0,0.08)",shadowSm:"0 4px 12px rgba(0,0,0,0.06)",shadowMd:"0 12px 32px rgba(0,0,0,0.08)",shadowLg:"0 24px 48px rgba(0,0,0,0.12)",
+  space1:4,space2:8,space3:12,space4:16,space5:20,space6:24,space8:32,
+  textXs:11,textSm:13,textMd:15,textLg:17,textXl:20,text2xl:24,text3xl:32,
+  fast:"150ms",base:"220ms",slow:"320ms",
+  glassSurface:"rgba(255,255,255,0.72)",glassSurfaceStrong:"rgba(255,255,255,0.88)",glassSurfaceDock:"rgba(248,244,236,0.78)",
+  glassBlur:"blur(20px) saturate(180%)",glassBlurSoft:"blur(14px) saturate(150%)",
+  glassSpecular:"inset 0 1px 0 rgba(255,255,255,0.65)",glassSpecularSoft:"inset 0 1px 0 rgba(255,255,255,0.40)"
+ },
+ dark:{
+  canvas:"#000000",surface:"#1c1c1e",surfaceHover:"#2c2c2e",border:"rgba(255,255,255,0.12)",borderFocus:"#0A84FF",
+  textPrimary:"#ffffff",textSecondary:"#8e8e93",textTertiary:"#636366",
+  accent:"#0A84FF",accentHover:"#2A9CFF",accentPressed:"#0060DF",accentSurface:"rgba(10,132,255,0.12)",
+  success:"#32D74B",warning:"#FF9F0A",destructive:"#FF453A",
+  radiusSm:12,radiusMd:16,radiusLg:24,radiusXl:32,radiusPill:999,
+  shadowXs:"0 1px 3px rgba(0,0,0,0.28)",shadowSm:"0 4px 12px rgba(0,0,0,0.34)",shadowMd:"0 12px 32px rgba(0,0,0,0.40)",shadowLg:"0 24px 48px rgba(0,0,0,0.46)",
+  space1:4,space2:8,space3:12,space4:16,space5:20,space6:24,space8:32,
+  textXs:11,textSm:13,textMd:15,textLg:17,textXl:20,text2xl:24,text3xl:32,
+  fast:"150ms",base:"220ms",slow:"320ms",
+  glassSurface:"rgba(28,28,30,0.72)",glassSurfaceStrong:"rgba(28,28,30,0.88)",glassSurfaceDock:"rgba(19,28,43,0.78)",
+  glassBlur:"blur(20px) saturate(160%)",glassBlurSoft:"blur(14px) saturate(140%)",
+  glassSpecular:"inset 0 1px 0 rgba(255,255,255,0.12)",glassSpecularSoft:"inset 0 1px 0 rgba(255,255,255,0.07)"
+ },
+ theme:LIGHT,
+ design:()=>document.documentElement.classList.contains("jd-dark")?DESIGN.dark:DESIGN.light
+};

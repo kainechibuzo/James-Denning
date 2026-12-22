@@ -15,7 +15,7 @@ import { PRODUCT } from './config/product.js';
 import { PERM_ROLE_DEFAULTS } from './config/permissions.mjs';
 import { HeritageRule, HeritageWordmark } from "./components/reference-brand.jsx";
 import "./styles/reference-design.css";
-import { ChatHome } from "./chat/ChatHome.jsx";
+import "./styles/premium-theme.css";
 import { GlobalApprovalLauncher } from "./components/global-approval-launcher.jsx";
 import { searchNavigation, isNavGroupCollapsed } from "./config/navigation-search.mjs";
 import { canOpenOperations, WORKSPACE_NAVIGATION, buildWorkspaceNavigation, defaultCollapsedGroups, businessGroupForPage } from "./config/workspace-navigation.mjs";
@@ -52,6 +52,9 @@ const HiringPage = lazyPage(() => import("./pages/hiring.jsx"), "HiringPage");
 const JDOperationsPage = lazyPage(() => import("./pages/jd-operations.jsx"), "JDOperationsPage");
 const BillingPage = lazyPage(() => import("./pages/billing.jsx"), "BillingPage");
 const JdSkillsPage = lazyPage(() => import("./pages/jd-skills.jsx"), "JdSkillsPage");
+// ChatHome is lazy-loaded so the chat feature modules (renderers, attachments,
+// specialist reports, …) are not part of the budgeted initial route chunk.
+const ChatHome = lazy(() => import("./chat/ChatHome.jsx").then((module) => ({ default: module.ChatHome })));
 
 
 
@@ -93,17 +96,14 @@ function DarkProvider({children}){
   return <DarkCtx.Provider value={{dark,toggle}}>{children}</DarkCtx.Provider>;
 }
 
-function DarkToggle({compact=false}){
+function DarkToggle({compact=false,style,className}){
   const {dark,toggle}=useDark();
   // Compact form for the phone header: the text label is what pushed the page
   // title into an ellipsis and the sign-out control off-screen at 360–393px.
   if(compact){
-    return <button onClick={toggle} title={dark?"Switch to Light Mode":"Switch to Dark Mode"}
+    return <button className={className} onClick={toggle} title={dark?"Switch to Light Mode":"Switch to Dark Mode"}
       aria-label={dark?"Switch to light mode":"Switch to dark mode"} aria-pressed={dark}
-      style={{background:dark?"color-mix(in srgb, var(--jd-card) 8%, transparent)":"rgba(0,0,0,.05)",
-        border:`1px solid ${C.border}`,borderRadius:9,width:36,height:36,cursor:"pointer",
-        display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,lineHeight:1,
-        color:C.text,transition:"all .2s",flexShrink:0}}>
+      style={{width:44,height:44,borderRadius:10,border:"1px solid var(--jd-border)",background:"var(--jd-surface-hover)",color:"var(--jd-text-secondary)",display:"grid",placeItems:"center",cursor:"pointer",transition:"all .2s",flexShrink:0,...(style||{})}}>
       <span aria-hidden="true">{dark?<Sun size={17}/>:<Moon size={17}/>}</span>
     </button>;
   }
@@ -533,9 +533,9 @@ const ICON_MAP = {
 // and the destinations that repeat the assistant itself.
 const SECONDARY_ASSISTANT = new Set(["departments","usage","runs","connectors"]);
 const ASSISTANT_ICONS = {chat:Sparkles,new:Plus,history:History,review:Shield,departments:Layers3,usage:BarChart2,runs:PlayCircle,connectors:Link};
-function AssistantIcon({name,size=19}){
+function AssistantIcon({name,size=19,style}){
   const Ic=ASSISTANT_ICONS[name]||Sparkles;
-  return <Ic size={size} aria-hidden="true" style={{flexShrink:0}}/>;
+  return <Ic size={size} aria-hidden="true" style={{flexShrink:0,...style}}/>;
 }
 
 function AppIcon({name,size=16,color,style={}}){
@@ -1276,9 +1276,11 @@ function AppInner(){
   // ← Must be declared here — before any conditional returns — to satisfy Rules of Hooks
   const isMobile = useIsMobile();
   const isDesktopSplit = !useIsMobile(960);
-  const isDesktopNav = !useIsMobile(1024);
+  const isDesktopNav = !useIsMobile(900);
   const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(false);
   const g = glass();
+  const drawerLabel = {fontSize:11,fontWeight:600,letterSpacing:"0.12em",textTransform:"uppercase",color:"var(--jd-text-secondary)"};
+  const topbarCtrl = {width:44,height:44,minWidth:44,minHeight:44,borderRadius:10,border:"1px solid var(--jd-border)",background:"var(--jd-surface-hover)",color:"var(--jd-text-secondary)",display:"grid",placeItems:"center",cursor:"pointer",flexShrink:0};
 
   // ── Inactivity timeout — value loaded from school_settings on login ──────────
   const _inactivityWarning = inactivityMs >= 99999*60*1000 ? 60000 : Math.min(60000, Math.max(30000, inactivityMs*0.2));
@@ -1728,13 +1730,14 @@ function AppInner(){
         aria-hidden={navPersistent ? undefined : (!sideOpen ? true : undefined)} inert={navPersistent ? undefined : (!sideOpen ? "" : undefined)}
         style={navPersistent ? {
         width: 292,
+        borderRight:"1px solid var(--jd-border)",
         transition:"width .22s cubic-bezier(.4,0,.2,1)",
         flexShrink:0,display:"flex",flexDirection:"column",
         position:"sticky",
         top:0,
         height:"100dvh",zIndex: 5,
         overflow:"hidden",
-        background:g.surfaceStrong,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,
+        background:"var(--jd-glass-surface)",backdropFilter:"var(--jd-glass-blur)",WebkitBackdropFilter:"var(--jd-glass-blur)",
         boxShadow:g.specular+", "+g.shadowRest,
       } : {
         width: "min(304px, 90vw)",
@@ -1744,7 +1747,7 @@ function AppInner(){
         top:0, left:0,
         height:"100dvh",zIndex: 499,
         overflow:"hidden",
-        background:g.surfaceStrong,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,
+        background:"var(--jd-glass-surface)",backdropFilter:"var(--jd-glass-blur)",WebkitBackdropFilter:"var(--jd-glass-blur)",
         boxShadow:g.specular+", "+g.shadowRest,
         transform: sideOpen?"translateX(0)":"translateX(-100%)",
       }}>
@@ -1782,7 +1785,7 @@ function AppInner(){
               : <span className="jd-drawer-kbd" aria-hidden="true">Ctrl K</span>}
           </div>
           {isMobile&&<button type="button" onClick={closeSideOnMobile}
-            style={{background:"none",border:0,color:"var(--jd-ink-muted)",padding:"2px 4px 8px",cursor:"pointer",fontSize:12,fontFamily:"var(--jd-font-ui)"}}>Close navigation</button>}
+            style={{background:"none",border:0,color:"var(--jd-text-secondary)",padding:"2px 4px 8px",cursor:"pointer",fontSize:12,fontFamily:"inherit"}}>Close navigation</button>}
         </div>
 
         <nav aria-label="Workspace pages" style={{flex:1,minHeight:0,overflowY:"auto",overscrollBehavior:"contain",WebkitOverflowScrolling:"touch",padding:"0 0 4px"}}>
@@ -1790,30 +1793,29 @@ function AppInner(){
           {navigationQuery.trim()&&<p role="status" style={{fontSize:11,color:"var(--jd-ink-muted)",padding:"0 12px 6px",fontFamily:"var(--jd-font-ui)"}}>{visibleNavigation.filter(n=>!n.group).length+assistantTools.length} matching destinations</p>}
 
           {assistantTools.length>0 && <section className="jd-assistant-navigation" aria-label="JD AI assistant" style={{border:0,padding:0,margin:0}}>
-            <h2 className="jd-drawer-heading">JD Assistant</h2>
+            <h2 className="jd-drawer-heading" style={drawerLabel}>JD Assistant</h2>
             {chatEntry&&<button className={"jd-drawer-item"+(page==="jd-chat"&&!(assistantRequest?.view&&assistantRequest.view!=="chat")?" is-selected":"")}
-  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&!(assistantRequest?.view&&assistantRequest.view!=="chat")?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&!(assistantRequest?.view&&assistantRequest.view!=="chat")?{background:"var(--jd-accent-surface)",color:"var(--jd-accent)",fontWeight:600}:{})}}
               type="button" aria-label="JD Assistant" aria-current={page==="jd-chat"?"page":undefined} data-tour="nav-jd-chat"
               onClick={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:"chat"});setPage("jd-chat");setSidebarSearch("");closeSideOnMobile();}}>
-              <Sparkles size={20} aria-hidden="true" style={{flexShrink:0}}/>
+              <Sparkles size={20} aria-hidden="true" style={{flexShrink:0,color:(page==="jd-chat"&&!(assistantRequest?.view&&assistantRequest.view!=="chat"))?"var(--jd-accent)":"inherit"}}/>
               <span>JD Assistant</span>
             </button>}
             {assistantTools.filter(tool=>!SECONDARY_ASSISTANT.has(tool.id)).map(tool=>(
               <button className={"jd-drawer-item"+(page==="jd-chat"&&assistantRequest?.view===tool.id?" is-selected":"")} key={tool.id} type="button"
-  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&assistantRequest?.view===tool.id?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&assistantRequest?.view===tool.id?{background:"var(--jd-accent-surface)",color:"var(--jd-accent)",fontWeight:600}:{})}}
                 aria-label={tool.label} aria-current={page==="jd-chat"&&assistantRequest?.view===tool.id?"page":undefined} title={tool.label}
                 onClick={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:tool.id});setPage("jd-chat");setSidebarSearch("");closeSideOnMobile();}}>
-                <AssistantIcon name={tool.id} size={19}/>
+                <AssistantIcon name={tool.id} size={19} style={(page==="jd-chat"&&assistantRequest?.view===tool.id)?{color:"var(--jd-accent)"}:{color:"inherit"}}/>
                 <span>{tool.label}</span>
               </button>
             ))}
-            <div className="jd-drawer-divider" aria-hidden="true"/>
             {assistantTools.filter(tool=>SECONDARY_ASSISTANT.has(tool.id)).map(tool=>(
               <button className={"jd-drawer-item"+(page==="jd-chat"&&assistantRequest?.view===tool.id?" is-selected":"")} key={tool.id} type="button"
-  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&assistantRequest?.view===tool.id?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="jd-chat"&&assistantRequest?.view===tool.id?{background:"var(--jd-accent-surface)",color:"var(--jd-accent)",fontWeight:600}:{})}}
                 aria-label={tool.label} aria-current={page==="jd-chat"&&assistantRequest?.view===tool.id?"page":undefined} title={tool.label}
                 onClick={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:tool.id});setPage("jd-chat");setSidebarSearch("");closeSideOnMobile();}}>
-                <AssistantIcon name={tool.id} size={19}/>
+                <AssistantIcon name={tool.id} size={19} style={(page==="jd-chat"&&assistantRequest?.view===tool.id)?{color:"var(--jd-accent)"}:{color:"inherit"}}/>
                 <span>{tool.label}</span>
               </button>
             ))}
@@ -1825,12 +1827,12 @@ function AppInner(){
             if (!matches) return null;
             return (
               <section className="jd-assistant-navigation" aria-label="Businesses directory" style={{border:0,padding:0,margin:0}}>
-                <h2 className="jd-drawer-heading">Businesses</h2>
+                <h2 className="jd-drawer-heading" style={drawerLabel}>Businesses</h2>
                 <button className={"jd-drawer-item"+(page==="businesses"?" is-selected":"")} type="button"
-  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="businesses"?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="businesses"?{background:"var(--jd-accent-surface)",color:"var(--jd-accent)",fontWeight:600}:{})}}
                   aria-label="Businesses" aria-current={page==="businesses"?"page":undefined} data-tour="nav-businesses"
                   onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("businesses");setSidebarSearch("");closeSideOnMobile();}}>
-                  <Building2 size={20} aria-hidden="true" style={{flexShrink:0}}/>
+                  <Building2 size={20} aria-hidden="true" style={{flexShrink:0,color:page==="businesses"?"var(--jd-accent)":"inherit"}}/>
                   <span>Businesses</span>
                 </button>
               </section>
@@ -1843,12 +1845,12 @@ function AppInner(){
             if (!matches) return null;
             return (
               <section className="jd-assistant-navigation" aria-label="Specialists directory" style={{border:0,padding:0,margin:0}}>
-                <h2 className="jd-drawer-heading">Specialists</h2>
+                <h2 className="jd-drawer-heading" style={drawerLabel}>Specialists</h2>
                 <button className={"jd-drawer-item"+(page==="specialists"?" is-selected":"")} type="button"
-  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="specialists"?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(page==="specialists"?{background:"var(--jd-accent-surface)",color:"var(--jd-accent)",fontWeight:600}:{})}}
                   aria-label="Specialists" aria-current={page==="specialists"?"page":undefined} data-tour="nav-specialists"
                   onClick={()=>{setActiveProject(null);setActiveBusiness(null);setPage("specialists");setSidebarSearch("");closeSideOnMobile();}}>
-                  <UsersRound size={20} aria-hidden="true" style={{flexShrink:0}}/>
+                  <UsersRound size={20} aria-hidden="true" style={{flexShrink:0,color:page==="specialists"?"var(--jd-accent)":"inherit"}}/>
                   <span>Specialists</span>
                 </button>
               </section>
@@ -1865,18 +1867,18 @@ function AppInner(){
                 <div key={n.id}>
                   <button key={n.id} type="button" className="jd-drawer-group" aria-expanded={!collapsed}
                     onClick={()=>setCollapsedGroups(prev=>{const s=new Set(prev);s.has(n.id)?s.delete(n.id):s.add(n.id);return s;})}>
-                    <span>{n.group}</span>
+                    <span style={drawerLabel}>{n.group}</span>
                     <ChevronDown size={17} aria-hidden="true"/>
                   </button>
                   {!collapsed&&children.length>0&&<div className="jd-drawer-group-pages">
                     {children.map(child=>{
                       const active=page===child.id;
                       return <button className={"jd-drawer-item"+(active?" is-selected":"")} key={child.id} type="button"
-  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(active?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(active?{background:"var(--jd-accent-surface)",color:"var(--jd-accent)",fontWeight:600}:{})}}
                         aria-label={child.label} aria-current={active?"page":undefined} title={child.label}
                         data-tour={`nav-${child.id}`}
                         onClick={()=>{if(child.id==="jd-chat")setAssistantRequest({view:"chat"});setPage(child.id);setSidebarSearch("");closeSideOnMobile();}}>
-                        <AppIcon name={child.icon} size={19}/>
+                        <AppIcon name={child.icon} size={19} style={active?{color:"var(--jd-accent)"}:{color:"inherit"}}/>
                         <span>{child.label}</span>
                       </button>;
                     })}
@@ -1894,10 +1896,10 @@ function AppInner(){
             const active=page===n.id;
             return(
               <button className={"jd-drawer-item"+(active?" is-selected":"")} key={n.id+i} type="button"
-  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(active?{background:g.surfaceStrong,boxShadow:g.specularSoft}:{})}}
+  style={{borderRadius:RADIUS.pill,transition:`all ${MOTION.fast} ${MOTION.easeOut}`,...(active?{background:"var(--jd-accent-surface)",color:"var(--jd-accent)",fontWeight:600}:{})}}
                 aria-label={n.label} aria-current={active?"page":undefined} title={n.label} data-tour={`nav-${n.id}`}
                 onClick={()=>{if(n.id==="jd-chat")setAssistantRequest({view:"chat"});setPage(n.id);setSidebarSearch("");closeSideOnMobile();}}>
-                <AppIcon name={n.icon} size={19}/>
+                <AppIcon name={n.icon} size={19} style={active?{color:"var(--jd-accent)"}:{color:"inherit"}}/>
                 <span>{n.label}</span>
               </button>
             );
@@ -1908,12 +1910,12 @@ function AppInner(){
           <span className="jd-drawer-skyline" aria-hidden="true"/>
           <button className="jd-drawer-account" type="button" aria-label="My profile" title="My profile"
             onClick={()=>{setShowProfile(true);closeSideOnMobile();}}>
-            <span className="jd-drawer-avatar" aria-hidden="true">{(user.name||"?").trim().charAt(0).toUpperCase()}</span>
+            <span className="jd-drawer-avatar" aria-hidden="true" style={{width:36,height:36,borderRadius:"50%",background:"var(--jd-accent)",color:"var(--jd-surface)",display:"grid",placeItems:"center",fontSize:15,fontWeight:700,flexShrink:0,boxShadow:"var(--jd-shadow-xs)"}}>{(user.name||"?").trim().charAt(0).toUpperCase()}</span>
             <span style={{flex:1,minWidth:0}}>
-              <span className="jd-drawer-account-name">{user.name}</span>
-              <span className="jd-drawer-account-role">{role==="owner"?"Owner":role==="admin"?"Administrator":role==="manager"?"Manager":role}</span>
+              <span className="jd-drawer-account-name" style={{color:"var(--jd-text-primary)",fontWeight:600}}>{user.name}</span>
+              <span className="jd-drawer-account-role" style={{color:"var(--jd-text-secondary)",fontSize:12,fontWeight:500}}>{role==="owner"?"Owner":role==="admin"?"Administrator":role==="manager"?"Manager":role}</span>
             </span>
-            <ChevronRight size={17} aria-hidden="true" style={{color:"var(--jd-ink-soft)",flexShrink:0}}/>
+            <ChevronRight size={17} aria-hidden="true" style={{color:"var(--jd-text-tertiary)",flexShrink:0}}/>
           </button>
           <div className="jd-drawer-foot-rule"><HeritageRule/></div>
           <button className="jd-drawer-signout" type="button" aria-label="Account settings" title="Account settings"
@@ -1931,26 +1933,29 @@ function AppInner(){
 
       {/* MAIN */}
       <div className="jd-workspace-main" style={{flex:1,display:"flex",flexDirection:"column",minWidth:0}}>
-        <header className="reference-workspace-header jd-topbar" style={{background:g.surface,backdropFilter:g.blur,WebkitBackdropFilter:g.blur,boxShadow:g.specular+", "+g.shadowHover}}>
+        <header className="reference-workspace-header jd-topbar" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexShrink:0,background:"var(--jd-glass-surface)",backdropFilter:"var(--jd-glass-blur)",WebkitBackdropFilter:"var(--jd-glass-blur)",boxShadow:"var(--jd-shadow-sm)",transition:"background .2s"}}>
           <span className="jd-topbar-art" aria-hidden="true"/>
-          <div className="reference-header-left jd-shell-topbar-left">
-            <button className="jd-topbar-menu" data-tour="workspace-menu" ref={navigationToggleRef} aria-label={isDesktopNav?(desktopNavCollapsed?"Show navigation sidebar":"Hide navigation sidebar"):(sideOpen?"Close navigation":"Open navigation")} aria-expanded={isDesktopNav?!desktopNavCollapsed:sideOpen} aria-controls="workspace-navigation" onClick={()=>{ if(isDesktopNav){ setDesktopNavCollapsed(v=>!v); } else { setSide(p=>!p); } }}>
+          <div className="reference-header-left jd-shell-topbar-left" style={{display:"flex",alignItems:"center",gap:10,minWidth:0}}>
+            <button className="jd-topbar-icon" data-tour="workspace-menu" ref={navigationToggleRef} title={isDesktopNav?(desktopNavCollapsed?"Show navigation sidebar":"Hide navigation sidebar"):(sideOpen?"Close navigation":"Open navigation")} aria-label={isDesktopNav?(desktopNavCollapsed?"Show navigation sidebar":"Hide navigation sidebar"):(sideOpen?"Close navigation":"Open navigation")} aria-expanded={isDesktopNav?!desktopNavCollapsed:sideOpen} aria-controls="workspace-navigation" onClick={()=>{ if(isDesktopNav){ setDesktopNavCollapsed(v=>!v); } else { setSide(p=>!p); } }} style={{width:44,height:44,borderRadius:10,border:"1px solid var(--jd-border)",background:"var(--jd-surface-hover)",color:"var(--jd-text-secondary)",display:"grid",placeItems:"center",cursor:"pointer",flexShrink:0}}>
               <AppIcon name="menu" size={20}/>
             </button>
-            <div className="jd-topbar-brand">
+            <div className="jd-topbar-brand" style={{display:"flex",alignItems:"center",gap:10,minWidth:0,flexShrink:0}}>
               <button className="jd-topbar-tile" type="button" aria-label="JD Assistant" title="JD Assistant"
+                style={{width:34,height:34,borderRadius:8,background:"var(--jd-accent)",color:"var(--jd-surface)",display:"grid",placeItems:"center",fontSize:15,fontWeight:700,cursor:"pointer",flexShrink:0}}
                 onClick={()=>{setActiveProject(null);setRootTab("home");setAssistantRequest({view:"chat"});setPage("jd-chat");}}>JD</button>
               <div className="jd-topbar-brandtext">
-                <HeritageWordmark className="jd-topbar-wordmark" as="span"/>
+                <HeritageWordmark className="jd-topbar-wordmark" as="span" style={{color:"var(--jd-text-primary)",fontSize:20,fontWeight:800,letterSpacing:"-0.02em"}}/>
               </div>
             </div>
             {activeProject && page==="jd-chat" ? (
               <>
-                <button type="button" className="jd-shell-back-btn" aria-label="Back to projects" title="Back to projects"
+                <button type="button" className="jd-shell-back-btn jd-topbar-icon" aria-label="Back to projects" title="Back to projects"
+                  style={{width:36,height:36,borderRadius:10,border:"1px solid var(--jd-border)",background:"var(--jd-surface-hover)",color:"var(--jd-text-secondary)",display:"grid",placeItems:"center",cursor:"pointer",flexShrink:0}}
                   onClick={()=>{setActiveProject(null);setRootTab("projects");setAssistantRequest(null);}}>
                   <ArrowLeft size={16}/>
                 </button>
                 <button type="button" className="jd-project-pill" aria-haspopup="dialog" aria-label={`Inspect ${activeProject.name}`}
+                  style={{minHeight:36,display:"inline-flex",alignItems:"center",gap:6,borderRadius:"var(--jd-radius-pill)",border:"1px solid var(--jd-border)",background:"var(--jd-surface-hover)",color:"var(--jd-text-primary)",padding:"0 10px",fontSize:12,fontWeight:600,cursor:"pointer",flexShrink:0}}
                   onClick={()=>setShowProjectInspector(true)}>
                   <span className="jd-project-pill-label">{activeProject.name}</span>
                   <ChevronDown size={14} style={{flexShrink:0}}/>
@@ -1958,27 +1963,32 @@ function AppInner(){
               </>
             ) : (
               <>
-                <span className="jd-topbar-divider" aria-hidden="true">/</span>
-                <button type="button" className="jd-org-pill" aria-haspopup="dialog" aria-label="Open workspace switcher"
+                <span className="jd-topbar-divider" aria-hidden="true" style={{color:"var(--jd-text-tertiary)",fontSize:14,margin:"0 6px"}}>/
+                </span>
+                <button type="button" className="jd-org-pill jd-topbar-icon" aria-haspopup="dialog" aria-label="Open workspace switcher" title="Open workspace switcher"
+                  style={{minHeight:36,display:"inline-flex",alignItems:"center",gap:6,borderRadius:"var(--jd-radius-pill)",border:"1px solid var(--jd-border)",background:"var(--jd-surface-hover)",color:"var(--jd-text-secondary)",padding:"0 10px",fontSize:12,fontWeight:600,cursor:"pointer",flexShrink:0}}
                   onClick={()=>setShowWorkspaceSheet(true)}>
-                  <span className="jd-org-pill-label">{_sidebarSchoolName||selectedSchool?.name||"Workspace"}</span>
-                  <ChevronsUpDown size={13} style={{flexShrink:0,color:"var(--jd-muted)"}}/>
+                  <span className="jd-org-pill-label">JAMES-DENNING</span>
+                  <ChevronsUpDown size={13} style={{flexShrink:0,color:"var(--jd-text-secondary)"}}/>
                 </button>
               </>
             )}
           </div>
-          <div className="reference-header-controls jd-shell-topbar-right" style={{display:"flex",gap:4,alignItems:"center",flexShrink:0}}>
-            <DarkToggle compact/>
-            <button data-tour="tour-trigger" ref={tourTriggerRef}
+          <div className="reference-header-controls jd-shell-topbar-right" style={{display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
+            <DarkToggle compact style={topbarCtrl} className="jd-topbar-icon"/>
+            <button data-tour="tour-trigger" ref={tourTriggerRef} className="jd-topbar-icon"
               onClick={()=>setShowTour(true)}
-              title="Help / Product Tour" aria-label="Help / Product Tour">
+              title="Help / Product Tour" aria-label="Help / Product Tour"
+              style={topbarCtrl}>
               <HelpCircle size={19}/>
             </button>
             <GlobalApprovalLauncher user={user}/>
             <NotificationBell ctx={ctx}/>
-            <button className="reference-settings" data-account-settings type="button" aria-label={user.role==="admin"?"Open settings":"Account settings"} title="Settings"
+            <button className="reference-settings jd-topbar-icon" data-account-settings type="button" aria-label={user.role==="admin"?"Open settings":"Account settings"} title="Settings"
+              style={topbarCtrl}
               onClick={()=>{if(user.role==="admin")setPage("settings");else setShowAccountSheet(true);}}><Settings size={19}/></button>
-            <button className="reference-profile jd-avatar-pill" aria-label="My profile" onClick={()=>setShowAccountSheet(true)} title="Account &amp; Profile">
+            <button className="reference-profile jd-avatar-pill" aria-label="My profile" onClick={()=>setShowAccountSheet(true)} title="Account &amp; Profile"
+              style={{width:34,height:34,minWidth:34,borderRadius:"50%",border:"1px solid var(--jd-border)",background:"var(--jd-surface-hover)",color:"var(--jd-text-primary)",display:"grid",placeItems:"center",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>
               {(user.name||"?").trim().split(/\s+/).map(part=>part[0]).slice(0,2).join("").toUpperCase()}
             </button>
           </div>
@@ -2014,19 +2024,21 @@ function AppInner(){
                   {effectiveProjectPane === "split" ? (
                     <div className="jd-project-split">
                       <div className="jd-project-split-chat">
-                        <ChatHome
-                          key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat",activeProject.business_id||activeBusinessId||"no-business"])}
-                          user={user}
-                          organizationId={selectedSchool?.id}
-                          organizationName={selectedSchool?.name||"Your organisation"}
-                          navigationRequest={assistantRequest}
-                          project={activeProject}
-                          businessId={activeProject.business_id||activeBusinessId}
-                          initialExecutionMode={projectMode}
-                          initialDraft={projectDraft}
-                          initialConversationId={projectConversationId}
-                          onOpenPreview={()=>setProjectPane("preview")}
-                        />
+                        <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading chats...</div></div>}>
+                          <ChatHome
+                            key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat",activeProject.business_id||activeBusinessId||"no-business"])}
+                            user={user}
+                            organizationId={selectedSchool?.id}
+                            organizationName={selectedSchool?.name||"Your organisation"}
+                            navigationRequest={assistantRequest}
+                            project={activeProject}
+                            businessId={activeProject.business_id||activeBusinessId}
+                            initialExecutionMode={projectMode}
+                            initialDraft={projectDraft}
+                            initialConversationId={projectConversationId}
+                            onOpenPreview={()=>setProjectPane("preview")}
+                          />
+                        </Suspense>
                       </div>
                       <div className="jd-project-split-preview">
                         <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading preview...</div></div>}>
@@ -2061,19 +2073,21 @@ function AppInner(){
                       />
                     </Suspense>
                   ) : (
-                    <ChatHome
-                      key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat",activeProject.business_id||activeBusinessId||"no-business"])}
-                      user={user}
-                      organizationId={selectedSchool?.id}
-                      organizationName={selectedSchool?.name||"Your organisation"}
-                      navigationRequest={assistantRequest}
-                      project={activeProject}
-                      businessId={activeProject.business_id||activeBusinessId}
-                      initialExecutionMode={projectMode}
-                      initialDraft={projectDraft}
-                      initialConversationId={projectConversationId}
-                      onOpenPreview={()=>setProjectPane("preview")}
-                    />
+                    <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading chats...</div></div>}>
+                      <ChatHome
+                        key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,activeProject.id,projectConversationId||"project-chat",activeProject.business_id||activeBusinessId||"no-business"])}
+                        user={user}
+                        organizationId={selectedSchool?.id}
+                        organizationName={selectedSchool?.name||"Your organisation"}
+                        navigationRequest={assistantRequest}
+                        project={activeProject}
+                        businessId={activeProject.business_id||activeBusinessId}
+                        initialExecutionMode={projectMode}
+                        initialDraft={projectDraft}
+                        initialConversationId={projectConversationId}
+                        onOpenPreview={()=>setProjectPane("preview")}
+                      />
+                    </Suspense>
                   )}
                 </div>
                 <Suspense fallback={null}>
@@ -2135,30 +2149,32 @@ function AppInner(){
                 />
               </Suspense>
             ) : (
-              <ChatHome
-                key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,rootConversationId||"home",activeBusinessId||"no-business"])}
-                user={user}
-                organizationId={selectedSchool?.id}
-                organizationName={selectedSchool?.name||"Your organisation"}
-                navigationRequest={assistantRequest}
-                recentProjects={projects}
-                initialConversationId={rootConversationId}
-                businessId={activeBusinessId}
-                businesses={businesses}
-                businessBlueprints={plannedBusinesses}
-                onAdoptBlueprint={adoptBlueprint}
-                onBusinessChange={setActiveBusinessId}
-                onManageBusinesses={()=>{setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);setRootTab("businesses");setPage("businesses");}}
-                initialExecutionMode={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.defaultMode}
-                initialResponseStyle={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.responseStyle}
-                onOpenProject={openProject}
-                onCreateProject={["owner","admin","manager"].includes(role) ? (promptText)=>{setCreateProjectError("");setProjectDraft(promptText||"");setShowNewProject(true);} : null}
-                onReturnHome={()=>setAssistantRequest(null)}
-                onSubviewChange={setChatSubviewOpen}
-                onOpenBusiness={(id)=>{void openBusinessById(id);}}
-                onOpenSpecialists={()=>{setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);setPage("specialists");}}
-                onBusinessesChanged={()=>{void loadBusinesses();}}
-              />
+              <Suspense fallback={<div className="jd-hub"><div className="jd-muted" style={{fontSize:13}}>Loading chats...</div></div>}>
+                <ChatHome
+                  key={JSON.stringify([selectedSchool?.id,user?._authUserId||user?.id,user?.role,rootConversationId||"home",activeBusinessId||"no-business"])}
+                  user={user}
+                  organizationId={selectedSchool?.id}
+                  organizationName={selectedSchool?.name||"Your organisation"}
+                  navigationRequest={assistantRequest}
+                  recentProjects={projects}
+                  initialConversationId={rootConversationId}
+                  businessId={activeBusinessId}
+                  businesses={businesses}
+                  businessBlueprints={plannedBusinesses}
+                  onAdoptBlueprint={adoptBlueprint}
+                  onBusinessChange={setActiveBusinessId}
+                  onManageBusinesses={()=>{setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);setRootTab("businesses");setPage("businesses");}}
+                  initialExecutionMode={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.defaultMode}
+                  initialResponseStyle={(businesses.find(b=>b.id===activeBusinessId)||{}).settings?.responseStyle}
+                  onOpenProject={openProject}
+                  onCreateProject={["owner","admin","manager"].includes(role) ? (promptText)=>{setCreateProjectError("");setProjectDraft(promptText||"");setShowNewProject(true);} : null}
+                  onReturnHome={()=>setAssistantRequest(null)}
+                  onSubviewChange={setChatSubviewOpen}
+                  onOpenBusiness={(id)=>{void openBusinessById(id);}}
+                  onOpenSpecialists={()=>{setActiveProject(null);setActiveBusiness(null);setAssistantRequest(null);setPage("specialists");}}
+                  onBusinessesChanged={()=>{void loadBusinesses();}}
+                />
+              </Suspense>
             )
           ) : <AccessDenied/>)}
           {page==="businesses" && activeBusiness && (
@@ -2376,6 +2392,15 @@ function AppInner(){
         aside::-webkit-scrollbar{display:none}
         button{font-family:inherit;}
         .hover-lift:hover{transform:translateY(-2px);box-shadow:${C.shadowMd}!important;}
+        .jd-topbar-icon:hover{background:var(--jd-accent-surface)!important;color:var(--jd-accent)!important;border-color:var(--jd-accent)!important}
+        #workspace-navigation .jd-drawer-item:hover{background:var(--jd-surface-hover)}
+        #workspace-navigation .jd-drawer-group:hover{background:var(--jd-surface-hover)}
+        header.reference-workspace-header.jd-topbar{box-shadow:var(--jd-shadow-sm)!important}
+        header.reference-workspace-header.jd-topbar .jd-topbar-icon{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;border-radius:10px!important;border:1px solid var(--jd-border)!important;background:var(--jd-surface-hover)!important;color:var(--jd-text-secondary)!important;padding:0!important;box-shadow:none!important;display:grid!important;place-items:center!important}
+        header.reference-workspace-header.jd-topbar .jd-topbar-icon:hover{background:var(--jd-accent-surface)!important;color:var(--jd-accent)!important;border-color:var(--jd-accent)!important}
+        header.reference-workspace-header.jd-topbar .jd-topbar-tile{width:34px!important;height:34px!important;border-radius:8px!important;background:var(--jd-accent)!important;color:var(--jd-surface)!important;border:1px solid var(--jd-accent-hover)!important;padding:0!important;box-shadow:none!important;display:grid!important;place-items:center!important}
+        header.reference-workspace-header.jd-topbar .jd-topbar-tile:hover{background:var(--jd-accent-hover)!important}
+        header.reference-workspace-header.jd-topbar .reference-profile{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;border-radius:50%!important;background:var(--jd-surface-hover)!important;color:var(--jd-text-primary)!important;border:1px solid var(--jd-border)!important;padding:0!important;box-shadow:none!important;display:grid!important;place-items:center!important}
 
         /* ── TABLE SCROLL WRAPPER ── */
         .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:12px;}
@@ -2502,9 +2527,9 @@ function NotificationBell({ctx}){
   const typeIcons={info:Info,success:CheckCircle2,warning:AlertTriangle,alert:AlertCircle};
   return(
     <div ref={ref} style={{position:"relative"}}>
-      <button aria-label="Notifications" aria-expanded={open} onClick={()=>{setOpen(p=>!p);if(!open)load();}}
-        style={{position:"relative",background:C.offWhite,border:`1px solid ${C.border}`,borderRadius:9,
-          width:36,height:36,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:C.muted}}>
+      <button aria-label="Notifications" aria-expanded={open} className="jd-topbar-icon" title="Notifications" onClick={()=>{setOpen(p=>!p);if(!open)load();}}
+        style={{position:"relative",border:"1px solid var(--jd-border)",borderRadius:10,
+          width:44,height:44,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",color:"var(--jd-text-secondary)",flexShrink:0}}>
         <Bell size={16}/>
         {unread>0&&(
           <span style={{position:"absolute",top:-4,right:-4,background:C.red,color:"var(--jd-card)",

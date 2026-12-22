@@ -15,7 +15,9 @@ import React, { useId, useState, useEffect, useRef, Component } from "react";
 import ReactDOM from "react-dom";
 import { ArrowLeft, LayoutDashboard, Users, Link2, TrendingUp, Megaphone, Mail, Inbox, History, CheckCircle2, Wallet, Settings, ReceiptText, Bell, Plus, Pencil, Trash2, Eye, EyeOff, Download, Send, Search, Filter, RefreshCw, X, Check, AlertTriangle, Info, LogOut, UserCircle, Calendar, Clock, Star, Home, Menu, Lock, Unlock, Shield, Key, Globe, Phone, Building2, Image, File, Folder, Archive, Database, Activity, PieChart, BarChart2, TrendingDown, Banknote, Calculator, BookMarked, Award, ClipboardList, UserCheck, UserX, Table, CheckCircle, Share2, Printer, Save, Copy, Target, Package, Type, MapPin as MapPinIcon } from "lucide-react";
 
-import { C, LIGHT, MOTION, RADIUS, glass } from "../config/theme.js";
+import "../styles/premium-theme.css";
+
+import { C, LIGHT } from "../config/theme.js";
 import { useIsMobile }    from "../utils/hooks.js";
 import { useOrganization } from "../contexts/organization.jsx";
 import { useConfirm }     from "../contexts/confirm.jsx";
@@ -112,19 +114,21 @@ export function Logo({ size = 44 }) {
 export function Card({ children, style = {}, onClick }) {
   const [h, setH] = useState(false);
   const [p, setP] = useState(false);
-  const g = glass();
   return (
     <div className="jd-ui-card" onClick={onClick}
       onMouseEnter={() => onClick && setH(true)}
       onMouseLeave={() => { setH(false); setP(false); }}
       onMouseDown={() => setP(true)}
       onMouseUp={() => setP(false)}
-      style={{ background:g.surface, backdropFilter:g.blur, WebkitBackdropFilter:g.blur,
-        borderRadius:RADIUS.card, padding:22,
-        boxShadow:`${h ? g.shadowHover : g.shadowRest}, ${h && onClick ? g.specular : g.specularSoft}`,
-        cursor:onClick ? "pointer" : "default",
-        transform:p ? MOTION.press : (h && onClick ? MOTION.lift : "none"),
-        transition:`transform ${MOTION.base} ${MOTION.easeOut}, box-shadow ${MOTION.base} ${MOTION.easeOut}`, ...style }}>
+      style={{
+        background: "var(--jd-surface)",
+        border: "1px solid var(--jd-border)",
+        borderRadius: "var(--jd-radius-lg)",
+        padding: 22,
+        boxShadow: h ? "var(--jd-shadow-md)" : "var(--jd-shadow-sm)",
+        cursor: onClick ? "pointer" : "default",
+        transform: p ? "scale(0.985)" : (h && onClick ? "translateY(-1px)" : "none"),
+        transition: `transform var(--jd-transition-base), box-shadow var(--jd-transition-base)`, ...style }}>
       {children}
     </div>
   );
@@ -133,26 +137,34 @@ export function Card({ children, style = {}, onClick }) {
 // ── Button ─────────────────────────────────────────────────────────────────────
 export function Btn({ children, onClick, color, outline = false, sm = false, xs = false, disabled = false, style = {} }) {
   const [h, setH] = useState(false);
-  const btnColor = color || C.blue;
-  const p   = xs ? "4px 10px" : sm ? "7px 14px" : "10px 20px";
-  const fs  = xs ? 11 : sm ? 12 : 13;
-  const rad = xs ? 6 : sm ? 8 : 9;
+  const [p, setP] = useState(false);
+  const base = color || "var(--jd-accent)";
+  const pad = xs ? "4px 10px" : sm ? "7px 14px" : "10px 20px";
+  const fs = xs ? 11 : sm ? 12 : 13;
+  const rad = xs ? "var(--jd-radius-sm)" : sm ? "var(--jd-radius-md)" : "var(--jd-radius-lg)";
   return (
-    <button className={`jd-ui-button${outline?" is-outline":""}`} onClick={onClick} disabled={disabled}
+    <button className={`jd-ui-button${outline ? " is-outline" : ""}`} onClick={onClick} disabled={disabled}
       onMouseEnter={() => setH(true)}
-      onMouseLeave={() => setH(false)}
+      onMouseLeave={() => { setH(false); setP(false); }}
+      onMouseDown={() => setP(true)}
+      onMouseUp={() => setP(false)}
       style={{
-        background: outline ? "transparent" : disabled ? "var(--jd-border)" : h
-          ? btnColor
-          : btnColor,
-        color: outline ? (disabled ? C.light : btnColor) : "var(--jd-card)",
-        border: outline ? `1.5px solid ${disabled ? C.border : btnColor}` : "none",
-        padding:p, borderRadius:rad, cursor:disabled ? "not-allowed" : "pointer",
-        fontSize:fs, fontWeight:700, display:"inline-flex", alignItems:"center", gap:5,
-        whiteSpace:"nowrap", transition:`all ${MOTION.fast} ${MOTION.easeOut}`, opacity:disabled ? .55 : 1,
-        boxShadow: (!outline && !disabled && h) ? "0 4px 12px rgba(0,0,0,.12)" : "none",
-        transform: (!disabled && h) ? MOTION.lift : "none",
-        letterSpacing:".01em", ...style,
+        background: disabled ? "var(--jd-surface-hover)"
+          : outline ? "transparent"
+          : p ? (color ? base : "var(--jd-accent-pressed)")
+          : h ? (color ? base : "var(--jd-accent-hover)")
+          : base,
+        color: disabled ? "var(--jd-text-tertiary)"
+          : outline ? base : "var(--jd-card)",
+        border: outline ? `1px solid ${disabled ? "var(--jd-border)" : base}` : "none",
+        padding: pad, borderRadius: rad, cursor: disabled ? "not-allowed" : "pointer",
+        fontSize: fs, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 5,
+        whiteSpace: "nowrap", letterSpacing: ".01em",
+        transition: `all var(--jd-transition-fast)`, opacity: disabled ? .55 : 1,
+        boxShadow: disabled || outline ? "none"
+          : h || p ? `0 0 0 3px color-mix(in srgb, ${base} 20%, transparent)` : "none",
+        transform: disabled ? "none" : (p ? "scale(0.985)" : (h ? "translateY(-1px)" : "none")),
+        ...style
       }}>
       {children}
     </button>
@@ -161,12 +173,14 @@ export function Btn({ children, onClick, color, outline = false, sm = false, xs 
 
 // ── Badge ──────────────────────────────────────────────────────────────────────
 export function Badge({ children, color, style = {} }) {
-  const badgeColor = color || C.blue;
-  const g = glass();
   return (
-    <span className="jd-ui-badge" style={{ background:g.surfaceStrong, backdropFilter:g.blurSoft, WebkitBackdropFilter:g.blurSoft,
-      color:badgeColor, padding:"3px 10px", borderRadius:20, boxShadow:g.specularSoft,
-      fontSize:11, fontWeight:700, whiteSpace:"nowrap", letterSpacing:".02em", ...style }}>
+    <span className="jd-ui-badge" style={{
+      background: "var(--jd-accent-surface)",
+      border: "1px solid var(--jd-border)",
+      color: color || "var(--jd-text-secondary)",
+      padding: "3px 10px", borderRadius: "var(--jd-radius-pill)",
+      fontSize: "var(--jd-text-xs)", fontWeight: 700, whiteSpace: "nowrap", letterSpacing: ".02em",
+      ...style }}>
       {children}
     </span>
   );
@@ -176,26 +190,27 @@ export function Badge({ children, color, style = {} }) {
 export function Inp({ label, value, onChange, type = "text", placeholder = "", disabled = false, required = false, style = {} }) {
   const fieldId = useId();
   const [focused, setFocused] = useState(false);
-  const g = glass();
   return (
-    <div style={{ marginBottom:14 }}>
+    <div style={{ marginBottom: 14 }}>
       {label && (
-        <label htmlFor={fieldId} style={{ display:"block", fontSize:11, fontWeight:700,
-          color:focused ? C.blue : C.muted, textTransform:"uppercase",
-          letterSpacing:.6, marginBottom:5, transition:"color .15s" }}>
-          {label}{required && <span style={{ color:C.red }}> *</span>}
+        <label htmlFor={fieldId} style={{ display: "block", fontSize: "var(--jd-text-xs)", fontWeight: 700,
+          color: focused ? "var(--jd-accent)" : "var(--jd-text-secondary)", textTransform: "uppercase",
+          letterSpacing: ".05em", marginBottom: 5, transition: `color var(--jd-transition-fast)` }}>
+          {label}{required && <span style={{ color: "var(--jd-destructive)" }}> *</span>}
         </label>
       )}
       <input id={fieldId} type={type} value={value ?? ""} onChange={e => onChange(e.target.value)}
         placeholder={placeholder} disabled={disabled}
-        onFocus={e => { setFocused(true); e.target.style.borderColor=C.blue; e.target.style.boxShadow=`0 0 0 3px ${C.blue}18`; }}
-        onBlur={e  => { setFocused(false); e.target.style.borderColor=C.border; e.target.style.boxShadow="none"; }}
-        style={{ display:"block", width:"100%", padding:"10px 13px",
-          border:`1.5px solid ${focused ? C.blue : C.border}`,
-          borderRadius:9, fontSize:13, background:disabled ? C.offWhite : g.surface,
-          backdropFilter:g.blurSoft, WebkitBackdropFilter:g.blurSoft,
-          color:C.text, transition:`border-color ${MOTION.fast},box-shadow ${MOTION.fast}`, outline:"none",
-          boxSizing:"border-box", ...style }}/>
+        onFocus={e => setFocused(true)}
+        onBlur={e => setFocused(false)}
+        style={{ display: "block", width: "100%", padding: `var(--jd-space-3) var(--jd-space-4)`,
+          border: `1.5px solid ${focused ? "var(--jd-border-focus)" : "var(--jd-border)"}`,
+          borderRadius: "var(--jd-radius-md)", fontSize: "var(--jd-text-sm)",
+          background: disabled ? "var(--jd-surface-hover)" : "var(--jd-surface)",
+          color: "var(--jd-text-primary)",
+          boxShadow: focused ? `0 0 0 3px color-mix(in srgb, var(--jd-border-focus) 30%, transparent)` : "none",
+          outline: "none", boxSizing: "border-box",
+          transition: `border-color var(--jd-transition-fast), box-shadow var(--jd-transition-fast)`, ...style }}/>
     </div>
   );
 }
@@ -205,22 +220,25 @@ export function Sel({ label, value, onChange, options = [], disabled = false }) 
   const fieldId = useId();
   const [focused, setFocused] = useState(false);
   return (
-    <div style={{ marginBottom:14 }}>
+    <div style={{ marginBottom: 14 }}>
       {label && (
-        <label htmlFor={fieldId} style={{ display:"block", fontSize:11, fontWeight:700,
-          color:focused ? C.blue : C.muted, textTransform:"uppercase",
-          letterSpacing:.6, marginBottom:5, transition:"color .15s" }}>
+        <label htmlFor={fieldId} style={{ display: "block", fontSize: "var(--jd-text-xs)", fontWeight: 700,
+          color: focused ? "var(--jd-accent)" : "var(--jd-text-secondary)", textTransform: "uppercase",
+          letterSpacing: ".05em", marginBottom: 5, transition: `color var(--jd-transition-fast)` }}>
           {label}
         </label>
       )}
       <select id={fieldId} value={value ?? ""} onChange={e => onChange(e.target.value)} disabled={disabled}
-        onFocus={e => { setFocused(true); e.target.style.borderColor=C.blue; e.target.style.boxShadow=`0 0 0 3px ${C.blue}18`; }}
-        onBlur={e  => { setFocused(false); e.target.style.borderColor=C.border; e.target.style.boxShadow="none"; }}
-        style={{ display:"block", width:"100%", padding:"10px 13px",
-          border:`1.5px solid ${focused ? C.blue : C.border}`,
-          borderRadius:9, fontSize:13, background:disabled ? C.offWhite : C.white, color:C.text,
-          cursor:disabled ? "not-allowed" : "pointer", outline:"none", transition:"all .15s",
-          boxSizing:"border-box" }}>
+        onFocus={e => setFocused(true)}
+        onBlur={e => setFocused(false)}
+        style={{ display: "block", width: "100%", padding: `var(--jd-space-3) var(--jd-space-4)`,
+          border: `1.5px solid ${focused ? "var(--jd-border-focus)" : "var(--jd-border)"}`,
+          borderRadius: "var(--jd-radius-md)", fontSize: "var(--jd-text-sm)",
+          background: disabled ? "var(--jd-surface-hover)" : "var(--jd-surface)", color: "var(--jd-text-primary)",
+          cursor: disabled ? "not-allowed" : "pointer", outline: "none",
+          boxShadow: focused ? `0 0 0 3px color-mix(in srgb, var(--jd-border-focus) 30%, transparent)` : "none",
+          transition: `border-color var(--jd-transition-fast), box-shadow var(--jd-transition-fast)`,
+          boxSizing: "border-box" }}>
         {options.map(o => <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>)}
       </select>
     </div>
@@ -230,7 +248,8 @@ export function Sel({ label, value, onChange, options = [], disabled = false }) 
 // ── Modal ──────────────────────────────────────────────────────────────────────
 export function Modal({ title, children, onClose, width = 520 }) {
   const isMobile = useIsMobile();
-  const g = glass();
+  const ring = isMobile ? "var(--jd-radius-md) var(--jd-radius-md) 0 0" : "var(--jd-radius-lg)";
+  const headRing = isMobile ? "var(--jd-radius-md) var(--jd-radius-md) 0 0" : "var(--jd-radius-lg) var(--jd-radius-lg) 0 0";
   return (
     <div style={{ position:"fixed", inset:0, background:"rgba(6,6,6,.6)", backdropFilter:"blur(6px)",
       display:"flex",
@@ -238,16 +257,19 @@ export function Modal({ title, children, onClose, width = 520 }) {
       justifyContent:"center",
       zIndex:800, padding:isMobile ? "0" : "28px 16px", overflowY:isMobile ? "hidden" : "auto" }}
       onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="jd-ui-modal" role="dialog" aria-modal="true" aria-label={title} style={{ background:g.surfaceStrong, backdropFilter:g.blur, WebkitBackdropFilter:g.blur,
-        borderRadius: isMobile ? "20px 20px 0 0" : `${RADIUS.outer}px`,
+      <div className="jd-ui-modal" role="dialog" aria-modal="true" aria-label={title} style={{
+        background:"var(--jd-glass-surface-strong)", backdropFilter:"var(--jd-glass-blur)", WebkitBackdropFilter:"var(--jd-glass-blur)",
+        border:"1px solid var(--jd-border)",
+        borderRadius: ring,
         width:"100%", maxWidth: isMobile ? "100%" : width,
         maxHeight: isMobile ? "92vh" : "none",
         display:"flex", flexDirection:"column",
-        boxShadow:g.shadowHover,
+        boxShadow:"var(--jd-shadow-md)",
         animation: isMobile ? "sheetUp .28s cubic-bezier(.34,1.3,.64,1)" : "modalUp .22s cubic-bezier(.34,1.56,.64,1)",
         transition:"background .2s" }}>
-        <div className="jd-ui-modal-head" style={{ background:`linear-gradient(135deg,${C.blue} 0%,${C.blueDark} 100%)`,
-          borderRadius: isMobile ? "20px 20px 0 0" : "20px 20px 0 0",
+        <div className="jd-ui-modal-head" style={{
+          background:"linear-gradient(135deg,var(--jd-accent) 0%,var(--jd-accent-hover) 100%)",
+          borderRadius: headRing,
           padding:"16px 22px", flexShrink:0,
           display:"flex", justifyContent:"space-between", alignItems:"center" }}>
           {isMobile && <div style={{ width:36, height:4, borderRadius:2,
@@ -277,27 +299,29 @@ export function Toast({ t, rm }) {
   const onClose = () => rm(t?.id);
   useEffect(() => { const tid = setTimeout(onClose, 4000); return () => clearTimeout(tid); }, []);
   const configs = {
-    success: { bg:`linear-gradient(135deg,${LIGHT.green},var(--jd-muted))`,  icon:"check",   bdr:LIGHT.green },
-    error:   { bg:"linear-gradient(135deg,var(--jd-text-soft),var(--jd-text-soft))",          icon:"close",   bdr:"var(--jd-text-soft)"   },
-    warn:    { bg:"linear-gradient(135deg,var(--jd-muted),var(--jd-text-soft))",          icon:"warning", bdr:"var(--jd-muted)"   },
+    success: { accent: "var(--jd-success)", icon: "check" },
+    error:   { accent: "var(--jd-destructive)", icon: "close" },
+    warn:    { accent: "var(--jd-warning)", icon: "warning" },
   };
   const cfg = configs[type] || configs.success;
-  const g   = glass();
   return (
-    <div style={{ background:g.surfaceStrong, backdropFilter:g.blur, WebkitBackdropFilter:g.blur,
-      color:"var(--jd-card)", padding:"12px 16px", borderRadius:RADIUS.card,
-      fontWeight:600, fontSize:13, boxShadow:g.shadowHover,
-      display:"flex", alignItems:"center", gap:10, minWidth:240, maxWidth:360,
-      animation:"slideInRight .28s cubic-bezier(.34,1.56,.64,1)" }}>
-      <div style={{ width:22, height:22, borderRadius:"50%", background:"color-mix(in srgb, var(--jd-card) 20%, transparent)",
-        display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-        <AppIcon name={cfg.icon} size={13} color="var(--jd-card)"/>
+    <div style={{
+      background: "var(--jd-glass-surface-strong)", backdropFilter: "var(--jd-glass-blur)", WebkitBackdropFilter: "var(--jd-glass-blur)",
+      border: "1px solid var(--jd-border)",
+      color: "var(--jd-text-primary)", padding: "12px 16px", borderRadius: "var(--jd-radius-pill)",
+      fontWeight: 600, fontSize: 13, boxShadow: "var(--jd-shadow-sm)",
+      display: "flex", alignItems: "center", gap: 10, minWidth: 240, maxWidth: 360,
+      animation: "slideInRight .28s cubic-bezier(.34,1.56,.64,1)" }}>
+      <div style={{ width: 22, height: 22, borderRadius: "50%",
+        background: `color-mix(in srgb, ${cfg.accent} 20%, transparent)`,
+        display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <AppIcon name={cfg.icon} size={13} color={cfg.accent}/>
       </div>
-      <span style={{ flex:1, lineHeight:1.4 }}>{msg}</span>
+      <span style={{ flex: 1, lineHeight: 1.4 }}>{msg}</span>
       <button onClick={onClose}
-        style={{ background:"color-mix(in srgb, var(--jd-card) 15%, transparent)", border:"none", color:"var(--jd-card)",
-          cursor:"pointer", width:22, height:22, borderRadius:"50%", fontSize:12,
-          display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+        style={{ background: "color-mix(in srgb, var(--jd-card) 15%, transparent)", border: "none", color: "var(--jd-text-secondary)",
+          cursor: "pointer", width: 22, height: 22, borderRadius: "50%", fontSize: 12,
+          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
         <X size={14}/>
       </button>
     </div>
@@ -308,8 +332,7 @@ export function Toast({ t, rm }) {
 export function StatCard({ label, value, icon, color, sub, valueSize = 28 }) {
   const [h, setH] = useState(false);
   const [displayed, setDisplayed] = useState(0);
-  const cardColor = color || C.blue;
-  const g         = glass();
+  const cardColor = color || "var(--jd-accent)";
   const isNum = typeof value === "number" && isFinite(value);
 
   useEffect(() => {
@@ -329,30 +352,32 @@ export function StatCard({ label, value, icon, color, sub, valueSize = 28 }) {
 
   return (
     <div data-jd-stat="" onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
-      style={{ background:g.surface, borderRadius:RADIUS.card, padding:"18px 20px",
-        boxShadow:h ? g.shadowHover : g.shadowRest, border:`1px solid ${h ? cardColor+"30" : C.border}`,
-        position:"relative", overflow:"hidden", minWidth:0, containerType:"inline-size",
-        transform:h ? MOTION.lift : "none", transition:`all ${MOTION.fast} ${MOTION.easeOut}` }}>
-      <div style={{ position:"absolute", top:0, left:0, right:0, height:3,
-        background:`linear-gradient(90deg,${cardColor},${cardColor}88)` }}/>
-      <div style={{ position:"absolute", bottom:-16, right:-16, width:80, height:80,
-        borderRadius:"50%", background:cardColor+"08", transition:"transform .3s",
-        transform:h ? "scale(1.2)" : "scale(1)" }}/>
-      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:10, minWidth:0 }}>
-        <div style={{ minWidth:0, overflow:"hidden" }}>
-          <div style={{ fontSize:10.5, fontWeight:700, color:C.muted, textTransform:"uppercase",
-            letterSpacing:.9, marginBottom:8, overflowWrap:"anywhere" }}>{label}</div>
-          <div style={{ fontSize:valueSize, fontWeight:900, color:C.text, lineHeight:1, marginBottom:sub?4:0,
-            fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}
+      style={{
+        background: "var(--jd-surface)", borderRadius: "var(--jd-radius-lg)", padding: "18px 20px",
+        boxShadow: h ? "var(--jd-shadow-md)" : "var(--jd-shadow-sm)",
+        border: h ? `1px solid color-mix(in srgb, ${cardColor} 20%, transparent)` : "1px solid var(--jd-border)",
+        position: "relative", overflow: "hidden", minWidth: 0, containerType: "inline-size",
+        transform: h ? "translateY(-1px)" : "none", transition: `all var(--jd-transition-fast)` }}>
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3,
+        background: `linear-gradient(90deg,${cardColor},color-mix(in srgb, ${cardColor} 60%, transparent))` }}/>
+      <div style={{ position: "absolute", bottom: -16, right: -16, width: 80, height: 80,
+        borderRadius: "50%", background: `color-mix(in srgb, ${cardColor} 8%, transparent)`, transition: "transform .3s",
+        transform: h ? "scale(1.2)" : "scale(1)" }}/>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, minWidth: 0 }}>
+        <div style={{ minWidth: 0, overflow: "hidden" }}>
+          <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--jd-text-secondary)", textTransform: "uppercase",
+            letterSpacing: .9, marginBottom: 8, overflowWrap: "anywhere" }}>{label}</div>
+          <div style={{ fontSize: valueSize, fontWeight: 900, color: "var(--jd-text-primary)", lineHeight: 1, marginBottom: sub ? 4 : 0,
+            fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
           >{displayValue}</div>
-          {sub && <div style={{ fontSize:11.5, color:C.muted, marginTop:3 }}>{sub}</div>}
+          {sub && <div style={{ fontSize: 11.5, color: "var(--jd-text-tertiary)", marginTop: 3 }}>{sub}</div>}
         </div>
-        <div className="jd-stat-icon" style={{ width:46, height:46, borderRadius:13, flexShrink:0,
-          background:`linear-gradient(135deg,${cardColor}22,${cardColor}10)`,
-          border:`1.5px solid ${cardColor}20`,
-          display:"flex", alignItems:"center", justifyContent:"center", fontSize:20,
-          boxShadow:`0 4px 12px ${cardColor}20`, transition:"all .2s",
-          transform:h ? "scale(1.08)" : "scale(1)" }}>
+        <div className="jd-stat-icon" style={{ width: 46, height: 46, borderRadius: 13, flexShrink: 0,
+          background: `linear-gradient(135deg,color-mix(in srgb, ${cardColor} 20%, transparent),color-mix(in srgb, ${cardColor} 10%, transparent))`,
+          border: `1.5px solid color-mix(in srgb, ${cardColor} 30%, transparent)`,
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20,
+          boxShadow: `0 4px 12px color-mix(in srgb, ${cardColor} 25%, transparent)`, transition: "all .2s",
+          transform: h ? "scale(1.08)" : "scale(1)" }}>
           {icon}
         </div>
       </div>
