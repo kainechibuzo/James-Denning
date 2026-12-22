@@ -4,7 +4,7 @@
 .jd-workspace-main>.jd-workspace-chat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 .jd-workspace-main>.jd-workspace-chat>*{flex:1 1 auto;min-height:0}
 
-.reference-workspace-header.jd-topbar{position:relative;height:var(--jd-topbar-h)!important;min-height:var(--jd-topbar-h)!important;padding:0 18px!important;border-bottom:1px solid var(--jd-hairline)!important;display:flex!important;align-items:center;justify-content:space-between;gap:12px;z-index:210;font-family:var(--jd-font-ui)}
+.reference-workspace-header.jd-topbar{position:relative;height:var(--jd-topbar-h)!important;min-height:var(--jd-topbar-h)!important;padding:0 18px!important;background:var(--jd-paper)!important;border-bottom:1px solid var(--jd-hairline)!important;box-shadow:none!important;display:flex!important;align-items:center;justify-content:space-between;gap:12px;z-index:210;font-family:var(--jd-font-ui)}
 .jd-topbar-art{display:none}
 .reference-workspace-header.jd-topbar>.reference-header-left{position:relative;z-index:1;gap:12px!important;min-width:0}
 .reference-workspace-header.jd-topbar>.reference-header-controls{position:relative;z-index:1;gap:4px!important;align-items:center}
@@ -23,7 +23,7 @@
 .reference-workspace-header.jd-topbar .reference-header-controls svg{width:18px;height:18px;stroke-width:1.65}
 .reference-workspace-header.jd-topbar .reference-profile{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;border-radius:50%!important;background:var(--jd-paper-sunk)!important;color:var(--jd-ink-heading)!important;border:1px solid var(--jd-hairline)!important;font-family:var(--jd-font-ui)!important;font-size:11px!important;font-weight:650!important;letter-spacing:.02em;box-shadow:none!important;margin-left:4px}
 
-#workspace-navigation.jd-drawer{background:var(--jd-paper);border-right:1px solid var(--jd-hairline);box-shadow:none;font-family:var(--jd-font-body);color:var(--jd-ink);overflow:hidden;width:280px}
+#workspace-navigation.jd-drawer{background:var(--jd-paper)!important;border-right:1px solid var(--jd-hairline);box-shadow:none!important;font-family:var(--jd-font-body);color:var(--jd-ink);overflow:hidden;width:280px}
 #workspace-navigation.jd-drawer.is-mobile{width:min(300px,90vw)!important}
 #workspace-navigation.jd-drawer.is-rail{border-right:0}
 #workspace-navigation :is(.jd-drawer-plate-art,.jd-drawer-plate-sweep,.jd-drawer-skyline){display:none}
@@ -101,7 +101,7 @@
 }
 @media(prefers-reduced-motion:reduce){.jd-drawer-group svg,.jd-topbar-menu,.jd-drawer-field,.jd-drawer-item{transition:none}}
 :root[data-theme='dark'] :is(.jd-topbar-art,.jd-drawer-plate-art,.jd-drawer-skyline){display:none}
-:root[data-theme='dark'] #workspace-navigation.jd-drawer{background:var(--jd-paper)}
+:root[data-theme='dark'] #workspace-navigation.jd-drawer{background:var(--jd-paper)!important}
 :root[data-theme='dark'] #workspace-navigation :is(.jd-drawer-field,.jd-drawer-account,.jd-drawer-kbd){background:var(--jd-paper-raised)}
 :root[data-theme='dark'] #workspace-navigation .jd-drawer-item[aria-current='page'],:root[data-theme='dark'] #workspace-navigation .jd-drawer-item.is-selected{background:var(--jd-ink-heading);color:var(--jd-paper-deep)}
 :root[data-theme='dark'] #workspace-navigation .jd-drawer-item[aria-current='page'] svg,:root[data-theme='dark'] #workspace-navigation .jd-drawer-item.is-selected svg{color:var(--jd-paper-deep)}
