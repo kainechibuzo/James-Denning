@@ -62,6 +62,18 @@ export const CAPABILITY_REGISTRY = Object.freeze([
     evidenceKey: "completed_runs",
   }),
   def({
+    id: "nvidia_nim_model_api", label: "NVIDIA NIM model API", kind: "model", provider: "NVIDIA NIM",
+    summary: "OpenAI-compatible NVIDIA-hosted model inference for chat and specialist reasoning through the JD model runtime.",
+    operations: ["chat_completion", "report_drafting"],
+    requiredEnv: ["NVIDIA_NIM_API_KEY", "JD_MODEL_NAME"],
+    optionalEnv: ["NVIDIA_NIM_BASE_URL"],
+    authType: "platform_api_key",
+    permissions: { default_effect: "generate", approval_required_for: ["spend beyond plan allowance"] },
+    execution: { mode: "api", timeout_seconds: 180, max_attempts: 3 },
+    unavailable_hint: "Set NVIDIA_NIM_API_KEY, JD_MODEL_PROVIDER=nvidia_nim, and JD_MODEL_NAME as Supabase Edge Function secrets. Never use a VITE_* variable.",
+    evidenceKey: "completed_runs",
+  }),
+  def({
     id: "gemini_model_api", label: "Gemini model API", kind: "model", provider: "Google Gemini",
     summary: "Alternate/fallback model route used by the agent runtime where configured.",
     operations: ["chat_completion"],
