@@ -10,7 +10,7 @@
  * asset bundling — the SW is not registered when isNativePlatform() is true.
  */
 
-const CACHE_VERSION = "jd-v6-reference"; // bump to purge stale caches after major releases
+const CACHE_VERSION = "jd-v7-ui-rewrite"; // bump to purge stale caches after major releases
 const STATIC_CACHE  = `${CACHE_VERSION}-static`;
 const SHELL_CACHE   = `${CACHE_VERSION}-shell`;
 

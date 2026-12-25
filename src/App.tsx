@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, CircleDot, Loader2 } from "lucide-react";
 import { CONFIGURED, liveInvoke, supabase, type Invoke } from "./data/client";
 import { createPreviewInvoke } from "./data/preview";
@@ -33,14 +33,17 @@ async function loadSession(): Promise<Session | null> {
   if (oe || !org || org.id !== profile.school_id) throw new Error("The workspace for this profile could not be loaded.");
   const grants = { userOverrides: {} as Record<string, boolean>, rolePermissions: {} as Record<string, boolean> };
   if (role !== "admin") {
-    // Table/column names assumed: align with src/config/permissions.mjs in the backend repo.
+    // role_permissions is tenant-scoped (school_id, role, page_id, allowed);
+    // user_permissions has no school_id column — rows are keyed by
+    // (user_type, user_id, page_id) and RLS already scopes reads to the
+    // caller. Permission ids use the "page:<route>" / "action:<name>" form.
     const [rp, up] = await Promise.all([
-      sb.from("role_permissions").select("*").eq("school_id", org.id).eq("role", role),
-      sb.from("user_permissions").select("*").eq("school_id", org.id).eq("user_id", u.user.id),
+      sb.from("role_permissions").select("page_id,allowed").eq("school_id", org.id).eq("role", role),
+      sb.from("user_permissions").select("page_id,allowed").eq("user_id", u.user.id),
     ]);
     if (rp.error || up.error) throw new Error("Your permissions could not be confirmed, so the workspace was not opened.");
-    for (const r of rp.data) grants.rolePermissions[r.permission] = Boolean(r.allowed);
-    for (const r of up.data) grants.userOverrides[r.permission] = Boolean(r.allowed);
+    for (const r of rp.data) grants.rolePermissions[r.page_id] = Boolean(r.allowed);
+    for (const r of up.data) grants.userOverrides[r.page_id] = Boolean(r.allowed);
   }
   const workspace = { id: org.id, name: org.name, industry: org.industry_type ?? "general" };
   return { preview: false, role, grants, workspace, workspaces: [workspace], user: { id: u.user.id, name: profile.full_name || u.user.email || "Account", email: u.user.email ?? "" } };
@@ -143,7 +146,28 @@ export default function App() {
       </AppContext.Provider>
     );
   }
-  return <>{view}{toaster}</>;
+  return <RootErrorBoundary>{view}{toaster}</RootErrorBoundary>;
+}
+
+/** Last-resort boundary: a render crash must never leave a blank page. */
+class RootErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error, info: { componentStack?: string }) {
+    console.error("[JD] render crash:", error, info.componentStack);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div style={{ minHeight: "100%", display: "grid", placeItems: "center", background: "#f4f2ec", color: "#17191c", fontFamily: "system-ui, sans-serif", padding: 24 }}>
+        <div style={{ maxWidth: 420, textAlign: "center" }}>
+          <h1 style={{ fontSize: 20, marginBottom: 8 }}>Something went wrong</h1>
+          <p style={{ color: "#666a70", fontSize: 14, marginBottom: 16 }}>{String(this.state.error.message || this.state.error)}</p>
+          <button onClick={() => location.reload()} style={{ padding: "8px 18px", borderRadius: 10, border: "1px solid #ddd8cb", background: "#fffefb", cursor: "pointer" }}>Reload</button>
+        </div>
+      </div>
+    );
+  }
 }
 
 function Inactivity({ exempt, invoke, preview, onExpire }: { exempt: boolean; invoke: Invoke; preview: boolean; onExpire: () => void }) {
