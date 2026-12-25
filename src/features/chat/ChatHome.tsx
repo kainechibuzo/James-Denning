@@ -15,7 +15,7 @@ export function ConversationList({ current, onPick, scope, scopeId, bump }: { cu
   const load = useCallback(async (from?: any) => {
     try {
       const r = await invoke("historyList", { cursor: from ?? null, scope: scope ?? null, scopeId: scopeId ?? null });
-      setItems((prev) => (from ? [...prev, ...r.items] : r.items)); setCursor(r.nextCursor); setError(undefined);
+      setItems((prev) => (from ? [...prev, ...(r.items ?? [])] : (r.items ?? []))); setCursor(r.nextCursor); setError(undefined);
     } catch (e) { setError((e as Error).message); }
   }, [invoke, scope, scopeId]);
   useEffect(() => { void load(); }, [load, bump, current]);
