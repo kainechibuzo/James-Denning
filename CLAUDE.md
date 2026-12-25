@@ -16,32 +16,50 @@ grading, fees or academic-term concepts. See [docs/LEGACY_SCHEMA.md](docs/LEGACY
 
 ## Architecture
 
-- `src/App.jsx` — landing, auth (`pages/saas-entry.jsx`) and workspace activation.
-- `src/AppDemo.jsx` — workspace shell, router, sidebar, RBAC (`canAccess`), tour.
-  Page logic belongs in `src/pages/`, not here.
-- `src/config/workspace-navigation.mjs` — sidebar entries; `src/config/permissions.mjs` — RBAC groups and role defaults.
-- `src/contexts/organization.jsx` — active organisation (`useOrganization()`).
-- `src/supabaseClient.js` — the `db` object. Browser access uses public credentials
-  under RLS; privileged work goes through authenticated edge functions.
+The frontend was replaced in December 2026 with the TypeScript + Tailwind 4 UI
+from the build brief (see [docs/UI_REWRITE.md](docs/UI_REWRITE.md) for the
+integration notes and go-live checklist).
+
+- `src/App.tsx` — boot (session → profile → workspace → role → grants), routing,
+  toasts, inactivity timeout. `src/main.tsx` — entry, Capacitor bootstrap, SW.
+- `src/shell/Shell.tsx` — workspace shell, navigation, RBAC.
+- `src/features/` — page-level features (chat, businesses, cloud, operations,
+  specialists, hiring, billing, admin, settings, skills, connectors).
+- `src/config/` — routes (`access.ts`), permission catalogues.
+- `src/data/` — `contracts.ts` lists EVERY server operation (the wiring
+  checklist; `assumed` entries are unverified), `client.ts` is the Supabase
+  edge-function client, `preview.ts` is the design-preview backend used when
+  Supabase env vars are absent.
+- `src/ui/kit.tsx` — shared components; `src/utils/` — `cn`, csv, pdf helpers.
 - `supabase/functions/` — JD edge functions, `manage-account`, email functions.
+  Server-side `db`-style access still lives behind these; the browser only
+  holds publishable credentials under RLS.
 
 ## Conventions
 
-- Inline styles with tokens from `src/config/theme.js`; no CSS frameworks.
-- Lucide icons only; `<AppIcon name="..."/>` for navigation. No emoji icons.
-- Every new `db.*` method must filter by `this._schoolId` (the organisation id).
-- Page files are separate lazy chunks: shared constants must be exported and imported
-  explicitly, never relied on as free variables.
-- Do not shadow globals with Lucide imports (`Map`, `File`); use `window.File` if needed.
+- TypeScript + React 18, Tailwind 4 utilities with theme tokens defined as CSS
+  variables in `src/index.css` (`bg`, `surface`, `ink`, `muted`, `accent`, …).
+  Dark theme via `:root[data-theme="dark"]`.
+- Lucide icons only. No emoji icons.
+- Every server operation must be declared in `src/data/contracts.ts` and routed
+  through the `invoke` client — never call `supabase.functions.invoke` ad hoc.
+- Keep workspace scoping (`school_id`) on every privileged call.
+- `npm run typecheck` (`tsc --noEmit`) must stay clean; strict mode is on.
 - Never put server secrets in `VITE_*` variables.
-- Roles are `admin` (owner) and `manager`.
+- Roles are defined in `src/config/access.ts` (`admin`, `owner`, `manager`,
+  `staff`, `finance`, `hr`, `contractor`, `viewer`); page access is enforced
+  by `routeAllowed` in the shell.
+- Most `scripts/test-*.mjs` suites still assert against the removed JSX UI and
+  fail until rewritten — do not treat their failures as regressions in the new
+  UI, but do not delete them either; backend-only suites still apply.
 
 ## Before pushing
 
 ```bash
-npm run verify:web
+npm run verify:web      # build:web + scripts/verify-web-build.mjs
 npm run build:mobile
-npm run test:navigation && npm run test:checklist   # plus any suite touched
+npm run typecheck
+# plus any backend suite touched (scripts/test-*.mjs that do not read src/)
 ```
 
 Pushing to `master` deploys the Vercel project `james-denning`. Keep

@@ -5,10 +5,10 @@
     <link rel="icon" type="image/svg+xml" href="./jd-mark.svg" />
 
     <!-- Mobile viewport — preserve browser zoom for accessibility -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
-    <!-- JAMES-DENNING ivory-and-navy product identity -->
-    <meta name="theme-color" content="#faf8f5" />
+    <!-- JAMES-DENNING product identity -->
+    <meta name="theme-color" content="#f4f2ec" />
 
     <!-- PWA manifest -->
     <link rel="manifest" href="/manifest.json" />
@@ -24,103 +24,25 @@
     <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152.png" />
     <link rel="apple-touch-icon" sizes="120x120" href="/icons/apple-touch-icon-120.png" />
 
-
-    <meta name="description" content="James-Denning turns business objectives into scoped specialist work, explicit approvals and an inspectable operating record." />
-    <meta property="og:title" content="James-Denning — Objectives into accountable work" />
+    <meta name="description" content="JAMES-DENNING turns ideas into businesses. JD plans the work, you approve what matters." />
+    <meta property="og:title" content="JAMES-DENNING — Idea to business, operated by JD" />
     <meta property="og:description" content="Plan work, coordinate AI specialists, approve consequential actions and inspect evidence of completed operations." />
     <meta property="og:type" content="website" />
-    <title>James-Denning — Objectives into accountable work</title>
+    <title>JAMES-DENNING — Idea to business, operated by JD</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
 
     <style>
-      /* ── Global typography ──────────────────────────────────────────────
-         One authoritative font stack. Previously nothing set a global font,
-         so any element (and every native form control) fell back to the
-         browser default serif — Times New Roman. A crisp system stack renders
-         natively on every OS with zero network latency (important for a PWA on
-         slow connections) and no FOUT. */
-      /* The workspace is a paper surface with a serif voice; native controls
-         must inherit it rather than falling back to Times New Roman. */
-      :root {
-        --font-sans: 'JD Noto Sans Display', 'Segoe UI', sans-serif,
-          "Apple Color Emoji", "Segoe UI Emoji";
-        --jd-paper: #faf8f5;
-      }
-      html, body, #root {
-        height: 100%;
-        overflow: hidden;   /* Capacitor manages scrolling inside pages */
-      }
-      html {
-        background: #faf8f5;
-        font-family: var(--font-sans);
-        -webkit-text-size-adjust: 100%;
-      }
-      body {
-        margin: 0;
-        padding: 0;
-        background: #faf8f5;
-        font-family: var(--font-sans);
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-        text-rendering: optimizeLegibility;
-        -webkit-tap-highlight-color: transparent;
-        -webkit-touch-callout: none;
-      }
-      /* Form controls do NOT inherit font-family by default — force it, or
-         selects/options/textareas leak the serif fallback. */
-      button, input, select, textarea, optgroup {
-        font-family: inherit;
-        font-size: 100%;
-      }
-      #root {
-        height: 100%;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
-      }
-
-      /* ── Keyboard focus ring ────────────────────────────────────────────
-         Only shows for keyboard users (:focus-visible), never on mouse click,
-         so it adds accessibility without visual noise for pointer users. */
-      *:focus { outline: none; }
-      *:focus-visible {
-        outline: 2px solid #1e2a52;
-        outline-offset: 2px;
-        border-radius: 4px;
-      }
-
-      /* ── Custom scrollbars ──────────────────────────────────────────────
-         Thin, unobtrusive, themed — replaces the chunky default OS bars. */
-      * {
-        scrollbar-width: thin;
-        scrollbar-color: rgba(100,116,139,.35) transparent;
-      }
-      *::-webkit-scrollbar { width: 10px; height: 10px; }
-      *::-webkit-scrollbar-track { background: transparent; }
-      *::-webkit-scrollbar-thumb {
-        background: rgba(100,116,139,.32);
-        border-radius: 8px;
-        border: 2px solid transparent;
-        background-clip: content-box;
-      }
-      *::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,.5); background-clip: content-box; }
-
-      /* ── Skeleton shimmer (content-shaped loaders) ──────────────────────── */
-      @keyframes skeletonShimmer {
-        0%   { background-position: -420px 0; }
-        100% { background-position:  420px 0; }
-      }
-
-      /* ── Respect reduced-motion preference ──────────────────────────────── */
-      @media (prefers-reduced-motion: reduce) {
-        *, *::before, *::after {
-          animation-duration: .01ms !important;
-          animation-iteration-count: 1 !important;
-          transition-duration: .01ms !important;
-        }
-      }
+      /* Pre-CSS paint: match --bg so there is no white flash before index.css loads. */
+      html { background: #f4f2ec; }
+      html, body, #root { height: 100%; margin: 0; }
+      body { background: #f4f2ec; }
     </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="./src/main.jsx"></script>
+    <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

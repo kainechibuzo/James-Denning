@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
+import { useAction, useApp, useQuery } from "../../data/context";
+import { newRequestId } from "../../data/client";
+import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
+import { textPdf } from "../../utils/pdf";
+import { cn } from "../../utils/cn";
+import { Blocks, VisualWorkspace } from "./Blocks";
+import { RichText } from "./RichText";
+
+const TERMINAL = ["completed", "partially_completed", "failed", "cancelled"];
+type Attachment = { key: string; name: string; state: "uploading" | "ready" | "failed"; id?: string; note?: string };
+type Outgoing = { requestId: string; text: string; answerTo?: string; attachments: string[]; alongside?: boolean };
+
+export function ChatPanel({ conversationId, onConversation, scope = "workspace", scopeId, suggestions, initialPrompt }:
+  { conversationId?: string; onConversation: (id: string) => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string }) {
+  const { invoke, preview } = useApp();
+  const act = useAction();
+  const [messages, setMessages] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState<string>();
+  const [jobs, setJobs] = useState<Record<string, { status: string; activity?: string[] }>>({});
+  const [queue, setQueue] = useState<Outgoing[]>([]);
+  const [paused, setPaused] = useState(false);
+  const [draft, setDraft] = useState(initialPrompt ?? "");
+  const [mode, setMode] = useState("ask");
+  const [style, setStyle] = useState("balanced");
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [stopping, setStopping] = useState<string>();
+  const [listening, setListening] = useState(false);
+  const [sendError, setSendError] = useState<string>();
+  const end = useRef<HTMLDivElement>(null);
+  const convo = useRef(conversationId);
+  const recog = useRef<any>(null);
+  const dispatching = useRef(false);
+
+  const load = useCallback(async (cid: string) => {
+    try {
+      const r = await invoke("history", { conversationId: cid });
+      if (convo.current !== cid) return;
+      setMessages(r.messages ?? []);
+      setLoadError(undefined);
+      if (r.pendingJobId) setJobs((j) => (j[r.pendingJobId] ? j : { ...j, [r.pendingJobId]: { status: "queued" } }));
+    } catch (e) { setLoadError((e as Error).message); }
+  }, [invoke]);
+
+  useEffect(() => {
+    const switched = convo.current !== conversationId;
+    convo.current = conversationId;
+    if (switched) { setMessages([]); setJobs({}); setQueue([]); setSendError(undefined); }
+    if (conversationId) void load(conversationId);
+  }, [conversationId, load]);
+
+  // Poll persisted job status until each job reaches a terminal state.
+  const active = Object.entries(jobs).filter(([, j]) => !TERMINAL.includes(j.status) && j.status !== "unknown").map(([k]) => k);
+  const activeKey = active.join(",");
+  useEffect(() => {
+    if (!activeKey) return;
+    let failures = 0, stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      for (const jobId of activeKey.split(",")) {
+        try {
+          const r = await invoke("jobStatus", { jobId });
+          if (stopped) return;
+          failures = 0;
+          if (TERMINAL.includes(r.status) && convo.current) await load(convo.current);
+          setJobs((j) => ({ ...j, [jobId]: r }));
+        } catch {
+          if (++failures >= 4) { setJobs((j) => ({ ...j, [jobId]: { status: "unknown" } })); return; }
+        }
+      }
+      if (!stopped) timer = setTimeout(poll, 900);
+    };
+    timer = setTimeout(poll, 500);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [activeKey, invoke, load]);
+
+  const dispatch = useCallback(async (o: Outgoing) => {
+    dispatching.current = true;
+    setSendError(undefined);
+    const r = await act.run("submit", { request_id: o.requestId, conversationId: convo.current ?? null, text: o.text, mode, style, scope, scopeId: scopeId ?? null, answerTo: o.answerTo ?? null, attachments: o.attachments });
+    dispatching.current = false;
+    if (!r) { setSendError(o.text); return; }
+    setQueue((q) => q.filter((x) => x.requestId !== o.requestId));
+    const isNew = !convo.current;
+    convo.current = r.conversationId;
+    if (r.jobId) setJobs((j) => ({ ...j, [r.jobId]: { status: "queued" } }));
+    await load(r.conversationId);
+    if (isNew) onConversation(r.conversationId);
+  }, [act, mode, style, scope, scopeId, load, onConversation]);
+
+  // Queue: one at a time unless sent alongside. A failed item stays at the head, never auto-replayed.
+  useEffect(() => {
+    const next = queue[0];
+    if (next && !paused && !sendError && !act.uncertain && !act.busy && !dispatching.current && (!active.length || next.alongside)) void dispatch(next);
+  }, [queue, paused, sendError, act.uncertain, act.busy, active.length, dispatch]);
+
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [messages.length, activeKey, queue.length]);
+
+  const enqueue = (text: string, extra: Partial<Outgoing> = {}) =>
+    setQueue((q) => [...q, { requestId: newRequestId(), text, attachments: [], ...extra }]);
+
+  const send = (alongside = false) => {
+    const text = draft.trim();
+    if (!text || files.some((f) => f.state === "uploading")) return;
+    enqueue(text, { attachments: files.filter((f) => f.state === "ready").map((f) => f.id!), alongside });
+    setDraft(""); setFiles([]);
+  };
+
+  const answered = useMemo(() => new Set<string>([...messages.map((m) => m.answerTo), ...queue.map((q) => q.answerTo)].filter(Boolean)), [messages, queue]);
+  const onAnswer = (blockId: string, text: string) => { if (!answered.has(blockId)) enqueue(text, { answerTo: blockId, requestId: `answer-${blockId}` }); };
+
+  const addFiles = async (selected: FileList | null) => {
+    for (const file of Array.from(selected ?? []).slice(0, 8)) {
+      const key = newRequestId();
+      const set = (p: Partial<Attachment>) => setFiles((fs) => fs.map((f) => (f.key === key ? { ...f, ...p } : f)));
+      setFiles((fs) => [...fs, { key, name: file.name, state: "uploading" }]);
+      if (file.size > 20 * 1024 * 1024) { set({ state: "failed", note: "Larger than 20 MB" }); continue; }
+      if (!/\.(pdf|png|jpe?g|webp|txt|md|csv|json|docx|xlsx)$/i.test(file.name)) { set({ state: "failed", note: "Unsupported type" }); continue; }
+      try {
+        const p = await invoke("attachPrepare", { filename: file.name, size: file.size, mime: file.type });
+        if (p.uploadUrl) {
+          const res = await fetch(p.uploadUrl, { method: "PUT", body: file, headers: { "content-type": file.type || "application/octet-stream" } });
+          if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+        } else if (!preview) throw new Error("No upload URL returned");
+        await invoke("attachConfirm", { attachmentId: p.attachmentId });
+        set({ state: "ready", id: p.attachmentId, note: preview ? "Name only in preview" : undefined });
+      } catch (e) { set({ state: "failed", note: (e as Error).message }); }
+    }
+  };
+
+  const Speech = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+  const dictate = () => {
+    if (listening) return recog.current?.stop();
+    const r = new Speech();
+    r.lang = "en-NG"; r.interimResults = false;
+    r.onresult = (e: any) => setDraft((d) => `${d} ${Array.from(e.results).map((x: any) => x[0].transcript).join(" ")}`.trim());
+    r.onend = () => setListening(false);
+    recog.current = r; r.start(); setListening(true);
+  };
+  useEffect(() => () => recog.current?.stop(), []);
+
+  const mention = draft.match(/@([\w-]*)$/);
+  const tools = useQuery("connectors");
+  const toolHits = mention ? (tools.data?.items ?? []).filter((c: any) => c.status === "connected" && c.name.toLowerCase().startsWith(mention[1].toLowerCase())) : [];
+
+  const report = (m: any) => textPdf("jd-report.pdf", "JD report", `${preview ? "DESIGN PREVIEW - SAMPLE CONTENT\n\n" : ""}${m.text ?? ""}`);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+          {loadError && <Notice tone="bad" title="Conversation could not be loaded" action={<Button size="sm" onClick={() => convo.current && load(convo.current)}>Retry</Button>}>{loadError}</Notice>}
+          {!messages.length && !loadError && !queue.length && (
+            <div className="rise pt-[8vh] text-center">
+              <h2 className="font-display text-5xl sm:text-6xl">What should be <em className="text-accent">true</em> next?</h2>
+              <p className="mx-auto mt-3 max-w-md text-sm text-muted">Describe the outcome. JD checks your records, plans, and asks before anything consequential.</p>
+              <div className="mx-auto mt-6 flex max-w-xl flex-wrap justify-center gap-2">
+                {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => <Button key={s} onClick={() => enqueue(s)}>{s}</Button>)}
+              </div>
+            </div>
+          )}
+          {messages.map((m, i) => m.role === "user" ? (
+            <div key={m.id} className="group flex flex-col items-end">
+              <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">{m.text}</div>
+              <div className="flex items-center opacity-70 transition focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                <span className="mr-1 text-[11px] text-muted">{when(m.createdAt)}</span>
+                <IconButton icon={Copy} size={13} label="Copy prompt" onClick={() => navigator.clipboard?.writeText(m.text)} />
+                <IconButton icon={RotateCcw} size={13} label="Retry as a new request" onClick={() => enqueue(m.text)} />
+              </div>
+            </div>
+          ) : (
+            <article key={m.id} className="rise space-y-3">
+              <header className="flex items-center gap-2 text-sm"><span className="grid size-6 place-items-center rounded-md bg-accent font-display italic text-accent-ink">J</span><strong>JD</strong>{m.status && <Status value={m.status} />}</header>
+              {m.text && <RichText text={m.text} />}
+              <Blocks blocks={m.content_json?.blocks} onAnswer={onAnswer} answered={answered} busy={active.length > 0} />
+              <VisualWorkspace data={m.content_json?.visual_workspace ?? m.content_json?.ui} />
+              <div className="flex gap-1">
+                <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />
+                <IconButton icon={FileDown} size={13} label="Download as PDF" onClick={() => report(m)} />
+                <IconButton icon={GitBranch} size={13} label="Branch from here" disabled={act.busy} onClick={async () => { const r = await act.run("branch", { conversationId: convo.current, messageId: m.id ?? messages[i].id }, "Branched into a new conversation"); if (r?.conversationId) onConversation(r.conversationId); }} />
+              </div>
+            </article>
+          ))}
+          {Object.entries(jobs).filter(([, j]) => j.status !== "completed").map(([jobId, j]) => (
+            <div key={jobId} className="rounded-2xl border border-line p-3 text-sm" role="status">
+              <div className="flex flex-wrap items-center gap-2">
+                <Status value={j.status} />
+                <span className="font-mono text-[11px] text-muted">{jobId.slice(0, 12)}</span>
+                {active.includes(jobId) && <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>}
+                {j.status === "unknown" && <Button size="sm" className="ml-auto" onClick={() => setJobs((x) => ({ ...x, [jobId]: { status: "queued" } }))}>Check again</Button>}
+              </div>
+              {active.includes(jobId) && <><ul className="mt-2 space-y-0.5 text-xs text-muted">{j.activity?.map((a) => <li key={a}>· {a}</li>)}</ul><div className="mt-2 space-y-1.5"><div className="blink h-2.5 w-4/5 rounded bg-sunken" /><div className="blink h-2.5 w-3/5 rounded bg-sunken" /></div></>}
+              {j.status === "failed" && <p className="mt-1 text-xs text-muted">The run failed. Nothing is assumed to have happened; retry the prompt as a new request.</p>}
+            </div>
+          ))}
+          {queue.map((o) => (
+            <div key={o.requestId} className="ml-auto flex max-w-[85%] items-start gap-2 rounded-2xl border border-dashed border-line px-3 py-2 text-sm">
+              <div className="min-w-0"><p className="truncate">{o.text}</p><p className="text-[11px] text-muted">{sendError === o.text ? "Not confirmed" : act.busy ? "Sending…" : "Waiting in queue"}</p></div>
+              <IconButton icon={X} size={13} label="Remove from queue" disabled={act.busy} onClick={() => { setQueue((q) => q.filter((x) => x !== o)); setSendError(undefined); }} />
+            </div>
+          ))}
+          {sendError && !act.uncertain && <Notice tone="bad" title="Message not sent" action={<Button size="sm" onClick={() => setSendError(undefined)}>Retry same request</Button>}>{act.error}</Notice>}
+          <UncertainBanner show={act.uncertain} onReadBack={async () => { if (convo.current) await load(convo.current); act.clearUncertain(); setSendError(queue[0]?.text); }} />
+          <div ref={end} />
+        </div>
+      </div>
+
+      <div className="relative mx-auto w-full max-w-3xl px-3 pb-3">
+        {toolHits.length > 0 && (
+          <ul className="absolute bottom-full left-4 z-10 mb-1 w-60 rounded-xl border border-line bg-surface p-1 shadow-xl">
+            {toolHits.map((c: any) => <li key={c.id}><button className="w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-sunken" onClick={() => setDraft(draft.replace(/@[\w-]*$/, `@${c.name} `))}>{c.name} <span className="text-xs text-muted">{humanise(c.grant)}</span></button></li>)}
+          </ul>
+        )}
+        <div className="rounded-3xl border border-line bg-surface p-2 shadow-lg focus-within:border-ink">
+          {files.length > 0 && (
+            <ul className="flex flex-wrap gap-1 px-2 pt-1">
+              {files.map((f) => <li key={f.key} className={cn("flex items-center gap-1 rounded-full py-0.5 pl-3 text-xs", f.state === "failed" ? "bg-bad-soft text-bad" : "bg-sunken")}>{f.name} · {f.note ?? f.state}<IconButton icon={X} size={12} className="size-6" label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((y) => y.key !== f.key))} /></li>)}
+            </ul>
+          )}
+          <textarea aria-label="Message JD" rows={Math.min(6, Math.max(2, draft.split("\n").length))} value={draft} onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+            placeholder="Describe the outcome you want… (@ for connected tools)" className="w-full resize-none bg-transparent px-3 py-2 text-[15px] outline-none" />
+          <div className="flex flex-wrap items-center gap-1">
+            <label className="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:bg-sunken focus-within:outline-2" title="Attach files">
+              <Paperclip size={16} /><span className="sr-only">Attach files</span>
+              <input type="file" multiple className="sr-only" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
+            </label>
+            <IconButton icon={AtSign} label="Mention a tool" onClick={() => setDraft((d) => `${d}${d && !d.endsWith(" ") ? " " : ""}@`)} />
+            {Speech && <IconButton icon={listening ? MicOff : Mic} label={listening ? "Stop dictation" : "Dictate"} className={listening ? "bg-bad-soft text-bad" : ""} onClick={dictate} />}
+            <div role="radiogroup" aria-label="Execution mode" className="ml-1 flex rounded-full bg-sunken p-0.5 text-xs">
+              {["ask", "plan", "execute"].map((m) => <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("rounded-full px-2.5 py-1 capitalize", mode === m ? "bg-surface font-semibold shadow-sm" : "text-muted")}>{m}</button>)}
+            </div>
+            <select aria-label="Response style" value={style} onChange={(e) => setStyle(e.target.value)} className="rounded-full bg-transparent px-1 text-xs text-muted">
+              <option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option>
+            </select>
+            <div className="ml-auto flex items-center gap-1">
+              <IconButton icon={paused ? Play : Pause} label={paused ? "Resume queue" : "Pause queue"} className={paused ? "bg-warn-soft text-warn" : ""} onClick={() => setPaused(!paused)} />
+              {active.length > 0 && draft.trim() && <Button size="sm" onClick={() => send(true)}>Send alongside</Button>}
+              <button aria-label={active.length || paused ? "Add to queue" : "Send"} disabled={!draft.trim()} onClick={() => send()} className="grid size-9 place-items-center rounded-full bg-accent text-accent-ink disabled:opacity-35"><ArrowUp size={17} /></button>
+            </div>
+          </div>
+        </div>
+        <p className="mt-1 text-center text-[11px] text-muted">{paused ? "Queue paused — new requests wait." : mode === "execute" ? "Execute mode still stops for approval on consequential actions." : "A reply is not proof of an outcome."}</p>
+      </div>
+
+      {stopping && (
+        <Confirm title="Stop this run?" danger confirmLabel="Request cancellation" busy={act.busy} onClose={() => setStopping(undefined)}
+          body="Queued or waiting work will be cancelled. Steps already performed are not undone."
+          onConfirm={async () => { const r = await act.run("jobCancel", { jobId: stopping }); if (r) setJobs((j) => ({ ...j, [stopping]: { status: r.status === "cancelled" ? "cancelled" : "requested" } })); setStopping(undefined); }} />
+      )}
+    </div>
+  );
+}
