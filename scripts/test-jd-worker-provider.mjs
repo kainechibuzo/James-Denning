@@ -14,6 +14,14 @@ test("production execution worker routes Gemini through OpenRouter Responses API
   assert.ok(!worker.includes("generativelanguage.googleapis.com"));
 });
 
+test("worker supports NVIDIA NIM through its server-side OpenAI-compatible endpoint", () => {
+  assert.ok(worker.includes("JD_MODEL_PROVIDER"));
+  assert.ok(worker.includes("NVIDIA_NIM_API_KEY"));
+  assert.ok(worker.includes("NVIDIA_NIM_BASE_URL"));
+  assert.ok(worker.includes("https://integrate.api.nvidia.com/v1"));
+  assert.ok(worker.includes("JD_MODEL_NAME must be set to a NVIDIA NIM model ID"));
+});
+
 test("worker keeps provider/model selection server-side and supports routing overrides", () => {
   assert.ok(worker.includes("JD_MODEL_FAST_NAME"));
   assert.ok(worker.includes("JD_MODEL_REASONING_NAME"));

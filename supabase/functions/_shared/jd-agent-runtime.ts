@@ -23,6 +23,7 @@ import { validResearchKey } from "./jd-research-provider.mjs";
 import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLimits, cloudPlanPrice, nextCloudPlan } from "./jd-cloud-plans.mjs";
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
+import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
 import { OUTREACH_KIT_INSTRUCTIONS, OUTREACH_KIT_TOOL, outreachKitPrompt, validateOutreachKit } from "./jd-outreach-kit.mjs";
 import {workspaceCatalog,readWorkspaceApp} from "./jd-workspace-service.ts";
 import { readFoundationContext } from "./jd-foundation-service.ts";
@@ -510,6 +511,41 @@ const tools: ToolSpec[] = [
               : "Not available to the current role."
           };
         });
+      // JD-236: unified external capability registry, resolved from this
+      // deployment's actual configuration plus workspace record evidence.
+      // Unavailable entries must never be promised to the user.
+      const envGet = (name: string) => { try { return typeof Deno !== "undefined" ? Deno.env.get(name) : undefined; } catch { return undefined; } };
+      const countOf = async (table: string, extra?: (q: any) => any): Promise<number | null> => {
+        try {
+          let q = ctx.admin.from(table).select("id", { count: "exact", head: true }).eq("school_id", ctx.schoolId);
+          if (extra) q = extra(q);
+          const { count, error } = await q;
+          return error || typeof count !== "number" ? null : count;
+        } catch { return null; }
+      };
+      const [completedRuns, connectorGrants, connectorExecutions, webSearches, hireRounds] = await Promise.all([
+        countOf("jd_automation_runs", (q: any) => q.eq("status", "completed")),
+        countOf("jd_connector_grants"),
+        countOf("jd_connector_executions"),
+        countOf("jd_agent_web_searches"),
+        countOf("jd_specialist_hire_rounds"),
+      ]);
+      const ref = (n: number | null, noun: string) => (n ? `${n} ${noun} recorded in this workspace` : null);
+      const verification: Record<string, string> = {};
+      const offer = (id: string, text: string | null) => { if (text) verification[id] = text; };
+      offer("openrouter_model_api", ref(completedRuns, "completed automation run(s)"));
+      offer("gemini_model_api", ref(completedRuns, "completed automation run(s)"));
+      offer("jd_mcp_server", ref(connectorExecutions, "connector execution(s)"));
+      offer("tenant_mcp_connectors", ref(connectorExecutions, "connector execution(s)"));
+      offer("web_research", ref(webSearches, "web search(es)"));
+      offer("specialist_workforce", ref(hireRounds, "specialist hire round(s)"));
+      const externalRegistry = resolveCapabilityRegistry({
+        hasEnv: (name: string) => Boolean(String(envGet(name) || "").trim()),
+        flagTrue: (name: string) => envGet(name) === "true",
+        evidence: { completed_runs: completedRuns, connector_grants: connectorGrants, connector_executions: connectorExecutions, web_searches: webSearches },
+        verification,
+        overrides: {},
+      });
       return {
         report_kind: "runtime_tool_availability",
         interpretation: CAPABILITY_INTERPRETATION,
@@ -518,8 +554,11 @@ const tools: ToolSpec[] = [
         callable_by_assistant: registeredTools.filter((tool) => tool.callable_by_assistant).length,
         tools: registeredTools,
         capabilities: capabilityMap((name: string) => registeredTools.some((tool) => tool.name === name && tool.callable_by_assistant)),
+        external_capabilities: externalRegistry.capabilities,
+        external_capability_summary: externalRegistry.summary,
+        external_capability_policy: CAPABILITY_STATUS_POLICY,
         evidence_policy: "Runtime registration proves that source code declares a tool. It does not prove that the Edge Function is deployed, its integrations are configured, required database migrations are applied, or the action passed an authenticated live test.",
-        external_integrations: "Connected JD Connect tools are discovered separately at request time. Use the connected-integration discovery capability before promising an external action."
+        external_integrations: "Connected JD Connect tools are discovered separately at request time. Use the connected-integration discovery capability before promising an external action. External capabilities above follow the same rule: available requires configuration plus recorded live evidence; unavailable entries (for example coding-agent runners with no endpoint configured) must be described as not set up, with their blocker."
       };
     },
   },
@@ -2377,8 +2416,11 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
   // failures on resumed checkpoints).
   input = { ...input, input: sanitiseModelConversationInput(input.input) };
   const isGemini = baseUrl.includes("generativelanguage.googleapis.com");
-  const isOpenRouterGemini = baseUrl.includes("openrouter.ai") && String(input.model || "").startsWith("google/gemini-");
-  const useChatCompletions = isGemini || isOpenRouterGemini;
+  const isOpenRouter = baseUrl.includes("openrouter.ai");
+  const isOpenRouterGemini = isOpenRouter && String(input.model || "").startsWith("google/gemini-");
+  const isNvidiaNim = baseUrl.includes("integrate.api.nvidia.com");
+  // NVIDIA NIM exposes OpenAI-compatible Chat Completions, not Responses.
+  const useChatCompletions = isGemini || isOpenRouterGemini || isNvidiaNim;
   const endpoint = useChatCompletions
     ? `${baseUrl.replace(/\/$/, "")}/chat/completions`
     : `${baseUrl.replace(/\/$/, "")}/responses`;
@@ -2393,10 +2435,10 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
-          ...(isGemini ? {} : {
+          ...(isOpenRouter ? {
             "HTTP-Referer": getOptionalEnv("OPENROUTER_SITE_URL") || "https://james-denning.com",
             "X-OpenRouter-Title": "James Denning JD",
-          }),
+          } : {}),
         },
         body: JSON.stringify(useChatCompletions ? {
           model: input.model,
