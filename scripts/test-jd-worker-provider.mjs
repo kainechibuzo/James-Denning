@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const worker = readFileSync("supabase/functions/jd-execution-worker/index.ts", "utf8");
+const envExample = readFileSync(".env.example", "utf8");
 
 test("production execution worker routes Gemini through OpenRouter Responses API", () => {
   assert.ok(worker.includes("OPENROUTER_API_KEY"));
@@ -29,6 +30,7 @@ test("worker supports Wekoya bridge and the configured Nemotron models", () => {
   assert.ok(worker.includes("https://wekoya-api.wekoya.tech/v1"));
   assert.ok(worker.includes("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"));
   assert.ok(worker.includes("JD_MODEL_REASONING_NAME"));
+  assert.ok(envExample.includes("nvidia/nemotron-3.5-super-vl-120b-a12b"));
 });
 
 test("worker keeps provider/model selection server-side and supports routing overrides", () => {
