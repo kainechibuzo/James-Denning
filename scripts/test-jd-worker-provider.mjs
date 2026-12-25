@@ -22,6 +22,15 @@ test("worker supports NVIDIA NIM through its server-side OpenAI-compatible endpo
   assert.ok(worker.includes("JD_MODEL_NAME must be set to a NVIDIA NIM model ID"));
 });
 
+test("worker supports Wekoya bridge and the configured Nemotron models", () => {
+  assert.ok(worker.includes('selectedProvider === "wekoya"'));
+  assert.ok(worker.includes("WEKOYA_API_KEY"));
+  assert.ok(worker.includes("WEKOYA_BASE_URL"));
+  assert.ok(worker.includes("https://wekoya-api.wekoya.tech/v1"));
+  assert.ok(worker.includes("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"));
+  assert.ok(worker.includes("JD_MODEL_REASONING_NAME"));
+});
+
 test("worker keeps provider/model selection server-side and supports routing overrides", () => {
   assert.ok(worker.includes("JD_MODEL_FAST_NAME"));
   assert.ok(worker.includes("JD_MODEL_REASONING_NAME"));
