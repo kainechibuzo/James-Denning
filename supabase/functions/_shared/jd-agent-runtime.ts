@@ -2416,8 +2416,11 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
   // failures on resumed checkpoints).
   input = { ...input, input: sanitiseModelConversationInput(input.input) };
   const isGemini = baseUrl.includes("generativelanguage.googleapis.com");
-  const isOpenRouterGemini = baseUrl.includes("openrouter.ai") && String(input.model || "").startsWith("google/gemini-");
-  const useChatCompletions = isGemini || isOpenRouterGemini;
+  const isOpenRouter = baseUrl.includes("openrouter.ai");
+  const isOpenRouterGemini = isOpenRouter && String(input.model || "").startsWith("google/gemini-");
+  const isNvidiaNim = baseUrl.includes("integrate.api.nvidia.com");
+  // NVIDIA NIM exposes OpenAI-compatible Chat Completions, not Responses.
+  const useChatCompletions = isGemini || isOpenRouterGemini || isNvidiaNim;
   const endpoint = useChatCompletions
     ? `${baseUrl.replace(/\/$/, "")}/chat/completions`
     : `${baseUrl.replace(/\/$/, "")}/responses`;
@@ -2432,10 +2435,10 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
-          ...(isGemini ? {} : {
+          ...(isOpenRouter ? {
             "HTTP-Referer": getOptionalEnv("OPENROUTER_SITE_URL") || "https://james-denning.com",
             "X-OpenRouter-Title": "James Denning JD",
-          }),
+          } : {}),
         },
         body: JSON.stringify(useChatCompletions ? {
           model: input.model,
