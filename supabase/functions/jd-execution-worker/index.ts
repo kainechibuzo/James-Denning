@@ -185,8 +185,11 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
 
     const selectedProvider = (Deno.env.get("JD_MODEL_PROVIDER") || "openrouter").toLowerCase();
     const isNvidiaNim = selectedProvider === "nvidia_nim" || selectedProvider === "nvidia-nim";
-    if (!["openrouter", "nvidia_nim", "nvidia-nim"].includes(selectedProvider)) throw new Error("Unsupported JD_MODEL_PROVIDER");
-    const apiKey = isNvidiaNim ? Deno.env.get("NVIDIA_NIM_API_KEY") : Deno.env.get("OPENROUTER_API_KEY");
+    const isWekoya = selectedProvider === "wekoya";
+    if (!["openrouter", "nvidia_nim", "nvidia-nim", "wekoya"].includes(selectedProvider)) throw new Error("Unsupported JD_MODEL_PROVIDER");
+    const apiKey = isNvidiaNim ? Deno.env.get("NVIDIA_NIM_API_KEY")
+      : isWekoya ? Deno.env.get("WEKOYA_API_KEY")
+      : Deno.env.get("OPENROUTER_API_KEY");
     // Per-business settings ride with the conversation: tone, brand voice and
     // a preferred model keep each venture's runs distinguishable. Missing
     // portfolio columns or businesses simply leave the context empty.
@@ -218,16 +221,19 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     }
     // Route Gemini through OpenRouter so provider failover and its Gemini
     // tool-call metadata are preserved across every round and checkpoint.
-    const configuredModel = businessModel || Deno.env.get("JD_MODEL_NAME") || (isNvidiaNim ? "" : "google/gemini-3.1-flash-lite");
-    if (isNvidiaNim && !configuredModel) throw new Error("JD_MODEL_NAME must be set to a NVIDIA NIM model ID");
+    const configuredModel = businessModel || Deno.env.get("JD_MODEL_NAME")
+      || (isWekoya ? "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" : isNvidiaNim ? "" : "google/gemini-3.1-flash-lite");
+    if ((isNvidiaNim || isWekoya) && !configuredModel) throw new Error("JD_MODEL_NAME must be set to a model ID for the selected provider");
     const model = selectJdModel(run.request_text, configuredModel, {
       fast: Deno.env.get("JD_MODEL_FAST_NAME"),
       reasoning: Deno.env.get("JD_MODEL_REASONING_NAME"),
     });
     const modelBaseUrl = isNvidiaNim
       ? (Deno.env.get("NVIDIA_NIM_BASE_URL") || "https://integrate.api.nvidia.com/v1")
-      : (Deno.env.get("JD_MODEL_BASE_URL") || "https://openrouter.ai/api/v1");
-    if (!apiKey) throw new Error(isNvidiaNim ? "NVIDIA NIM API key is not configured" : "OpenRouter API key is not configured");
+      : isWekoya
+        ? (Deno.env.get("WEKOYA_BASE_URL") || "https://wekoya-api.wekoya.tech/v1")
+        : (Deno.env.get("JD_MODEL_BASE_URL") || "https://openrouter.ai/api/v1");
+    if (!apiKey) throw new Error(isNvidiaNim ? "NVIDIA NIM API key is not configured" : isWekoya ? "Wekoya API key is not configured" : "OpenRouter API key is not configured");
 
     const { data: checkpointRow, error: checkpointReadError } = await admin
       .from("jd_execution_checkpoints")
