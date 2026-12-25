@@ -66,7 +66,7 @@ export function Connectors() {
                 {c.status !== "connected" ? (c.setup !== "Not yet available" && (
                   <Form submitLabel="Connect" busy={act.busy}
                     fields={c.setup === "API key" ? [{ name: "token", label: "API key or token", type: "password", required: true }] : c.setup === "MCP gateway" ? [{ name: "url", label: "HTTPS server URL", required: true }, { name: "token", label: "Bearer token", type: "password" }] : []}
-                    onSubmit={async (v) => { if (v.url && !/^https:\/\//i.test(v.url)) v.url = ""; const r = await run("connectorConnect", { id: c.id, ...v }); if (r?.authorization_url?.startsWith("https://")) location.assign(r.authorization_url); }} />
+                    onSubmit={async (v) => { if (v.url && !/^https:\/\//i.test(v.url)) v.url = ""; const r = await run("connectorConnect", { id: c.id, providerId: c.providerId, ...v }); if (r?.authorization_url?.startsWith("https://")) location.assign(r.authorization_url); }} />
                 )) : (
                   <>
                     <Field label="Permission grant"><select className="field" value={grant.level} onChange={(e) => setGrant({ ...grant, level: e.target.value })}>{["read_only", "read_write", ...(role === "owner" || role === "admin" ? ["full_control"] : [])].map((l) => <option key={l} value={l} disabled={l === "full_control" && role !== "owner"}>{humanise(l)}{l === "full_control" && role !== "owner" ? " (owner only)" : ""}</option>)}</select></Field>

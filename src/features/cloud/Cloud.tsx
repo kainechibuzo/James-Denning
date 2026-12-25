@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Ban, Download, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import { Ban, Download, Pencil, Plus, Table2, Trash2, Upload, X } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
 import { CLOUD_LIMITS, CLOUD_PLANS, COLUMN_TYPES } from "../../config/catalogues";
-import { Button, Card, Confirm, Field, Form, IconButton, Load, Meter, Modal, Notice, Table, UncertainBanner, download, humanise, toCsv, when, type FieldSpec } from "../../ui/kit";
+import { Button, Card, Confirm, Empty, Field, Form, IconButton, Load, Meter, Modal, Notice, Table, UncertainBanner, download, humanise, toCsv, when, type FieldSpec } from "../../ui/kit";
 import { parseCsv } from "../../utils/csv";
 import { cn } from "../../utils/cn";
 
@@ -30,13 +30,14 @@ export function Cloud({ businessId, businessName }: { businessId: string; busine
 
   const allRows = async (tid: string) => {
     const out: any[] = [];
-    for (let p = 0; p < 4100; p++) { const r = await invoke("rowsList", { businessId, tableId: tid, page: p, search: "" }); out.push(...r.rows); if (!r.rows.length || out.length >= r.total) break; }
+    for (let p = 0; p < 4100; p++) { const r = await invoke("rowsList", { businessId, tableId: tid, page: p, search: "" }); const rows = r.rows ?? []; out.push(...rows); if (!rows.length || out.length >= (r.total ?? 0)) break; }
     return out;
   };
 
   return (
     <Load q={q}>{(d: any) => {
       const table = d.tables.find((t: any) => t.id === tableId) ?? d.tables[0];
+      if (!table) return <Empty icon={Table2} title="No tables yet">Create a table to start collecting rows.</Empty>;
       const plan = CLOUD_PLANS.find((p) => p.key === d.plan) ?? CLOUD_PLANS[0];
       const totalRows = d.tables.reduce((s: number, t: any) => s + t.count, 0);
       const exportCsv = async () => { try { const r = await allRows(table.id); download(`${table.name}.csv`, toCsv([table.columns.map((c: any) => c.name), ...r.map((x) => table.columns.map((c: any) => x[c.name]))]), "text/csv"); } catch (e) { toast((e as Error).message, "bad"); } };
@@ -48,7 +49,7 @@ export function Cloud({ businessId, businessName }: { businessId: string; busine
             <div className="grid gap-3 sm:grid-cols-3">
               <Meter label="Tables" used={d.tables.length} max={plan.tables} />
               <Meter label="Rows" used={totalRows} max={plan.rows} />
-              <p className="font-mono text-xs text-muted">Client rows {d.tables.find((t: any) => t.id === "contacts")?.count ?? 0}<br />Emails (30d) {d.usage.emails30d} · Searches (24h) {d.usage.searches24h} · Opt-outs {d.optOuts.length}</p>
+              <p className="font-mono text-xs text-muted">Client rows {d.tables.find((t: any) => t.id === "contacts")?.count ?? 0}<br />Emails (30d) {d.usage?.emails30d ?? "—"} · Searches (24h) {d.usage?.searches24h ?? "—"} · Opt-outs {(d.optOuts ?? []).length}</p>
             </div>
           </Card>
           <div className="flex flex-wrap items-center gap-2">
