@@ -166,13 +166,14 @@ export async function handleWorkforceControl({payload,admin,profile,actorId,json
   if(historyError)return json({error:"Could not prepare private conversation context"},503);
   const selectedProvider=(Deno.env.get("JD_MODEL_PROVIDER")||"openrouter").toLowerCase();
   const isNvidiaNim=selectedProvider==="nvidia_nim"||selectedProvider==="nvidia-nim";
-  if(!["openrouter","nvidia_nim","nvidia-nim"].includes(selectedProvider))return json({error:"Unsupported JD_MODEL_PROVIDER"},503);
-  const apiKey=(isNvidiaNim?Deno.env.get("NVIDIA_NIM_API_KEY"):Deno.env.get("OPENROUTER_API_KEY"))||"";
-  if(!apiKey)return json({error:isNvidiaNim?"NVIDIA NIM API key is not configured.":"Private specialist chat is not configured with a model provider."},503);
-  const configuredModel=Deno.env.get("JD_MODEL_NAME")||(isNvidiaNim?"":"google/gemini-3.1-flash-lite");
-  if(isNvidiaNim&&!configuredModel)return json({error:"JD_MODEL_NAME must be set to a NVIDIA NIM model ID."},503);
+  const isWekoya=selectedProvider==="wekoya";
+  if(!["openrouter","nvidia_nim","nvidia-nim","wekoya"].includes(selectedProvider))return json({error:"Unsupported JD_MODEL_PROVIDER"},503);
+  const apiKey=(isNvidiaNim?Deno.env.get("NVIDIA_NIM_API_KEY"):isWekoya?Deno.env.get("WEKOYA_API_KEY"):Deno.env.get("OPENROUTER_API_KEY"))||"";
+  if(!apiKey)return json({error:isNvidiaNim?"NVIDIA NIM API key is not configured.":isWekoya?"Wekoya API key is not configured.":"Private specialist chat is not configured with a model provider."},503);
+  const configuredModel=Deno.env.get("JD_MODEL_NAME")||(isWekoya?"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning":isNvidiaNim?"":"google/gemini-3.1-flash-lite");
+  if((isNvidiaNim||isWekoya)&&!configuredModel)return json({error:"JD_MODEL_NAME must be set to a model ID for the selected provider."},503);
   const model=selectJdModel(content,configuredModel,{fast:Deno.env.get("JD_MODEL_FAST_NAME"),reasoning:Deno.env.get("JD_MODEL_REASONING_NAME")});
-  const baseUrl=isNvidiaNim?(Deno.env.get("NVIDIA_NIM_BASE_URL")||"https://integrate.api.nvidia.com/v1"):(Deno.env.get("JD_MODEL_BASE_URL")||"https://openrouter.ai/api/v1");
+  const baseUrl=isNvidiaNim?(Deno.env.get("NVIDIA_NIM_BASE_URL")||"https://integrate.api.nvidia.com/v1"):isWekoya?(Deno.env.get("WEKOYA_BASE_URL")||"https://wekoya-api.wekoya.tech/v1"):(Deno.env.get("JD_MODEL_BASE_URL")||"https://openrouter.ai/api/v1");
   let reply:any;
   try{
    reply=await runPrivateSpecialistReply({
