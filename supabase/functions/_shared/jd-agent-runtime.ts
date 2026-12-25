@@ -2419,8 +2419,9 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
   const isOpenRouter = baseUrl.includes("openrouter.ai");
   const isOpenRouterGemini = isOpenRouter && String(input.model || "").startsWith("google/gemini-");
   const isNvidiaNim = baseUrl.includes("integrate.api.nvidia.com");
-  // NVIDIA NIM exposes OpenAI-compatible Chat Completions, not Responses.
-  const useChatCompletions = isGemini || isOpenRouterGemini || isNvidiaNim;
+  const isWekoya = baseUrl.includes("wekoya-api.wekoya.tech");
+  // NVIDIA NIM and Wekoya expose OpenAI-compatible Chat Completions.
+  const useChatCompletions = isGemini || isOpenRouterGemini || isNvidiaNim || isWekoya;
   const endpoint = useChatCompletions
     ? `${baseUrl.replace(/\/$/, "")}/chat/completions`
     : `${baseUrl.replace(/\/$/, "")}/responses`;
