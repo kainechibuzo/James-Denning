@@ -74,6 +74,18 @@ export const CAPABILITY_REGISTRY = Object.freeze([
     evidenceKey: "completed_runs",
   }),
   def({
+    id: "wekoya_model_api", label: "Wekoya model bridge", kind: "model", provider: "Wekoya",
+    summary: "OpenAI-compatible model gateway used for JD chat, tool-calling runs and specialist conversations.",
+    operations: ["chat_completion", "report_drafting"],
+    requiredEnv: ["WEKOYA_API_KEY"],
+    optionalEnv: ["WEKOYA_BASE_URL", "JD_MODEL_NAME"],
+    authType: "platform_api_key",
+    permissions: { default_effect: "generate", approval_required_for: ["spend beyond plan allowance"] },
+    execution: { mode: "api", timeout_seconds: 180, max_attempts: 3 },
+    unavailable_hint: "Set WEKOYA_API_KEY and JD_MODEL_PROVIDER=wekoya as Supabase Edge Function secrets. The default base URL is https://wekoya-api.wekoya.tech/v1. Never use a VITE_* variable.",
+    evidenceKey: "completed_runs",
+  }),
+  def({
     id: "gemini_model_api", label: "Gemini model API", kind: "model", provider: "Google Gemini",
     summary: "Alternate/fallback model route used by the agent runtime where configured.",
     operations: ["chat_completion"],
