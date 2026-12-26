@@ -9,6 +9,7 @@ export function ApplyPage({ slug, invoke, preview, onHome }: { slug: string; inv
   const q = useLoad(invoke, "publicRole", { slug });
   const act = useActionWith(invoke);
   const [token, setToken] = useState(() => new URLSearchParams(location.search).get("token") ?? "");
+  const [emailLink, setEmailLink] = useState<string>();
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl space-y-4 px-5 py-8">
@@ -30,11 +31,23 @@ export function ApplyPage({ slug, invoke, preview, onHome }: { slug: string; inv
                 {act.error && <Notice tone="bad">{act.error}</Notice>}
                 <Form busy={act.busy} disabled={act.uncertain} submitLabel="Send application"
                   fields={[{ name: "name", label: "Full name", required: true }, { name: "email", label: "Email", type: "email", required: true }, { name: "phone", label: "Phone", required: true },
-                    { name: "qualifications", label: "Qualifications and experience", type: "textarea", required: true }, { name: "price", label: "Asking price" }, { name: "priceNote", label: "Price note" }]}
+                    { name: "qualifications", label: "Qualifications and experience", type: "textarea", required: true }, { name: "price", label: "Asking price" }, { name: "priceNote", label: "Price note" },
+                    { name: "emailMe", label: "Email me this link", type: "checkbox" }]}
                   onSubmit={async (v) => {
                     const r = await act.run("publicApply", { slug, ...v });
-                    if (r?.token) { history.replaceState({}, "", `${location.pathname}?token=${encodeURIComponent(r.token)}`); setToken(r.token); }
+                    if (r?.token) {
+                      const link = `${location.origin}${location.pathname}?token=${encodeURIComponent(r.token)}`;
+                      history.replaceState({}, "", `${location.pathname}?token=${encodeURIComponent(r.token)}`);
+                      setToken(r.token);
+                      if (v.emailMe) setEmailLink(link);
+                    }
                   }} />
+                {emailLink && (
+                  <Notice tone="info">
+                    Email delivery isn't configured for this vacancy yet. Copy and save your application link:
+                    <a href={emailLink} target="_blank" rel="noopener noreferrer" className="font-mono text-sm underline">{emailLink}</a>
+                  </Notice>
+                )}
               </Card>
             )}
           </>
