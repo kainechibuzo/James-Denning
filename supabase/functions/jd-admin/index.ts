@@ -38,6 +38,10 @@ const APP_STATUS_REVERSE: Record<string, string> = {
 };
 const HIRE_PERIODS = ["weekly", "monthly", "quarterly", "custom"];
 const HIRE_METHODS = ["manual_count", "sum", "latest_value"];
+const PERMISSION_DEFAULTS: Record<string, string[]> = {
+  owner: ["page:jd-chat", "page:jd-operations"],
+  manager: ["page:jd-chat", "page:jd-operations"],
+};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -214,6 +218,7 @@ Deno.serve(async (req) => {
       ]);
       if (rp.error) return json({ error: "Could not load permissions" }, 500);
       const roles: Record<string, Record<string, boolean>> = { owner: {}, manager: {} };
+      for (const r of ["owner", "manager"]) for (const key of PERMISSION_DEFAULTS[r]) roles[r][key] = true;
       for (const r of (rp.data || []) as any[]) {
         if (r.role === "owner" || r.role === "manager") roles[r.role][r.page_id] = r.allowed === true;
       }
@@ -227,7 +232,7 @@ Deno.serve(async (req) => {
       const r = text(payload.role, 20);
       if (!["owner", "manager"].includes(r)) return json({ error: "Permissions can only be set for owner or manager" }, 400);
       if (payload.reset === true) {
-        const defaults: Record<string, string[]> = { owner: [], manager: ["page:jd-chat", "page:jd-operations"] };
+        const defaults = PERMISSION_DEFAULTS;
         const { error } = await admin.from("role_permissions").delete().eq("school_id", schoolId).eq("role", r);
         if (error) return json({ error: "Could not reset permissions" }, 500);
         const rows = (defaults[r] || []).map((page_id) => ({ school_id: schoolId, role: r, page_id, allowed: true, updated_at: new Date().toISOString() }));

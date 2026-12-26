@@ -15,7 +15,7 @@ export const PERMISSIONS = [
 ] as const;
 
 export const ROLE_DEFAULTS: Record<string, string[]> = {
-  owner: [],
+  owner: ["page:jd-chat", "page:jd-operations"],
   manager: ["page:jd-chat", "page:jd-operations"],
 };
 

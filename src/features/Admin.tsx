@@ -122,7 +122,7 @@ export function Permissions() {
           <Card title="Change history">{d.log.length ? <ul className="divide-y divide-line text-sm">{d.log.map((l: any, i: number) => <li key={i} className="flex justify-between py-2"><span>{l.text}</span><span className="text-muted">{when(l.at)}</span></li>)}</ul> : <p className="text-sm text-muted">No changes recorded.</p>}</Card>
         </>
       )}</Load>
-      {reset && <Confirm title={`Reset ${reset} to defaults?`} danger busy={act.busy} body={reset === "owner" ? "Owners have no default grants. All owner access will be removed." : "Managers return to chat and operations only."} onClose={() => setReset(undefined)} onConfirm={async () => { await set({ role: reset, reset: true }); setReset(undefined); }} />}
+      {reset && <Confirm title={`Reset ${reset} to defaults?`} danger busy={act.busy} body={reset === "owner" ? "Owners return to chat and operations only." : "Managers return to chat and operations only."} onClose={() => setReset(undefined)} onConfirm={async () => { await set({ role: reset, reset: true }); setReset(undefined); }} />}
     </Page>
   );
 }
