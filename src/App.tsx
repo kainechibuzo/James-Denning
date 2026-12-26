@@ -5,7 +5,7 @@ import { createPreviewInvoke } from "./data/preview";
 import { AppContext, makeCan, type NavState, type Session, type Workspace } from "./data/context";
 import { isFullAccess, routeAllowed, VALID_ROLES, type Role, type RouteId } from "./config/access";
 import { Shell } from "./shell/Shell";
-import { AuthScreen, Landing, Consent } from "./public/Entry";
+import { AuthScreen, Landing, Consent, ResetPassword } from "./public/Entry";
 import { ApplyPage } from "./public/Apply";
 import { Button, Empty, Modal } from "./ui/kit";
 
@@ -56,7 +56,8 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [boot, setBoot] = useState<"loading" | "ready" | "error">(CONFIGURED ? "loading" : "ready");
   const [bootError, setBootError] = useState("");
-  const [authView, setAuthView] = useState<"signin" | "signup" | null>(location.pathname === "/admin" ? "signin" : null);
+  const [authView, setAuthView] = useState<"signin" | "signup" | "reset" | null>(location.pathname === "/admin" ? "signin" : null);
+  const [recovery, setRecovery] = useState(() => new URLSearchParams(location.hash.slice(1)).get("type") === "recovery");
   const [nav, setNav] = useState<NavState>({ route: routeFromPath(), params: {} });
   const [toasts, setToasts] = useState<{ id: number; message: string; tone: string }[]>([]);
   const toastId = useRef(0);
@@ -81,6 +82,7 @@ export default function App() {
       .catch((e) => { if (alive) { setSession(null); setBootError(e.message); setBoot("error"); } });
     void run();
     const { data } = supabase!.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") { setRecovery(true); return; }
       if (event === "SIGNED_IN") setTimeout(run, 0);
       if (event === "SIGNED_OUT") { setSession(null); setBoot("ready"); }
     });
@@ -123,6 +125,7 @@ export default function App() {
   const apply = path.match(/^\/apply\/([^/]+)\/?$/);
   if (apply) view = <ApplyPage slug={decodeURIComponent(apply[1])} invoke={CONFIGURED ? liveInvoke(null) : previewInvoke} preview={!CONFIGURED} onHome={() => navigate("/")} />;
   else if (path === "/oauth/consent") view = <Consent />;
+  else if (recovery) view = <ResetPassword onDone={() => { history.replaceState({}, "", location.pathname); location.reload(); }} onBack={async () => { await supabase?.auth.signOut(); history.replaceState({}, "", location.pathname); setRecovery(false); setSession(null); setBoot("ready"); }} />;
   else if (boot === "loading") view = (
     <div className="grid h-full place-items-center" role="status"><div className="flex items-center gap-3 text-muted"><Loader2 className="animate-spin" size={20} />Verifying your session and workspace…</div></div>
   );

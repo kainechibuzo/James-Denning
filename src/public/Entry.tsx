@@ -121,7 +121,7 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
   );
 }
 
-export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin" | "signup"; onMode: (m: "signin" | "signup") => void; onBack: () => void; onPreview: () => void }) {
+export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin" | "signup" | "reset"; onMode: (m: "signin" | "signup" | "reset") => void; onBack: () => void; onPreview: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,11 +132,24 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
   });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null);
+    if (mode === "reset") {
+      const { error } = await supabase!.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+      setBusy(false);
+      setMsg(error
+        ? { tone: "bad", text: error.message }
+        : { tone: "ok", text: "If that address has an account, a password reset link is on its way. Check your inbox and spam folder." });
+      return;
+    }
     const { data, error } = mode === "signin"
       ? await supabase!.auth.signInWithPassword({ email, password })
       : await supabase!.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
     if (error) setMsg({ tone: "bad", text: error.message });
-    else if (!data.session) setMsg({ tone: "ok", text: "Check your email to confirm the account." });
+    else if (!data.session) setMsg({
+      tone: "ok",
+      text: data.user?.identities?.length === 0
+        ? "An account already exists for that address. Sign in, or reset your password if you have forgotten it."
+        : "Check your email to confirm the account.",
+    });
     setBusy(false);
   };
   const google = async () => {
@@ -153,7 +166,7 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
       <main className="flex flex-col overflow-y-auto p-6">
         <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start" onClick={onBack}>Back</Button>
         <div className="rise m-auto w-full max-w-sm space-y-4">
-          <h1 className="font-display text-5xl">{mode === "signin" ? "Welcome back" : "Create account"}</h1>
+          <h1 className="font-display text-5xl">{mode === "signin" ? "Welcome back" : mode === "signup" ? "Create account" : "Reset password"}</h1>
           {!CONFIGURED ? (
             <>
               <Notice tone="warn" title="Sign-in is not configured">Set <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code>, then rebuild. No account can be created until then.</Notice>
@@ -162,19 +175,54 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
             </>
           ) : (
             <>
-              <Button size="lg" className="w-full" onClick={google}>Continue with Google</Button>
-              <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+              {mode !== "reset" && <>
+                <Button size="lg" className="w-full" onClick={google}>Continue with Google</Button>
+                <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+              </>}
               <form className="space-y-3" onSubmit={submit}>
                 <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-                <Field label="Password"><input className="field" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+                {mode !== "reset" && <Field label="Password"><input className="field" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
                 {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-                <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>{mode === "signin" ? "Sign in" : "Create account"}</Button>
+                <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</Button>
               </form>
-              <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : "Already registered? Sign in"}</button>
+              {mode === "signin" && <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode("reset")}>Forgot password?</button>}
+              <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
             </>
           )}
         </div>
       </main>
+    </div>
+  );
+}
+
+/** Completes a Supabase password-recovery link (type=recovery). */
+export function ResetPassword({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "bad" | "ok"; text: string } | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password !== confirm) return setMsg({ tone: "bad", text: "The passwords do not match." });
+    setBusy(true); setMsg(null);
+    const { error } = await supabase!.auth.updateUser({ password });
+    setBusy(false);
+    if (error) setMsg({ tone: "bad", text: error.message });
+    else { setMsg({ tone: "ok", text: "Password updated. Opening your workspace…" }); onDone(); }
+  };
+  return (
+    <div className="grid h-full place-items-center overflow-y-auto p-6">
+      <div className="rise w-full max-w-sm space-y-4">
+        <Mark />
+        <h1 className="font-display text-5xl">Choose a new password</h1>
+        <form className="space-y-3" onSubmit={submit}>
+          <Field label="New password"><input className="field" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+          <Field label="Confirm new password"><input className="field" type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>Update password</Button>
+        </form>
+        <button className="w-full text-sm text-muted underline underline-offset-4" onClick={onBack}>Back to sign in</button>
+      </div>
     </div>
   );
 }
