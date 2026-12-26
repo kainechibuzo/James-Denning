@@ -684,7 +684,6 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         requestId: newRequestId(),
         ...(command === "add_work" ? { work: payload.item ?? payload.work } : {}),
       };
-      c.action = realAction;
     }
     if (op === "runReport") {
       body = {
@@ -747,7 +746,6 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         ...(payload.evaluationId ? { evaluationId: payload.evaluationId } : {}),
         ...(payload.approvalId ? { approvalId: payload.approvalId } : {}),
       };
-      c.action = realAction;
     }
     if (op === "workforceBudget") {
       body = {
@@ -782,7 +780,6 @@ export function liveInvoke(workspaceId: string | null): Invoke {
           operation: command,
         };
       }
-      c.action = realAction;
     }
     if (op === "workforceAssignmentCancel") {
       body = {
