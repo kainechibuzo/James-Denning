@@ -108,6 +108,7 @@
     "picomatch": "file:vendor/picomatch",
     "playwright-core": "^1.58.2",
     "sharp": "^0.35.5",
+    "supabase": "^3.8.0",
     "tailwindcss": "^4.1.17",
     "typescript": "^5.9.3",
     "vite": "^8.3.8"

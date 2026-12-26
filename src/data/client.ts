@@ -459,6 +459,57 @@ function normalizeLive(op: Op, data: any): any {
         settings: undefined,
       };
     }
+    case "publicRole": {
+      // Real public-careers role {slug}: {ok:true,data:[{id,title,summary,...}]}
+      // UI ApplyPage expects {role:{title,summary,description,...}, organisation}
+      const row = Array.isArray(data.data) ? data.data[0] : (data.data ?? {});
+      const ok = data.ok === false ? false : true;
+      return {
+        ok,
+        error: data.error ?? undefined,
+        role: {
+          id: String(row?.id ?? ""),
+          slug: row?.slug ?? "",
+          title: row?.title ?? "",
+          summary: row?.summary ?? row?.description ?? "",
+          description: row?.description ?? "",
+          expectations: row?.expectations ?? "",
+          priceRange: row?.priceRange ?? row?.price_min ?? "",
+          priceNote: row?.priceNote ?? row?.price_note ?? "",
+          published: row?.published === true || row?.status === "published",
+          status: row?.status ?? "",
+        },
+        organisation: row?.org_name ?? row?.organisation ?? row?.orgName ?? "",
+      };
+    }
+    case "publicThread": {
+      // Real public-careers thread {token} → {ok:true,application:{id,status,...},role:{title,slug},messages:[{id,sender,sender_name,body,created_at}]}
+      // UI Thread expects {status,messages:[{from,text,at}]}
+      const app = data.application ?? {};
+      const role = data.role ?? {};
+      return {
+        ok: data.ok === false ? false : true,
+        error: data.error ?? undefined,
+        status: app?.status ?? data.status ?? "",
+        role: { id: String(role?.id ?? ""), title: role?.title ?? "", slug: role?.slug ?? "" },
+        applicationId: app?.id ?? "",
+        askingPrice: app?.asking_price ?? app?.askingPrice ?? "",
+        messages: Array.isArray(data.messages) ? data.messages.map((m: any) => ({
+          id: m.id ?? "",
+          from: (m.sender === "candidate" || m.sender === "applicant") ? "candidate" : (m.from ?? "owner"),
+          text: m.text ?? m.body ?? "",
+          at: m.at ?? m.createdAt ?? m.created_at ?? "",
+        })) : [],
+      };
+    }
+    case "publicApply": {
+      // Real public-careers submit: {ok:true,id,token}; UI reads r?.token
+      return data;
+    }
+    case "publicMessage": {
+      // Real public-careers message {ok:true,message}
+      return data;
+    }
     case "settings": {
       // Real settings.get → flat map passes through
       return data;
