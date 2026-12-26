@@ -1,9 +1,9 @@
 /** Structured response protocol + visual_workspace. Unknown types are ignored, counts bounded, text never becomes HTML. */
 import { useState } from "react";
-import { ArrowRight, Building2, Check, CircleHelp, Plug, ShieldAlert, UserPlus } from "lucide-react";
+import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, FileCheck2, Plug, ShieldAlert, UserPlus } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { roleName } from "../../config/catalogues";
-import { Button, Notice, Status, StateRail, UncertainBanner, humanise } from "../../ui/kit";
+import { Button, Notice, Status, StateRail, UncertainBanner, humanise, when } from "../../ui/kit";
 import { cn } from "../../utils/cn";
 import { RichText } from "./RichText";
 
@@ -172,32 +172,107 @@ function Launch({ b }: { b: any }) {
 }
 
 const WS_TYPES = ["checklist", "workflow", "question", "timeline", "departments", "evidence"];
+const wsStatus = (s: unknown) => {
+  const value = str(s, 30).trim().toLowerCase().replace(/\s+/g, "_");
+  return ({ needs_review: "blocked", complete: "completed", in_progress: "running", pending: "pending", failed: "failed", blocked: "blocked", completed: "completed", running: "running", queued: "queued", awaiting_approval: "awaiting_approval" } as Record<string, string>)[value] ?? value;
+};
+const plainDetail = (raw: unknown) => {
+  const text = str(raw, 300).trim();
+  const recorded = text.match(/^Recorded\s+(\d{4}-\d{2}-\d{2}T\S+)$/i);
+  if (recorded) { const date = new Date(recorded[1]); return Number.isFinite(date.getTime()) ? `Recorded ${when(recorded[1])}` : ""; }
+  if (/^(Failure details recorded|Needs administrator review)$/i.test(text)) return "";
+  return text;
+};
+const wsEvents = (b: any) => list(b.events ?? b.items, 25)
+  .map((event) => ({ title: str(event?.title ?? event?.label, 200).trim(), detail: plainDetail(event?.detail), status: wsStatus(event?.status) }))
+  .filter((event) => event.title);
+const wsEvidence = (b: any) => {
+  const items = list(b.items, 30).map((item) => ({
+    label: str(item?.label ?? item?.title, 200).trim(),
+    detail: plainDetail(item?.detail),
+    status: wsStatus(item?.status),
+  })).filter((item) => item.label);
+  const specific = items.filter((item) => !/^Workspace activity recorded$/i.test(item.label));
+  const source = specific.length ? specific : items.slice(0, 1);
+  const seen = new Set<string>();
+  return source.filter((item) => {
+    const key = item.label.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
 export function VisualWorkspace({ data }: { data: any }) {
-  const blocks = list(data?.blocks, 8).filter((b) => WS_TYPES.includes(b?.type));
+  const blocks = list(data?.blocks, 8).filter((b) => WS_TYPES.includes(b?.type)).filter((b) => b.type === "timeline" ? wsEvents(b).length > 0 : b.type === "evidence" ? wsEvidence(b).length > 0 : true);
   if (!blocks.length) return null;
   return <div className="grid gap-3 md:grid-cols-2">{blocks.map((b, i) => <WsBlock key={i} b={b} />)}</div>;
 }
 
 function WsBlock({ b }: { b: any }) {
-  const items = list(b.items, 25);
   const { can, role } = useApp();
   const act = useAction();
   const [confirmed, setConfirmed] = useState<Record<string, string>>({});
   const canTransition = role === "admin" || can("page:jd-operations");
-  const status = (s: unknown) => (s ? <Status value={str(s, 30)} label={humanise(str(s, 30))} /> : null);
+  const status = (s: unknown) => (s ? <Status value={wsStatus(s)} label={humanise(wsStatus(s))} /> : null);
+
+  if (b.type === "timeline") {
+    const events = wsEvents(b);
+    return (
+      <details className="group rounded-2xl border border-line bg-surface md:col-span-2">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium marker:hidden [&::-webkit-details-marker]:hidden">
+          <Activity size={15} className="text-muted" /><span>Activity details</span>
+          <span className="text-xs text-muted">· {events.length} {events.length === 1 ? "step" : "steps"}</span>
+          <ChevronDown size={15} className="ml-auto text-muted transition group-open:rotate-180" />
+        </summary>
+        <ol className="space-y-2 border-t border-line px-4 py-3">
+          {events.map((event, i) => (
+            <li key={i} className="flex flex-wrap items-start gap-2 text-sm">
+              <span className="min-w-0 flex-1"><span className="font-medium">{event.title}</span>{event.detail && <span className="block text-xs text-muted">{event.detail}</span>}</span>
+              {!["completed", "pending"].includes(event.status) && status(event.status)}
+            </li>
+          ))}
+        </ol>
+      </details>
+    );
+  }
+  if (b.type === "evidence") {
+    const items = wsEvidence(b);
+    return (
+      <details className="group rounded-2xl border border-line bg-surface md:col-span-2">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium marker:hidden [&::-webkit-details-marker]:hidden">
+          <FileCheck2 size={15} className="text-muted" /><span>Execution records</span>
+          <span className="text-xs text-muted">· {items.length} {items.length === 1 ? "item" : "items"}</span>
+          <ChevronDown size={15} className="ml-auto text-muted transition group-open:rotate-180" />
+        </summary>
+        <ul className="space-y-2 border-t border-line px-4 py-3">
+          {items.map((item, i) => (
+            <li key={i} className="flex flex-wrap items-start gap-2 text-sm">
+              <span className="min-w-0 flex-1"><span className="font-medium">{item.label}</span>{item.detail && <span className="block text-xs text-muted">{item.detail}</span>}</span>
+              {["failed", "blocked"].includes(item.status) && status(item.status)}
+            </li>
+          ))}
+        </ul>
+      </details>
+    );
+  }
+
+  const items = list(b.items ?? b.steps ?? b.options, 25);
   return (
     <section className={cn("rounded-2xl border border-line bg-surface p-4", (b.type === "workflow" || b.type === "checklist") && "md:col-span-2")}>
-      <h4 className="mb-2 font-mono text-[11px] uppercase tracking-wider text-muted">{str(b.title, 120) || humanise(b.type)}</h4>
+      <h4 className="mb-2 text-sm font-semibold">{str(b.title, 120) || humanise(b.type)}</h4>
       {b.type === "workflow" ? (
-        <ol className="flex flex-wrap items-stretch gap-2">{items.map((it, i) => <li key={i} className="flex items-center gap-2">{i > 0 && <ArrowRight size={14} className="text-muted" />}<div className="rounded-xl border border-line p-2 text-sm"><p className="mb-1 font-medium">{str(it.label, 120)}</p>{status(it.status)}</div></li>)}</ol>
+        <ol className="flex flex-wrap items-stretch gap-2">{items.map((it, i) => <li key={i} className="flex items-center gap-2">{i > 0 && <ArrowRight size={14} className="text-muted" />}<div className="rounded-xl border border-line p-2 text-sm"><p className="mb-1 font-medium">{str(it.title ?? it.label, 120)}</p>{status(it.status)}</div></li>)}</ol>
       ) : (
-        <ul className={cn("space-y-2", b.type === "timeline" && "border-l border-line pl-3")}>
+        <ul className={cn("space-y-2", b.type === "checklist" && "divide-y divide-line")}>
           {items.map((it, i) => {
             const current = confirmed[it.id] ?? it.status;
+            const label = str(b.type === "departments" ? it.name ?? it.label : it.title ?? it.label, 200);
+            const detail = str(b.type === "departments" ? it.detail : it.description ?? it.detail, 300);
             return (
-              <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
+              <li key={i} className={cn("flex flex-wrap items-center gap-2 text-sm", b.type === "checklist" && "pt-2 first:pt-0")}>
                 {b.type === "checklist" && (
-                  <input type="checkbox" className="size-4 accent-[var(--accent)]" aria-label={`Complete ${str(it.label, 100)}`} checked={current === "completed"}
+                  <input type="checkbox" className="size-4 accent-[var(--accent)]" aria-label={`Complete ${str(label, 100)}`} checked={current === "completed"}
                     disabled={!canTransition || !it.id || current === "completed" || current === "awaiting_approval" || act.busy || act.uncertain}
                     onChange={async () => {
                       // Server rules decide which transition is valid; the box only ticks once confirmed.
@@ -206,8 +281,12 @@ function WsBlock({ b }: { b: any }) {
                     }} />
                 )}
                 {b.type === "question" && <CircleHelp size={15} className="text-muted" />}
-                <span className="min-w-0 flex-1"><span className="font-medium">{str(it.label, 200)}</span>{it.detail && <span className="block text-xs text-muted">{str(it.detail, 300)}</span>}</span>
-                {status(current)}
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{label}</span>
+                  {it.metric && <span className="ml-1 text-xs text-muted">· {str(it.metric, 80)}</span>}
+                  {detail && <span className="block text-xs text-muted">{detail}</span>}
+                </span>
+                {b.type !== "departments" && status(current)}
               </li>
             );
           })}

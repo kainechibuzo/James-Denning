@@ -20,6 +20,36 @@ const taskStatus = (status: string) => status === "completed" ? "completed" :
   status === "in_progress" ? "in_progress" : status === "queued" ? "queued" : status === "blocked" ? "blocked" :
   status === "cancelled" ? "failed" : "pending";
 
+const STEP_LABELS: Record<string, string> = {
+  get_workspace_overview: "Reviewed organisation overview",
+  get_organisation_departments: "Reviewed departments",
+  get_business_memory: "Checked saved business decisions",
+  remember_business_fact: "Saved a business decision",
+  get_billing_snapshot: "Checked billing records",
+  get_business_expense_anomalies: "Reviewed recorded business costs",
+  get_recent_activity_logs: "Checked recent workspace activity",
+  create_operational_setup_tasks: "Saved launch-readiness tasks",
+  preview_hiring_vacancy: "Prepared a vacancy preview",
+  create_business_document_draft: "Saved a private document draft",
+};
+
+const AUDIT_LABELS: Record<string, string> = {
+  "automation.completed": "JD request completed",
+  "automation.partially_completed": "JD request completed with notes",
+  "automation.requested": "JD request submitted",
+  "execution.queued": "Work added to the queue",
+  "execution.completed": "Background work completed",
+  "approval.decided": "Approval decision recorded",
+};
+
+const stepStatus = (status: string) => status === "completed" ? "completed" :
+  status === "running" ? "running" : status === "failed" ? "failed" : "pending";
+
+const failureDetail = (error?: string | null) => {
+  const reason = typeof error === "string" ? error.replace(/\s+/g, " ").trim().slice(0, 160) : "";
+  return reason ? "Did not complete: " + reason : "Did not complete";
+};
+
 /** Build assistant UI only from tenant-filtered persisted operational and audit records. */
 export function buildJdVisualWorkspace(input: {
   tasks?: JdVisualTask[]; steps?: JdVisualStep[]; audit?: JdVisualAudit[];
@@ -71,13 +101,16 @@ export function buildJdVisualWorkspace(input: {
   if (input.evidenceAvailable) {
     const steps = (input.steps || []).slice(0, 30);
     const audit = (input.audit || []).slice(0, 20);
+    const labelFor = (toolKey: string) => STEP_LABELS[toolKey] || "Checked workspace records";
     blocks.push({
-      type: "timeline", id: "persisted-execution", title: "Persisted execution activity",
+      type: "timeline", id: "persisted-execution", title: "Execution activity",
       events: steps.map((step) => ({
-        title: ({get_workspace_overview:"Reviewed organisation overview",get_organisation_departments:"Reviewed departments",get_business_memory:"Checked saved business decisions",remember_business_fact:"Saved a business decision",get_billing_snapshot:"Checked billing records",get_business_expense_anomalies:"Reviewed recorded business costs",get_recent_activity_logs:"Checked recent workspace activity",create_operational_setup_tasks:"Saved launch-readiness tasks",preview_hiring_vacancy:"Prepared a vacancy preview",create_business_document_draft:"Saved a private document draft"} as Record<string,string>)[step.tool_key] || "Completed a workspace check", status: step.status === "completed" ? "completed" :
-          step.status === "running" ? "running" : step.status === "failed" ? "failed" : "pending",
+        title: labelFor(step.tool_key),
+        status: stepStatus(step.status),
         reference: step.id,
-        detail: step.error_message ? "Needs administrator review" : evidenceSummary(step.output_json?.evidence) || (step.completed_at ? "Completed and recorded" : step.started_at ? "In progress" : "Recorded"),
+        detail: step.status === "failed"
+          ? failureDetail(step.error_message)
+          : evidenceSummary(step.output_json?.evidence) || (step.status === "running" ? "In progress" : step.status === "completed" ? "Completed" : "Not started"),
       })),
     });
     blocks.push({
@@ -86,39 +119,20 @@ export function buildJdVisualWorkspace(input: {
       summary: "Derived from persisted JD execution steps and audit events. This is execution evidence, not proof of an external business outcome.",
       items: [
         ...steps.map((step) => {
-          const label = ({
-            get_workspace_overview: "Organisation overview reviewed",
-            get_organisation_departments: "Department structure reviewed",
-            get_business_memory: "Saved business decisions reviewed",
-            remember_business_fact: "Business decision saved",
-            create_operational_setup_tasks: "Launch-readiness tasks saved",
-            preview_hiring_vacancy: "Recruitment draft preview prepared",
-            create_business_document_draft: "Private business document draft saved",
-            get_billing_snapshot: "Billing records reviewed",
-            get_business_expense_anomalies: "Recorded expenses reviewed",
-            get_recent_activity_logs: "Workspace activity reviewed",
-          } as Record<string,string>)[step.tool_key] || "Workspace activity recorded";
+          const label = labelFor(step.tool_key);
           const summary = evidenceSummary(step.output_json?.evidence);
           return {
             label: summary ? label + " · " + summary : label,
             reference: step.id,
-            detail: step.error_message ? "Failure details recorded" : summary || undefined,
-            status: step.status === "completed" ? "Completed" : step.status === "failed" ? "Needs review" : step.status === "running" ? "In progress" : "Pending",
+            detail: step.status === "failed" ? failureDetail(step.error_message) : undefined,
+            status: stepStatus(step.status),
           };
         }),
-        ...audit.map((event) => ({
-          label: ({
-            "automation.completed": "JD request completed",
-            "automation.requested": "JD request submitted",
-            "execution.queued": "Work added to the queue",
-            "execution.completed": "Background work completed",
-            "approval.decided": "Approval decision recorded",
-          } as Record<string,string>)[event.event_type] || "Workspace activity recorded",
-          reference: event.id,
-          detail: event.created_at ? "Recorded " + event.created_at : undefined,
-        })),
+        ...audit.flatMap((event) => {
+          const label = AUDIT_LABELS[event.event_type];
+          return label ? [{ label, reference: event.id, status: "completed" }] : [];
+        }),
       ].slice(0, 30),
-      details: audit.slice(0, 10).map((event) => event.created_at ? new Date(event.created_at).toLocaleString() : "Recorded workspace activity"),
     });
   }
   return { version: 1, source: "persisted_workspace_records", blocks };

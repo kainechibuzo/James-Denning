@@ -3136,6 +3136,7 @@ export async function runAgent(input: {
   const completedCalls = new Set<string>(restored?.completedCalls || []);
   let continuationText = restored?.continuationText || "";
   let continuationCount = Number(restored?.continuationCount || 0);
+  let retriedForced = false;
   if (continuationText) input.onTextDelta?.(continuationText);
   const persistCheckpoint = async () => {
     await input.onUsagePhase?.("external_wait");
@@ -3217,6 +3218,18 @@ export async function runAgent(input: {
     if (!calls.length) {
       const text = responseOutputText(response);
       if (!text && response.status !== "incomplete") throw new Error("The model response contained no readable assistant message");
+      // The runtime forced a tool (for example suggest_business_ideas after a
+      // failed search_the_web) but the model returned text instead of calling
+      // it. Nudge once with the forced choice re-applied so the required step
+      // is not silently skipped.
+      const forced = forcedChoice();
+      if (forced && !retriedForced) {
+        retriedForced = true;
+        conversationInput.push({ role: "user", content: "The previous reply did not make the required tool call. Make that tool call now, or explain plainly why it cannot run and what happens next." });
+        await persistCheckpoint();
+        response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: forced, parallel_tool_calls: true, store: false });
+        continue;
+      }
       if (shouldContinueResponse(response, continuationCount)) {
         continuationText = [continuationText, text].filter(Boolean).join("\n\n");
         continuationCount += 1;

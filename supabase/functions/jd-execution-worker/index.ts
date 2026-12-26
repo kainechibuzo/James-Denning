@@ -8,6 +8,7 @@ import { buildJdVisualWorkspace } from "../_shared/jd-visual-workspace.ts";
 import { getJdSecret } from "../_shared/jd-secrets.ts";
 import { selectJdModel } from "../_shared/jd-agent-routing.ts";
 import { webSearchSettings } from "../_shared/jd-agent-web-search.mjs";
+import { LAUNCH_CARD_TOOLS } from "../_shared/jd-launch-control.mjs";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -391,7 +392,9 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     const asksForRecords = /\b(show|list|review|summari[sz]e|status|progress|overview|check|which|workload|my|our|current|recorded|saved|assigned|open|blocked|completed)\b|how many/i.test(run.request_text);
     const wantsTasks = requestedComponents.includes("tasks") || asksForRecords && /\b(tasks?|checklist|launch[ -]readiness)\b/i.test(run.request_text) || events.some((e: any) => e.name === "create_operational_setup_tasks" && e.status === "completed");
     const wantsDepartments = requestedComponents.includes("departments") || asksForRecords && /\b(departments?|workload|organi[sz]ational structure)\b/i.test(run.request_text);
-    const wantsEvidence = requestedComponents.includes("execution") || asksForRecords && /\b(execution|evidence|activity|audit|workflow|run status)\b/i.test(run.request_text) || events.some((e: any) => ["failed","outcome_unknown"].includes(e.status));
+    const wantsEvidence = requestedComponents.includes("execution") || asksForRecords && /\b(execution|evidence|activity|audit|workflow|run status)\b/i.test(run.request_text)
+      || events.some((e: any) => e.status === "outcome_unknown")
+      || events.some((e: any) => e.status === "failed" && String(e.risk || "") !== "low");
     const canViewOperationalTasks = ["owner", "admin", "manager"].includes(String(profile.role || ""));
     const visualTasksQuery = canViewOperationalTasks && (wantsTasks || wantsDepartments)
       ? admin.from("jd_operational_tasks").select("id,title,description,department,priority,status,due_at,updated_at,metadata", { count: "exact" }).eq("school_id", schoolId).order("updated_at", { ascending: false }).limit(5000)
@@ -402,8 +405,8 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     const [{ data: visualTasks, error: visualTasksError, count: visualTasksCount }, { data: visualBlueprint, error: visualBlueprintError }, { data: visualAudit, error: visualAuditError }, { data: visualSteps, error: visualStepsError }] = await Promise.all([
       visualTasksQuery,
       visualBlueprintQuery,
-      admin.from("jd_audit_events").select("id,event_type,created_at,event_json").eq("school_id", schoolId).eq("run_id", runId).order("created_at", { ascending: false }).limit(20),
-      admin.from("jd_automation_steps").select("id,tool_key,status,error_message,output_json,started_at,completed_at").eq("school_id", schoolId).eq("run_id", runId).order("step_index", { ascending: true }).limit(30),
+      wantsEvidence ? admin.from("jd_audit_events").select("id,event_type,created_at,event_json").eq("school_id", schoolId).eq("run_id", runId).order("created_at", { ascending: false }).limit(20) : Promise.resolve({ data: [], error: null }),
+      wantsEvidence ? admin.from("jd_automation_steps").select("id,tool_key,status,error_message,output_json,started_at,completed_at").eq("school_id", schoolId).eq("run_id", runId).order("step_index", { ascending: true }).limit(30) : Promise.resolve({ data: [], error: null }),
     ]);
     const blueprintDepartments = Array.isArray(visualBlueprint?.blueprint_json?.departments)
       ? visualBlueprint.blueprint_json.departments.filter((item: any) => item && typeof item.name === "string").map((item: any) => ({ name: item.name, purpose: typeof item.purpose === "string" ? item.purpose : null }))
@@ -425,7 +428,13 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       .select("id").eq("school_id", schoolId).eq("conversation_id", run.conversation_id)
       .contains("content_json", { job_id: jobId }).limit(1).maybeSingle();
     if (replyLookupError) throw new Error("Could not verify whether the job response was already saved");
-    const finalMessage = { content: decoded.content, content_json: { job_id: jobId, streaming: false, toolEvents: events.map((event: any) => ({ name: event.name, status: event.status })), tokenUsage: result.tokenUsage, truncated: result.truncated === true, response, visual_workspace: contextualVisual.blocks.length ? contextualVisual : null } };
+    const finalMessage = { content: decoded.content, content_json: { job_id: jobId, streaming: false, toolEvents: events.map((event: any) => {
+      const out: Record<string, unknown> = { name: event.name, status: event.status };
+      if (event.status === "completed" && LAUNCH_CARD_TOOLS.includes(String(event.name)) && typeof event.toolOutput === "string") {
+        out.toolOutput = event.toolOutput.slice(0, 80000);
+      }
+      return out;
+    }), tokenUsage: result.tokenUsage, truncated: result.truncated === true, response, visual_workspace: contextualVisual.blocks.length ? contextualVisual : null } };
     if (existingReply?.id) {
       const { error: replyError } = await admin.from("jd_messages").update(finalMessage).eq("id", existingReply.id).eq("school_id", schoolId).eq("conversation_id", run.conversation_id);
       if (replyError) throw new Error("Agent response could not be finalised");

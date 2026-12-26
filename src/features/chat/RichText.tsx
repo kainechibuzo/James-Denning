@@ -39,6 +39,64 @@ function Code({ lang, code }: { lang: string; code: string }) {
   );
 }
 
+function splitRow(line: string): string[] {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+}
+
+const tableSeparator = (line: string) => {
+  const cells = splitRow(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/.test(cell));
+};
+
+function Table({ rows, align }: { rows: string[][]; align: (string | undefined)[] }) {
+  const [head, ...body] = rows;
+  const alignClass = (i: number) => align[i] === "right" ? "text-right" : align[i] === "center" ? "text-center" : "text-left";
+  return (
+    <div className="my-2 overflow-x-auto rounded-xl border border-line">
+      <table className="w-full min-w-max border-collapse text-sm">
+        <thead className="bg-sunken">
+          <tr>{head.map((cell, i) => <th key={i} scope="col" className={`whitespace-nowrap border-b border-line px-3 py-2 font-semibold ${alignClass(i)}`}>{inline(cell)}</th>)}</tr>
+        </thead>
+        <tbody>
+          {body.map((row, r) => (
+            <tr key={r} className="border-b border-line last:border-0">
+              {head.map((_, c) => <td key={c} className={`px-3 py-2 align-top ${alignClass(c)}`}>{inline(row[c] ?? "")}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Block({ lines }: { lines: string[] }) {
+  const nodes: ReactNode[] = [];
+  let pending: string[] = [];
+  const flush = () => {
+    if (!pending.length) return;
+    nodes.push(<p key={`p-${nodes.length}`} className="whitespace-pre-wrap break-words">{inline(pending.join("\n"))}</p>);
+    pending = [];
+  };
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].includes("|") && i + 1 < lines.length && tableSeparator(lines[i + 1])) {
+      flush();
+      const header = splitRow(lines[i]);
+      const align = splitRow(lines[i + 1]).map((cell) => cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "right" : cell.startsWith(":") ? "left" : undefined);
+      i += 1;
+      const rows = [header];
+      while (i + 1 < lines.length && lines[i + 1].trim() && lines[i + 1].includes("|")) {
+        i += 1;
+        rows.push(splitRow(lines[i]));
+      }
+      nodes.push(<Table key={`t-${nodes.length}`} rows={rows} align={align} />);
+    } else {
+      pending.push(lines[i]);
+    }
+  }
+  flush();
+  return <>{nodes}</>;
+}
+
 export function RichText({ text }: { text: string }) {
   return (
     <div className="space-y-2 text-[15px] leading-relaxed">
@@ -51,7 +109,7 @@ export function RichText({ text }: { text: string }) {
           if (lines.every((l) => /^\s*\d+\. /.test(l))) return <ol key={`${i}-${j}`} className="list-decimal pl-5">{lines.map((l, k) => <li key={k}>{inline(l.replace(/^\s*\d+\. /, ""))}</li>)}</ol>;
           const h = para.match(/^#{1,4} (.*)$/);
           if (h) return <h4 key={`${i}-${j}`} className="font-display text-2xl">{inline(h[1])}</h4>;
-          return <p key={`${i}-${j}`} className="whitespace-pre-wrap break-words">{inline(para.trim())}</p>;
+          return <Block key={`${i}-${j}`} lines={lines} />;
         });
       })}
     </div>

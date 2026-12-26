@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
+import { ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
 import { newRequestId } from "../../data/client";
 import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
@@ -7,14 +7,16 @@ import { textPdf } from "../../utils/pdf";
 import { cn } from "../../utils/cn";
 import { Blocks, VisualWorkspace } from "./Blocks";
 import { RichText } from "./RichText";
+import { LaunchCards } from "./LaunchCards";
+import { describeControlPrompt, isBuildButtonMessage, LAUNCH_CARD_TOOLS } from "./launch-cards";
 
 const TERMINAL = ["completed", "partially_completed", "failed", "cancelled"];
 type Attachment = { key: string; name: string; state: "uploading" | "ready" | "failed"; id?: string; note?: string };
-type Outgoing = { requestId: string; text: string; answerTo?: string; attachments: string[]; alongside?: boolean };
+type Outgoing = { requestId: string; text: string; answerTo?: string; attachments: string[]; alongside?: boolean; executionMode?: "ask" | "plan" | "execute" };
 
 export function ChatPanel({ conversationId, onConversation, scope = "workspace", scopeId, suggestions, initialPrompt }:
   { conversationId?: string; onConversation: (id: string) => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string }) {
-  const { invoke, preview } = useApp();
+  const { invoke, preview, go, role } = useApp();
   const act = useAction();
   const [messages, setMessages] = useState<any[]>([]);
   const [loadError, setLoadError] = useState<string>();
@@ -28,6 +30,9 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   const [stopping, setStopping] = useState<string>();
   const [listening, setListening] = useState(false);
   const [sendError, setSendError] = useState<string>();
+  // Launch-card payloads recovered from job steps for messages saved before
+  // toolOutput was persisted (keyed by job id).
+  const [recovered, setRecovered] = useState<Record<string, any[]>>({});
   const end = useRef<HTMLDivElement>(null);
   const convo = useRef(conversationId);
   const recog = useRef<any>(null);
@@ -75,10 +80,48 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
     return () => { stopped = true; clearTimeout(timer); };
   }, [activeKey, invoke, load]);
 
+  // Map persisted automation steps into tool events so launch-card payloads
+  // (toolOutput) can be recovered for messages saved before toolOutput was
+  // persisted, or for messages reloaded after a job finished.
+  const stepsToToolEvents = useCallback((steps: any[]): any[] => (steps || []).map((s: any) => {
+    const status = s.status === "completed" ? "completed" : s.status === "failed" ? "failed" : s.status === "outcome_unknown" ? "outcome_unknown" : "started";
+    const out: any = { name: s.tool_key, status };
+    if (status === "completed" && LAUNCH_CARD_TOOLS.includes(String(s.tool_key)) && typeof s.output_json?.tool_output === "string") {
+      out.toolOutput = String(s.output_json.tool_output).slice(0, 80000);
+    }
+    if (s.error_message) out.error = s.error_message;
+    return out;
+  }), [LAUNCH_CARD_TOOLS]);
+
+  const mergeToolEvents = useCallback((existing: any[], recovered: any[]): any[] => {
+    const byName = new Map(existing.map((e: any) => [e.name, e]));
+    for (const r of recovered) {
+      const cur = byName.get(r.name);
+      if (cur && !cur.toolOutput && r.toolOutput) cur.toolOutput = r.toolOutput;
+      if (r.error) cur.error = r.error;
+    }
+    return existing;
+  }, []);
+
+  // Recover missing launch-card payloads from finished jobs (best effort).
+  useEffect(() => {
+    const pending = messages.filter((m: any) => m.role === "assistant" && m.content_json?.job_id && !recovered[m.content_json.job_id]);
+    for (const m of pending) {
+      const jobId = m.content_json.job_id;
+      void (async () => {
+        try {
+          const r = await invoke("jobStatus", { jobId });
+          const events = stepsToToolEvents(r?.steps);
+          if (events.length) setRecovered((prev) => ({ ...prev, [jobId]: events }));
+        } catch { /* best effort: the reply may simply have no card payload */ }
+      })();
+    }
+  }, [messages, invoke, stepsToToolEvents, recovered]);
+
   const dispatch = useCallback(async (o: Outgoing) => {
     dispatching.current = true;
     setSendError(undefined);
-    const r = await act.run("submit", { request_id: o.requestId, conversationId: convo.current ?? null, text: o.text, mode, style, scope, scopeId: scopeId ?? null, answerTo: o.answerTo ?? null, attachments: o.attachments });
+    const r = await act.run("submit", { request_id: o.requestId, conversationId: convo.current ?? null, text: o.text, mode: o.executionMode ?? mode, style, scope, scopeId: scopeId ?? null, answerTo: o.answerTo ?? null, attachments: o.attachments });
     dispatching.current = false;
     if (!r) { setSendError(o.text); return; }
     setQueue((q) => q.filter((x) => x.requestId !== o.requestId));
@@ -109,6 +152,11 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
 
   const answered = useMemo(() => new Set<string>([...messages.map((m) => m.answerTo), ...queue.map((q) => q.answerTo)].filter(Boolean)), [messages, queue]);
   const onAnswer = (blockId: string, text: string) => { if (!answered.has(blockId)) enqueue(text, { answerTo: blockId, requestId: `answer-${blockId}` }); };
+
+  // Build taps always run in Execute mode so launch_business can create the business.
+  const onBuild = useCallback((text: string) => {
+    enqueue(text, { executionMode: "execute" });
+  }, [enqueue]);
 
   const addFiles = async (selected: FileList | null) => {
     for (const file of Array.from(selected ?? []).slice(0, 8)) {
@@ -162,7 +210,15 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
           )}
           {messages.map((m, i) => m.role === "user" ? (
             <div key={m.id} className="group flex flex-col items-end">
-              <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">{m.text}</div>
+              {isBuildButtonMessage(m.text) ? (
+                <div className="max-w-[85%] rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted mb-2">
+                    <ArrowRight size={12} aria-hidden /> Build: {describeControlPrompt(m.text)?.name ?? "this business"}
+                  </div>
+                </div>
+              ) : (
+                <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">{m.text}</div>
+              )}
               <div className="flex items-center opacity-70 transition focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                 <span className="mr-1 text-[11px] text-muted">{when(m.createdAt)}</span>
                 <IconButton icon={Copy} size={13} label="Copy prompt" onClick={() => navigator.clipboard?.writeText(m.text)} />
@@ -175,6 +231,12 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
               {m.text && <RichText text={m.text} />}
               <Blocks blocks={m.content_json?.blocks} onAnswer={onAnswer} answered={answered} busy={active.length > 0} />
               <VisualWorkspace data={m.content_json?.visual_workspace ?? m.content_json?.ui} />
+              {(() => {
+                const jobId = m.content_json?.job_id;
+                const savedEvents = m.content_json?.toolEvents || [];
+                const mergedEvents = jobId && recovered[jobId] ? mergeToolEvents(savedEvents, recovered[jobId]) : savedEvents;
+                return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
+              })()}
               <div className="flex gap-1">
                 <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />
                 <IconButton icon={FileDown} size={13} label="Download as PDF" onClick={() => report(m)} />
