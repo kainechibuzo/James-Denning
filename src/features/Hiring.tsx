@@ -80,7 +80,7 @@ export function Hiring({ embedded }: { embedded?: boolean }) {
           {convert && (
             <Modal title={`Hire ${convert.name}`} onClose={() => setConvert(undefined)}>
               <Notice tone="warn">Hiring is a human decision. Submitting records your approval.</Notice>
-              <Form submitLabel="Approve hire" busy={act.busy} fields={[{ name: "metric", label: "Metric", required: true }, { name: "unit", label: "Unit", required: true }, { name: "target", label: "Target", type: "number", required: true }, { name: "period", label: "Period", type: "select", required: true, options: ["week", "month", "quarter", "custom"] }, { name: "method", label: "Measure method", type: "select", required: true, options: ["manual_count", "sum", "latest_value"] }, { name: "start", label: "Custom start", type: "date" }, { name: "end", label: "Custom end", type: "date" }]}
+              <Form submitLabel="Approve hire" busy={act.busy} fields={[{ name: "metric", label: "Metric", required: true }, { name: "unit", label: "Unit", required: true }, { name: "target", label: "Target", type: "number", required: true }, { name: "period", label: "Period", type: "select", required: true, options: ["weekly", "monthly", "quarterly", "custom"] }, { name: "method", label: "Measure method", type: "select", required: true, options: ["manual_count", "sum", "latest_value"] }, { name: "start", label: "Custom start", type: "date" }, { name: "end", label: "Custom end", type: "date" }]}
                 onSubmit={async (v) => { if (await run("hireConvert", { applicationId: convert.id, ...v }, "Hire recorded")) { setConvert(undefined); setOpen(undefined); setTab("hires"); } }} />
             </Modal>
           )}

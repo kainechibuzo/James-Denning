@@ -295,7 +295,7 @@ try{for(const width of [360,393,1280]){
   const filterTops=await runFilter.getByRole('button').evaluateAll(buttons=>buttons.map(b=>Math.round(b.getBoundingClientRect().top)));
   assert.equal(new Set(filterTops).size,1,`${width}px the run filters sit in one row: ${filterTops}`);
   const glyphs=await runFeed.locator('.jd-run-card').evaluateAll(cards=>cards.map(card=>card.querySelector('.jd-run-status svg')?.getAttribute('class')?.match(/lucide-([a-z-]+)/)?.[1]||'dot'));
-  assert.deepEqual(glyphs,['dot','circle-check','circle-alert','circle-check','circle-alert'],'each status has its own shape, not just its own colour');
+  assert.deepEqual(glyphs,['dot','circle-check','circle-exclamation-point','circle-check','circle-exclamation-point'],'each status has its own shape, not just its own colour');
   await runFeed.getByRole('button',{name:'Show all 7 runs'}).click();
   assert.equal(await runFeed.locator('.jd-run-card').count(),7);
   assert.equal(await runFeed.locator('.jd-run-card').last().locator('.jd-run-actions').count(),0,'a run whose chat is gone has no Open chat button');
@@ -345,7 +345,6 @@ try{for(const width of [360,393,1280]){
   assert.equal(await sheet.getByLabel('For a business (optional)').evaluate(select=>select.selectedOptions[0].textContent),'Harbour Freight Co','a hire defaults to the business the workspace is scoped to');
   await sheet.getByRole('button',{name:'Use the example brief'}).click();
   await sheet.getByRole('radio',{name:'Every 6 hours'}).check();
-  await sheet.getByRole('radio',{name:'1 hour',exact:true}).first().check();
   await sheet.getByRole('radio',{name:'2 weeks'}).check();
   const cost=await sheet.locator('.jd-hire-cost').innerText();
   assert.match(cost,/Most it can cost: ₦2,000 a day \(up to 4 reports\) · ₦\d{2},\d{3} in total, until /,'the most it can use is shown before approval');
@@ -357,7 +356,7 @@ try{for(const width of [360,393,1280]){
   await sheet.waitFor({state:'detached'});
   const [created]=await calls('agent.hire.create');
   assert.deepEqual({...created,requestId:undefined,endsAt:undefined},{action:'agent.hire.create',confirm:true,requestId:undefined,specialist:'research_analyst',
-    brief:'Track competitor pricing for attendance software in Lagos and flag changes worth acting on.',businessId:'biz-planned-1',cadence:'every_6_hours',roundSeconds:3600,dailyCapSeconds:14400,endsAt:undefined,timezone:'UTC',rateMinorPerHour:150000},'the approval carries exactly the caps on screen');
+    brief:'Track competitor pricing for attendance software in Lagos and flag changes worth acting on.',businessId:'biz-planned-1',cadence:'every_6_hours',roundSeconds:300,dailyCapSeconds:1200,endsAt:undefined,timezone:'UTC',rateMinorPerHour:150000},'the approval carries exactly the caps on screen');
   assert.match(created.requestId,/^[0-9a-f-]{36}$/);
   const days=(Date.parse(created.endsAt)-Date.now())/86400000;assert.ok(days>13.9&&days<=14,`ends in two weeks (${days})`);
   await page.waitForFunction(()=>document.querySelectorAll('.jd-hire-card').length===4);

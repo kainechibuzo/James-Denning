@@ -20,10 +20,10 @@ const bundle=await build({
   'import.meta.env.VITE_SUPABASE_ANON_KEY':'undefined',
  },
  plugins:[{name:'unconfigured-startup-probe',enforce:'pre',resolveId(id){if(id.endsWith('virtual:unconfigured-startup'))return '\0unconfigured-startup';},load(id){if(id==='\0unconfigured-startup')return `
-  import {supabase,db} from '${resolve('src/supabaseClient.js')}';
+  import {supabase,db} from '${resolve('src/supabaseClient.js').replaceAll('\\','/')}';
   window.__startupConfiguration={configured:db.isConfigured,message:db.configurationError};
   window.__startupServiceProbe=async()=>{try{await supabase.auth.getSession();return '';}catch(error){return error?.message||String(error);}};
-  import '${resolve('src/main.jsx')}';
+  import '${resolve('src/main.jsx').replaceAll('\\','/')}';
  `;}}],
  build:{write:false,minify:false,lib:{entry:'virtual:unconfigured-startup',formats:['es']},rollupOptions:{output:{codeSplitting:false}}},
 });

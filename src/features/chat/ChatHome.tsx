@@ -31,7 +31,7 @@ export function ConversationList({ current, onPick, scope, scopeId, bump }: { cu
             </button>
             <span className="hidden group-focus-within:flex group-hover:flex">
               <IconButton icon={Pencil} size={13} label="Rename" onClick={() => setEdit({ c, kind: "rename" })} />
-              <IconButton icon={Archive} size={13} label="Archive" onClick={async () => { if (await act.run("convArchive", { conversationId: c.id }, "Archived")) { if (current === c.id) onPick(); void load(); } }} />
+              <IconButton icon={Archive} size={13} label="Archive" onClick={async () => { if (await act.run("convArchive", { conversationId: c.id, archive: true }, "Archived")) { if (current === c.id) onPick(); void load(); } }} />
               <IconButton icon={Trash2} size={13} label="Delete" onClick={() => setEdit({ c, kind: "delete" })} />
             </span>
           </li>
@@ -48,7 +48,7 @@ export function ConversationList({ current, onPick, scope, scopeId, bump }: { cu
       )}
       {edit?.kind === "delete" && (
         <Confirm title="Delete conversation?" danger confirmLabel="Delete" busy={act.busy} body={`“${edit.c.title}” will be removed.`} onClose={() => setEdit(undefined)}
-          onConfirm={async () => { if (await act.run("convDelete", { conversationId: edit.c.id }, "Deleted")) { if (current === edit.c.id) onPick(); setEdit(undefined); void load(); } }} />
+          onConfirm={async () => { if (await act.run("convDelete", { conversationId: edit.c.id, delete: true }, "Deleted")) { if (current === edit.c.id) onPick(); setEdit(undefined); void load(); } }} />
       )}
     </div>
   );

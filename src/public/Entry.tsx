@@ -1,14 +1,26 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, FlaskConical, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Check, FlaskConical, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import { CONFIGURED, supabase } from "../data/client";
 import { Button, Field, Notice, StateRail } from "../ui/kit";
 
 export const Mark = ({ className = "" }: { className?: string }) => (
-  <span className={`inline-flex items-center gap-2 font-semibold tracking-tight ${className}`}>
-    <span className="grid size-7 place-items-center rounded-lg bg-accent font-display text-lg italic text-accent-ink">J</span>
+  <span className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight ${className}`}>
+    <span className="grid size-7 place-items-center rounded-lg bg-ink font-display text-lg italic text-bg">J</span>
     JAMES-DENNING
   </span>
 );
+
+const FEATURES = [
+  { icon: MessageSquare, title: "A conversation that works", body: "Ask, plan or execute. Answers come back as choices, forms, checklists and approvals you can act on." },
+  { icon: Users, title: "Nine specialists", body: "Research, finance, design, security, quality, outreach and more. Quoted before they start." },
+  { icon: Building2, title: "A business you can run", body: "Contacts and custom tables, tasks and schedules, connectors, billing and a full audit trail." },
+];
+
+const STEPS = [
+  ["01", "Say the outcome", "Describe what should be true. JD checks your records and drafts a plan."],
+  ["02", "Give the signature", "An owner or admin approves the exact action before anything consequential runs."],
+  ["03", "Verify the result", "Specialists execute on the record, and the outcome is confirmed with evidence."],
+] as const;
 
 export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup") => void; onPreview?: () => void }) {
   const [stage, setStage] = useState(0);
@@ -23,44 +35,88 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
     "Evidence confirms the outcome in the real world.",
   ];
   return (
-    <div className="h-full overflow-y-auto">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-        <Mark />
-        <div className="flex gap-2">
-          <Button variant="ghost" onClick={() => onAuth("signin")}>Sign in</Button>
-          <Button variant="dark" onClick={() => onAuth("signup")}>Create account</Button>
+    <div className="egg-stage h-full overflow-y-auto">
+      <header className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-5 sm:px-5">
+        <Mark className="egg-copy" />
+        <div className="flex shrink-0 gap-2">
+          <Button variant="ghost" size="sm" className="hidden text-ink sm:inline-flex" onClick={() => onAuth("signin")}>Sign in</Button>
+          <Button variant="dark" size="sm" onClick={() => onAuth("signup")}>Create account</Button>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-5 pb-20">
-        <section className="grid items-center gap-10 py-10 lg:grid-cols-[1.15fr_.85fr] lg:py-20">
-          <div className="rise">
-            <p className="font-mono text-xs uppercase tracking-[.2em] text-accent">Idea-to-business platform</p>
-            <h1 className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]">Say the outcome.<br /><em className="text-accent">Approve</em> the moves.</h1>
-            <p className="mt-6 max-w-lg text-lg text-muted">JD is your AI operations assistant. It reads your workspace, plans the work, briefs specialist agents and stops for your signature before anything that matters.</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button size="lg" variant="primary" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
-              {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
+      <main className="mx-auto max-w-6xl px-5 pb-16">
+        <section className="relative isolate py-10 lg:py-16">
+          <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
+            <div className="rise">
+              <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-[11px] uppercase tracking-[.18em] text-muted">
+                <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+                Idea-to-business platform
+              </span>
+              <h1 className="egg-type mt-5 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]">Say the outcome.<br /><em className="text-accent">Approve</em> the moves.</h1>
+              <p className="egg-copy mt-6 max-w-lg text-lg text-muted">JD is your AI operations assistant. It reads your workspace, plans the work, briefs specialist agents and stops for your signature before anything that matters.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
+                {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
+              </div>
+            </div>
+            <div className="relative">
+              <div aria-hidden className="absolute -right-3 -top-3 h-full w-full rounded-3xl border border-line bg-sunken" />
+              <div className="relative rounded-3xl border border-line bg-surface p-6 shadow-[8px_8px_0_var(--ink)]">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-mono text-[11px] uppercase tracking-wider text-muted">How every action is tracked</p>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                    <span className="size-1.5 animate-pulse rounded-full bg-ok" aria-hidden />Live state
+                  </span>
+                </div>
+                <p className="my-6 min-h-24 font-display text-3xl leading-tight">{captions[stage]}</p>
+                <StateRail stage={stages[stage]} />
+                <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-bg p-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sunken text-ink"><ShieldCheck size={17} /></span>
+                  <p className="text-sm text-muted"><strong className="font-medium text-ink">Nothing runs without a signature.</strong> Every step is written to the audit trail.</p>
+                </div>
+              </div>
             </div>
           </div>
-          <div className="rounded-3xl border border-line bg-surface p-6 shadow-[8px_8px_0_var(--ink)]">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-muted">Illustration · how every action is tracked</p>
-            <p className="my-6 min-h-20 font-display text-3xl leading-tight">{captions[stage]}</p>
-            <StateRail stage={stages[stage]} />
+        </section>
+
+        <section className="mt-4">
+          <p className="egg-copy flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted"><span className="h-px w-4 bg-accent" aria-hidden />What you get</p>
+          <h2 className="egg-type-soft mt-2 max-w-xl font-display text-4xl leading-tight">Everything a small team needs to operate.</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {FEATURES.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div key={f.title} className="egg-card rounded-2xl border border-line bg-surface p-6 transition hover:-translate-y-0.5">
+                  <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><Icon size={18} aria-hidden /></span>
+                  <h3 className="mt-4 font-display text-2xl">{f.title}</h3>
+                  <p className="mt-2 text-sm text-muted">{f.body}</p>
+                </div>
+              );
+            })}
           </div>
         </section>
-        <section className="grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-3">
-          {[
-            ["A conversation that works", "Ask, plan or execute. Answers come back as choices, forms, checklists and approvals you can act on."],
-            ["Nine specialists", "Research, finance, design, security, quality, outreach and more. Quoted before they start."],
-            ["A business you can run", "Contacts and custom tables, tasks and schedules, connectors, billing and a full audit trail."],
-          ].map(([t, d]) => (
-            <div key={t} className="bg-surface p-6"><h2 className="font-display text-2xl">{t}</h2><p className="mt-2 text-sm text-muted">{d}</p></div>
+
+        <section className="egg-card mt-12 grid gap-8 rounded-3xl border border-line bg-surface p-6 sm:grid-cols-3 sm:p-8">
+          {STEPS.map(([n, t, d]) => (
+            <div key={n}>
+              <span className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{n}</span>
+              <h3 className="mt-2 font-display text-2xl">{t}</h3>
+              <p className="mt-1 text-sm text-muted">{d}</p>
+            </div>
           ))}
         </section>
-        <ul className="mt-10 flex flex-wrap gap-x-8 gap-y-2 text-sm text-muted">
-          {["Human approval for consequential actions", "Tenant-isolated data", "Read-only connectors by default", "3-day trial, started when you choose"].map((x) => <li key={x} className="flex items-center gap-2"><Check size={15} className="text-ok" />{x}</li>)}
+
+        <ul className="egg-copy mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
+          {["Human approval for consequential actions", "Tenant-isolated data", "Read-only connectors by default", "3-day trial, started when you choose"].map((x) => (
+            <li key={x} className="flex items-center gap-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-ok-soft text-ok"><Check size={12} aria-hidden /></span>{x}</li>
+          ))}
         </ul>
       </main>
+      <footer className="border-t border-line">
+        <div className="egg-copy mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-muted">
+          <Mark className="text-sm" />
+          <p>Idea to business, operated by JD.</p>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -89,10 +145,10 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
   };
   return (
     <div className="grid h-full lg:grid-cols-2">
-      <aside className="hidden flex-col justify-between bg-rail p-10 text-rail-ink lg:flex">
+      <aside className="hidden flex-col justify-between border-r border-line bg-surface p-10 text-ink lg:flex">
         <Mark />
-        <blockquote className="font-display text-5xl leading-tight">A proposal is not an execution.<br /><span className="text-rail-muted">A finished run is not proof.</span></blockquote>
-        <p className="flex items-center gap-2 text-sm text-rail-muted"><ShieldCheck size={16} />Permissions, pricing and approvals are decided on the server.</p>
+        <blockquote className="font-display text-5xl leading-tight">A proposal is not an execution.<br /><span className="text-muted">A finished run is not proof.</span></blockquote>
+        <p className="flex items-center gap-2 text-sm text-muted"><ShieldCheck size={16} />Permissions, pricing and approvals are decided on the server.</p>
       </aside>
       <main className="flex flex-col overflow-y-auto p-6">
         <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start" onClick={onBack}>Back</Button>

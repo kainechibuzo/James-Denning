@@ -256,7 +256,7 @@ export function createPreviewInvoke(): Invoke {
 
     runs: () => ({ items: db.runs, credits: db.billing.credits }),
     hireQuote: (p) => {
-      const rounds = p.cadence === "once" ? Math.max(1, p.items ?? 1) : p.cadence === "continuous" ? p.cap * p.days : Math.min(p.cap, p.cadence === "hourly" ? 24 : p.cadence === "six_hours" ? 4 : 1) * (p.cadence === "weekly" ? Math.ceil(p.days / 7) : p.days);
+      const rounds = p.cadence === "once" ? Math.max(1, p.items ?? 1) : p.cadence === "continuous" ? p.cap * p.days : Math.min(p.cap, p.cadence === "hourly" ? 24 : p.cadence === "every_6_hours" ? 4 : 1) * (p.cadence === "weekly" ? Math.ceil(p.days / 7) : p.days);
       return { rounds, credits: db.billing.credits, sufficient: db.billing.credits >= 1, plan: p.cadence === "continuous" ? ["Read the brief and business memory", "Deliver the highest-value item first", "Report, then wait if a cap or credit limit is reached"] : [] };
     },
     hire: (p) => { if (db.billing.credits < 1) throw new Error("Not enough work credits."); db.billing.credits--; db.runs.unshift({ id: id("r"), role: p.role, kind: p.cadence === "once" ? "run" : "plan", brief: p.brief, status: "queued", cadence: p.cadence, businessId: p.businessId ?? "", report: false, createdAt: ago(0), reason: "", delivered: 0, max: p.rounds }); log("specialist.hire", "specialist", { role: p.role }); },
@@ -275,6 +275,11 @@ export function createPreviewInvoke(): Invoke {
     taskCreate: (p) => { db.tasks.unshift({ id: id("t"), title: p.title, department: p.department, priority: p.priority, status: "queued", assignee: p.autoAssign ? "Tunde B." : "", due: p.due, history: ["Created"] }); log("task.create", "task", { title: p.title }); },
     taskTransition: (p) => { const t = find(db.tasks, p.id); const ok: Record<string, string[]> = { queued: ["in_progress"], in_progress: ["completed", "blocked"], blocked: ["queued"], completed: [] }; if (!ok[t.status]?.includes(p.to)) throw new Error(`Cannot move from ${t.status} to ${p.to}.`); log("task.transition", "task", { status: p.to }, { status: t.status }); t.history.push(`${t.status} → ${p.to}`); t.status = p.to; },
     taskAssign: (p) => { const t = find(db.tasks, p.id); t.assignee = p.assignee || "Tunde B."; t.history.push(`Assigned to ${t.assignee}`); },
+    taskAssignExplicit: (p) => { const t = find(db.tasks, p.id); t.assignee = p.assigneeId || "Tunde B."; t.history.push(`Assigned to ${t.assignee}`); },
+    workforceBudget: (p) => { const w = find(db.workforce, p.employeeId); w.ceiling = p.budgetMicros ? p.budgetMicros / 1e6 : w.ceiling; return w; },
+    workforceAssignmentCancel: (p) => { const w = find(db.workforce, p.id); w.status = "retired"; },
+    connectorRevoke: (p) => { const c = find(db.connectors, p.serverId); c.status = "not_connected"; c.grant = "read_only"; },
+    workCreditCheckout: () => { throw new UnavailableError("Work credit checkout is not available in the design preview."); },
     workflows: () => ({ items: db.workflows }),
     workflowSave: (p) => { const ex = db.workflows.find((w) => w.id === p.id); if (ex) Object.assign(ex, { name: p.name, steps: p.steps, version: ex.version + 1, status: "saved" }); else db.workflows.unshift({ id: id("wf"), name: p.name, version: 1, status: "saved", steps: p.steps }); },
     workflowSubmit: (p) => { find(db.workflows, p.id).status = "needs_review"; },

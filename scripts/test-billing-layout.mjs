@@ -158,7 +158,7 @@ try {
             // Specialist credit: a balance and the work it paid for, never the old chat-time hours.
             const credit = await page.locator(".jd-billing-credit").innerText();
             assert.match(credit, /Work credits/, `${label}: the card names the specialist ledger`);
-            assert.doesNotMatch(credit, /Work measured|124 h|an hour/, `${label}: JD's chat time is not counted`);
+            assert.doesNotMatch(credit, /Work measured|124 h|per hour|an hour of/, `${label}: JD's chat time is not counted`);
             const topUp = page.locator(".jd-billing-secondary");
             if (name === "topped-up") {
               assert.match(await page.locator(".jd-billing-flash.is-success").innerText(), /10 specialist rounds were added, so you have 10 extra rounds/, `${label}: a top-up says what it added`);

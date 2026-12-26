@@ -11,7 +11,7 @@ const openIndex=ledger.items.findIndex(r=>r.acceptance!=='verified');
 const openId=ledger.items[openIndex].id;
 test('all 222 checkbox lines and 90 department records map exactly once',()=>{
  assert.deepEqual(validateChecklist(checklist,ledger),{total:222,phaseItems:213,acceptanceCriteria:9,verified:verifiedCount,expandedWork:293});
- assert.equal(renderChecklist(ledger,validateChecklist(checklist,ledger)),readFileSync('docs/JD_CHECKLIST_STATUS.md','utf8'));
+ assert.equal(renderChecklist(ledger,validateChecklist(checklist,ledger)),readFileSync('docs/JD_CHECKLIST_STATUS.md','utf8').replace(/\r\n/g,'\n'));
 });
 for(const [name,mutate] of [
  ['missing row',l=>l.items.pop()],['duplicate ID',l=>l.items[1].id=l.items[0].id],['stale requirement',l=>l.items[0].requirement='Changed'],['missing source',l=>l.items[0].sources=['does-not-exist']],['missing evidence',l=>l.items[0].evidence=[]],['invalid implementation',l=>l.items[0].implementation='100%'],['missing department',l=>l.departments.pop()],['duplicate department',l=>l.departments[1].id=l.departments[0].id],['unreviewed verification',l=>l.items[openIndex].acceptance='verified'],['invented department verification',l=>l.departments[0].acceptance='verified']

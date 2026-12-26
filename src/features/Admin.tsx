@@ -161,9 +161,7 @@ export function AuditLog() {
 }
 
 const TOOLS = [
-  ["recheck_usage", "Recalculate usage counters", "Re-reads recorded usage. Changes no balances."],
   ["expire_approvals", "Expire stale approvals", "Closes approvals past their 15-minute window."],
-  ["release_leases", "Release stuck job leases", "Returns abandoned jobs to the queue for review."],
 ];
 export function AdminTools() {
   const act = useAction();

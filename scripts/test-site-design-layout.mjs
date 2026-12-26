@@ -14,7 +14,7 @@ const outputs=(Array.isArray(buildResult)?buildResult[0]:buildResult).output;
 const js=outputs.find(o=>o.type==='chunk').code,css=outputs.filter(o=>o.fileName.endsWith('.css')).map(o=>o.source).join('\n');
 if(process.env.JD_SITE_PREVIEW_DIR){const dest=resolve(process.env.JD_SITE_PREVIEW_DIR);mkdirSync(dest,{recursive:true});writeFileSync(resolve(dest,'fixture.js'),js);writeFileSync(resolve(dest,'fixture.css'),css);writeFileSync(resolve(dest,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>James-Denning · synthetic UI preview</title><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js" type="module"></script></body></html>');}
 const browser=await chromium.launch({executablePath,args:['--no-sandbox','--disable-dev-shm-usage']});
-const results=[];const themeAudit=process.env.JD_THEME_AUDIT==='1';const contrastResults=[];
+const results=[];const themeAudit=process.env.JD_THEME_AUDIT==='1'||process.argv.includes('--theme-audit');const contrastResults=[];
 try{for(const width of [320,393,1280]){
  const page=await browser.newPage({viewport:{width,height:860},timezoneId:'UTC'}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -37,13 +37,15 @@ try{for(const width of [320,393,1280]){
   const measurement=await page.evaluate(()=>{
    const main=document.querySelector('.jd-workspace-page');
    const bad=[];
-   // Heritage colours are intentional, not legacy accent leakage. Resolve
-   // tokens to RGB so this audit follows the shared light/dark palette.
+   // Every colour must come from the shared token system: approve each
+   // --jd-* custom property resolved on :root (primitives, semantic aliases
+   // and component tokens, in whichever theme is active). Hardcoded or
+   // off-palette colours still fail.
    const probe=document.createElement('span');document.body.append(probe);
    const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const context=canvas.getContext('2d',{willReadFrequently:true});
-   const approved=new Set();const approve=value=>{probe.style.color=value;const color=getComputedStyle(probe).color;approved.add(color);context.clearRect(0,0,1,1);context.fillStyle=color;context.fillRect(0,0,1,1);const pixel=context.getImageData(0,0,1,1).data;approved.add(`rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`);};
-   ['#2b3447','#313c52','#1e2a42','#8d2f26'].forEach(approve);
-   for(const token of ['--jd-paper','--jd-paper-raised','--jd-paper-sunk','--jd-paper-deep','--jd-ink','--jd-ink-heading','--jd-ink-soft','--jd-ink-muted','--jd-rule-navy','--jd-night-sunk','--jd-night-0','--jd-night-1','--jd-night-2','--jd-night-3','--jd-night-4','--jd-night-accent'])approve(`var(${token})`);
+   const approved=new Set();const approve=value=>{probe.style.color='';probe.style.color=value;const color=getComputedStyle(probe).color;if(color==='rgba(0, 0, 0, 0)'||color==='transparent')return;approved.add(color);context.clearRect(0,0,1,1);context.fillStyle=color;context.fillRect(0,0,1,1);const pixel=context.getImageData(0,0,1,1).data;approved.add(`rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`);};
+   const rootStyle=getComputedStyle(document.documentElement);
+   for(let i=0;i<rootStyle.length;i++){const name=rootStyle[i];if(!name.startsWith('--jd-'))continue;const value=rootStyle.getPropertyValue(name).trim();if(/^(#|rgba?\(|hsla?\(|oklch|color\(|var\()/.test(value))approve(value);}
    probe.remove();
    for(const e of document.querySelectorAll('button,input,select,textarea,h1,h2,h3,section,article')){
     if(!e.getClientRects().length)continue;

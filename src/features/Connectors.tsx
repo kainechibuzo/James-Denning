@@ -71,7 +71,7 @@ export function Connectors() {
                   <>
                     <Field label="Permission grant"><select className="field" value={grant.level} onChange={(e) => setGrant({ ...grant, level: e.target.value })}>{["read_only", "read_write", ...(role === "owner" || role === "admin" ? ["full_control"] : [])].map((l) => <option key={l} value={l} disabled={l === "full_control" && role !== "owner"}>{humanise(l)}{l === "full_control" && role !== "owner" ? " (owner only)" : ""}</option>)}</select></Field>
                     <Field label="Expires (optional)"><input type="date" className="field" min={new Date().toISOString().slice(0, 10)} value={grant.expires} onChange={(e) => setGrant({ ...grant, expires: e.target.value })} /></Field>
-                    <div className="flex gap-2"><Button variant="primary" busy={act.busy} onClick={() => run("connectorGrant", { id: c.id, ...grant }, "Grant saved")}>Save grant</Button><Button onClick={() => run("connectorGrant", { id: c.id, level: "read_only", expires: "" }, "Elevated access revoked")}>Revoke</Button><Button variant="danger" onClick={() => setDisconnect(c)}>Disconnect</Button></div>
+                    <div className="flex gap-2"><Button variant="primary" busy={act.busy} onClick={() => run("connectorGrant", { id: c.id, ...grant }, "Grant saved")}>Save grant</Button><Button onClick={() => run("connectorRevoke", { id: c.id, serverId: c.id }, "Revoked")}>Revoke</Button><Button variant="danger" onClick={() => setDisconnect(c)}>Disconnect</Button></div>
                   </>
                 )}
                 {act.error && <Notice tone="bad">{act.error}</Notice>}

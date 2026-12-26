@@ -12,7 +12,7 @@ assert.ok(executablePath,'Set CHROMIUM_EXECUTABLE_PATH.');
 const entry=`
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {ComposerTools} from '${resolve('src/chat/ComposerTools.jsx')}';
+import {ComposerTools} from '${resolve('src/chat/ComposerTools.jsx').replaceAll('\\','/')}';
 window.__sends=0;window.__navigation=0;window.__calls=0;
 function Harness(){
  const [draft,setDraft]=useState('');

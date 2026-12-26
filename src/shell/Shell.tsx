@@ -60,34 +60,34 @@ export function Shell({ allowed }: { allowed: boolean }) {
   const View = VIEWS[nav.route];
 
   const sidebar = (
-    <div className="flex h-full w-60 flex-col bg-rail text-rail-ink">
+    <div className="flex h-full w-60 flex-col border-r border-line bg-surface text-ink">
       <div className="p-3">
-        <div className="mb-3 flex items-center gap-2 px-2 pt-1 font-semibold"><span className="grid size-7 place-items-center rounded-lg bg-accent font-display text-lg italic text-accent-ink">J</span>JAMES-DENNING</div>
+        <div className="mb-3 flex items-center gap-2 px-2 pt-1 font-semibold"><span className="grid size-7 place-items-center rounded-lg bg-ink font-display text-lg italic text-bg">J</span>JAMES-DENNING</div>
         <label className="sr-only" htmlFor="ws">Workspace</label>
-        <select id="ws" className="w-full rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-sm [&>option]:text-black" value={app.workspace.id}
+        <select id="ws" className="w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm text-ink" value={app.workspace.id}
           onChange={(e) => e.target.value === "_new" ? go("org-create") : app.switchWorkspace(e.target.value)}>
           {app.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           {role === "admin" && <option value="_new">Register another organisation…</option>}
         </select>
-        {app.workspace.plan && <p className="mt-1 px-2 font-mono text-[10px] uppercase tracking-wider text-rail-muted">{app.workspace.plan}</p>}
+        {app.workspace.plan && <p className="mt-1 px-2 font-mono text-[10px] uppercase tracking-wider text-muted">{app.workspace.plan}</p>}
       </div>
       <nav aria-label="Main" className="scroll-thin flex-1 overflow-y-auto px-3 pb-3">
         {groups.map(([g, items]) => (
           <div key={g} className="mt-3">
-            <p className="px-2 pb-1 font-mono text-[10px] uppercase tracking-[.16em] text-rail-muted">{g}</p>
+            <p className="px-2 pb-1 font-mono text-[10px] uppercase tracking-[.16em] text-muted">{g}</p>
             {items.map(([id, label, Icon]) => (
               <button key={id} onClick={() => go(id)} aria-current={nav.route === id ? "page" : undefined}
-                className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm", nav.route === id ? "bg-rail-ink font-semibold text-rail" : "text-rail-ink/80 hover:bg-white/10")}>
+                className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition", nav.route === id ? "bg-sunken font-semibold text-ink" : "text-muted hover:bg-sunken/70 hover:text-ink")}>
                 <Icon size={15} aria-hidden />{label}
               </button>
             ))}
           </div>
         ))}
       </nav>
-      <div className="flex items-center gap-2 border-t border-white/10 p-3">
+      <div className="flex items-center gap-2 border-t border-line p-3">
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setAccount(true)}>
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10"><UserRound size={15} /></span>
-          <span className="min-w-0"><span className="block truncate text-sm">{app.user.name}</span><span className="block text-xs capitalize text-rail-muted">{role}</span></span>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-ink"><UserRound size={15} /></span>
+          <span className="min-w-0"><span className="block truncate text-sm">{app.user.name}</span><span className="block text-xs capitalize text-muted">{role}</span></span>
         </button>
         <IconButton icon={LogOut} label="Sign out" onClick={app.signOut} />
       </div>
@@ -131,7 +131,7 @@ export function Shell({ allowed }: { allowed: boolean }) {
         </main>
         <nav aria-label="Quick" className="flex shrink-0 justify-around border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
           {mobile.map(([id, label, Icon]) => (
-            <button key={id} onClick={() => go(id)} className={cn("flex flex-col items-center gap-0.5 px-4 py-2 text-[11px]", nav.route === id ? "text-accent" : "text-muted")}><Icon size={18} />{label}</button>
+            <button key={id} onClick={() => go(id)} className={cn("flex flex-col items-center gap-0.5 px-4 py-2 text-[11px]", nav.route === id ? "text-ink" : "text-muted")}><Icon size={18} />{label}</button>
           ))}
           <button onClick={() => setMenu(true)} className="flex flex-col items-center gap-0.5 px-4 py-2 text-[11px] text-muted"><Menu size={18} />More</button>
         </nav>

@@ -14,6 +14,7 @@ export function Outreach({ businessId }: { businessId: string }) {
   const act = useAction();
   const { toast, go, role } = useApp();
   const [sending, setSending] = useState<any>();
+  const [senderFrom, setSenderFrom] = useState("");
   const [saved, setSaved] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const copy = (t: string) => { void navigator.clipboard?.writeText(t); toast("Copied"); };
@@ -61,8 +62,12 @@ export function Outreach({ businessId }: { businessId: string }) {
           ))}
         </Card>
         {sending && <Confirm title="Send this email?" confirmLabel="Approve and send" busy={act.busy} onClose={() => setSending(undefined)}
-          body={<><p>To <strong>{sending.to}</strong></p><p>Subject: {sending.subject}</p><p className="mt-2 whitespace-pre-wrap rounded-xl bg-sunken p-3">{sending.body}</p></>}
-          onConfirm={async () => { await act.run("outreachSend", { businessId, emailId: sending.id }, "Send requested"); setSending(undefined); }} />}
+          body={<>
+            <p>To every reachable prospect in the latest kit (opt-outs excluded)</p><p>Subject: {sending.subject}</p>
+            <input className="field mt-2" type="email" required placeholder="From address (your verified sending domain)" aria-label="From address" value={senderFrom} onChange={(e) => setSenderFrom(e.target.value)} />
+            <p className="mt-2 whitespace-pre-wrap rounded-xl bg-sunken p-3">{sending.body}</p>
+          </>}
+          onConfirm={async () => { await act.run("outreachSend", { businessId, emailId: sending.id, from: senderFrom, confirm: true }, "Send requested"); setSending(undefined); setSenderFrom(""); }} />}
       </div>
     )}</Load>
   );

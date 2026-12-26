@@ -28,7 +28,7 @@ export const supabase={supabaseUrl:'https://abcdefghijklmnopqrst.supabase.co',fu
  }
  throw Error('Unexpected action '+b.action);
 }}};`;
-const entry=`import '${resolve('src/styles/app.css')}';import React from 'react';import {createRoot} from 'react-dom/client';import {SettingsPage} from '${resolve('src/pages/settings.jsx')}';import {ReviewCentre} from '${resolve('src/chat/ReviewCentre.jsx')}';import {OrganizationCtx} from '${resolve('src/contexts/organization.jsx')}';
+const entry=`import '${resolve('src/styles/app.css').replaceAll('\\','/')}';import React from 'react';import {createRoot} from 'react-dom/client';import {SettingsPage} from '${resolve('src/pages/settings.jsx').replaceAll('\\','/')}';import {ReviewCentre} from '${resolve('src/chat/ReviewCentre.jsx').replaceAll('\\','/')}';import {OrganizationCtx} from '${resolve('src/contexts/organization.jsx').replaceAll('\\','/')}';
 const root=createRoot(document.getElementById('root'));let generation=0;
 window.__mount=(mode='business',lose=false)=>{
  window.__settings={workspace_type:'business',education_module_enabled:'true',school_name:'Old synthetic name',inactivity_timeout_minutes:'5',name_order:'FML',name_case:'title',recycle_bin_retention_days:'30',result_ca_max:'40',result_exam_max:'60'};

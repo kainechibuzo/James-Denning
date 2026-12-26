@@ -234,6 +234,65 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       const round = due ? await dispatchNow(hire.hire_id) : null;
       return json({ hire: await shown(round ? await latest(hire.hire_id, hire) : hire), round });
     }
+    // Advisory quote for the hire form: estimated rounds, the workspace's
+    // agentic rate and (for continuous hires) the generated work plan. The
+    // database remains authoritative — agent.hire.create re-validates price
+    // and caps at approval time.
+    if (action === "agent.hire.quote") {
+      const specialist = payload.specialist || payload.role;
+      if (!HIRE_SPECIALISTS.includes(specialist)) return json({ error: "Choose one of the listed specialists." }, 400);
+      const cadence = payload.cadence === "six_hours" ? "every_6_hours" : payload.cadence;
+      if (!HIRE_CADENCES.includes(cadence)) return json({ error: "Choose how often the specialist works." }, 400);
+      const roundSeconds = Number.isInteger(payload.roundSeconds) ? payload.roundSeconds : 1800;
+      const days = Math.min(90, Math.max(1, Number(payload.days) || 7));
+      const cap = Math.min(4, Math.max(1, Number(payload.cap) || 1));
+      const dailyCapSeconds = cadence === "once" ? null : cap * roundSeconds;
+      const endsAt = cadence === "once" ? null : new Date(Date.now() + days * 86400000).toISOString();
+      let rate = 10000;
+      try {
+        const { data: autonomy } = await admin.rpc("jd_read_workspace_autonomy", { p_actor: actorId });
+        const r = Number(autonomy?.agentic_rate_minor_per_hour);
+        if (Number.isFinite(r) && r >= 100) rate = r;
+      } catch { /* default rate */ }
+      const plan = cadence === "continuous" ? continuousHirePlan(typeof payload.brief === "string" ? payload.brief : "", specialist)?.items || [] : [];
+      const rounds = cadence === "once" ? 1
+        : cadence === "continuous" ? Math.max(plan.length, 1)
+        : Math.min(days * cap, days * 4, Math.floor((days * 86400) / Math.max(roundSeconds, 1)));
+      const estimatedAmountMinor = Math.round(rounds * (roundSeconds / 3600) * rate);
+      let credits = null, sufficient = true;
+      try {
+        const { data: credit } = await admin.rpc("jd_specialist_credit_state", { p_school: profile.school_id });
+        const available = Number(credit?.available ?? credit?.balance ?? credit?.credits ?? NaN);
+        if (Number.isFinite(available)) { credits = available; sufficient = available >= rounds; }
+      } catch { /* credit state unreadable: the create call still enforces it */ }
+      return json({
+        rounds, rateMinorPerHour: rate, roundSeconds, dailyCapSeconds, endsAt, plan,
+        estimatedAmountMinor, currency: "NGN", credits, sufficient,
+      });
+    }
+    // A delivered round's report, read back from the run's stored step output.
+    if (action === "agent.hire.report") {
+      const hireId = payload.hireId || payload.id;
+      if (!isUuid(hireId)) return json({ error: "hireId is required" }, 400);
+      const { data: hire, error: hireErr } = await admin.rpc("jd_specialist_hire_receipt", { p_hire: hireId });
+      if (hireErr || !hire || typeof hire !== "object") return json({ error: "Hire not found" }, 404);
+      const rounds = Array.isArray(hire.rounds) ? hire.rounds : [];
+      const latest = rounds.find((r) => r && r.status === "delivered" && isUuid(r.run_id)) || rounds.find((r) => r && isUuid(r.run_id));
+      if (!latest?.run_id) return json({ error: "This hire has no delivered rounds yet." }, 404);
+      const { data: step } = await admin.from("jd_automation_steps")
+        .select("output_json,completed_at").eq("school_id", profile.school_id).eq("run_id", latest.run_id)
+        .order("step_index", { ascending: false }).limit(5);
+      for (const s of step || []) {
+        try {
+          const parsed = JSON.parse(String(s.output_json?.tool_output || ""));
+          const report = parsed?.result?.report;
+          if (typeof report === "string" && report.trim()) {
+            return json({ title: `${hire.specialist || hire.role || "Specialist"} report`, body: report, at: s.completed_at || null });
+          }
+        } catch { /* try next step */ }
+      }
+      return json({ error: "The latest round's report could not be read." }, 404);
+    }
     return json({ error: "Unsupported hire action" }, 400);
   } catch (failure) {
     const { status, ...body } = hireErrorResponse(failure?.db);

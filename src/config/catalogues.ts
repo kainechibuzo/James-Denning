@@ -15,7 +15,7 @@ export const roleName = (id: string) => SPECIALISTS.find((s) => s[0] === id)?.[1
 
 export const CADENCES = [
   ["once", "Once"], ["continuous", "Continuous"], ["hourly", "Hourly"],
-  ["six_hours", "Every 6 hours"], ["daily", "Daily"], ["weekly", "Weekly"],
+  ["every_6_hours", "Every 6 hours"], ["daily", "Daily"], ["weekly", "Weekly"],
 ] as const;
 
 export const PLANS = [

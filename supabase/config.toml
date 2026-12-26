@@ -10,6 +10,9 @@ verify_jwt = false
 # Public careers listings are intentionally accessible without a user session.
 verify_jwt = false
 
+[functions.jd-admin]
+verify_jwt = true
+
 [functions.jd-automation]
 verify_jwt = true
 

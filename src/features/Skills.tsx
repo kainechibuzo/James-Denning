@@ -33,7 +33,7 @@ export function Skills() {
 
   return (
     <Page eyebrow="Admin" title="Skills catalogue" intro="Skill text is untrusted context. Loading a skill never grants tools, execution, hiring or billing." wide
-      actions={<label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-accent-ink focus-within:outline-2"><Upload size={15} />{uploading ? "Uploading…" : "Upload ZIP"}<input type="file" accept=".zip" className="sr-only" disabled={uploading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} /></label>}>
+      actions={<label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-bg focus-within:outline-2"><Upload size={15} />{uploading ? "Uploading…" : "Upload ZIP"}<input type="file" accept=".zip" className="sr-only" disabled={uploading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} /></label>}>
       <Tabs value={tab} onChange={setTab} tabs={[["catalogue", "Catalogue"], ["discover", "Discovery"]]} />
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
       <Load q={q}>{(d: any) => tab === "catalogue" ? (

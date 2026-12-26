@@ -183,6 +183,294 @@ function normalizeLive(op: Op, data: any): any {
         })),
       };
     }
+    case "skills": {
+      // Real: {catalog:{skills:[...],versions,imports,reviews}} → UI {items:[{id,name,source,version,status,notes,hash,importer,...}]}
+      const catalog = data.catalog ?? data;
+      const skills = Array.isArray(catalog.skills) ? catalog.skills : [];
+      const versions = Array.isArray(catalog.versions) ? catalog.versions : [];
+      const imports = Array.isArray(catalog.imports) ? catalog.imports : [];
+      const bySkill = new Map(versions.map((v: any) => [v.skill_id ?? v.skillId, v]));
+      const byImport = new Map(imports.map((i: any) => [i.skill_id ?? i.skillId, i]));
+      return {
+        ...data,
+        items: skills.map((s: any) => {
+          const v: any = bySkill.get(s.id) || {};
+          const imp: any = byImport.get(s.id) || {};
+          return {
+            id: s.id,
+            name: s.name,
+            source: s.source ?? "catalogue",
+            version: s.currentVersion ?? v.version ?? v.current_version ?? "",
+            status: s.status ?? "draft",
+            notes: v.note ?? s.notes ?? "",
+            hash: v.contentHash ?? s.hash ?? s.package_hash ?? s.packageHash ?? "",
+            importer: imp.importedBy ?? s.importer ?? "",
+          };
+        }),
+      };
+    }
+    case "runs": {
+      // Real agent.hire.list: {hiring:{...hires}} → UI {items:[{id,kind,role,status,cadence,delivered,max,brief,reason,report,createdAt}],credits}
+      const hiring = data.hiring ?? data;
+      const hires = Array.isArray(hiring.hires) ? hiring.hires : [];
+      return {
+        ...data,
+        items: hires.map((h: any) => ({
+          id: h.id,
+          kind: h.kind ?? (h.repeating || h.cadence === "continuous" ? "plan" : "run"),
+          role: h.specialist ?? h.role ?? "",
+          status: h.status ?? "pending",
+          cadence: h.cadence ?? "",
+          delivered: h.delivered ?? h.rounds_completed ?? 0,
+          max: h.max ?? h.rounds ?? 0,
+          brief: h.brief ?? "",
+          reason: h.reason ?? h.fail_reason ?? "",
+          report: h.report ?? null,
+          createdAt: h.createdAt ?? h.created_at ?? "",
+        })),
+        credits: hiring.credits ?? 0,
+      };
+    }
+    case "hiring": {
+      // Real hiring.pipeline.get → UI shape
+      return {
+        ...data,
+        enabled: data.enabled ?? false,
+        roles: Array.isArray(data.roles) ? data.roles.map((r: any) => ({
+          id: String(r.id ?? r.roleId ?? ""),
+          slug: r.slug ?? "",
+          title: r.title ?? "",
+          summary: r.summary ?? r.description ?? "",
+          description: r.description ?? "",
+          expectations: r.expectations ?? "",
+          priceRange: r.priceRange ?? "",
+          priceNote: r.priceNote ?? "",
+          published: r.published === true || r.status === "published",
+          status: r.status ?? "",
+        })) : [],
+        applications: Array.isArray(data.applications) ? data.applications.map((app: any) => ({
+          id: String(app.id ?? app.applicationId ?? ""),
+          roleId: String(app.roleId ?? ""),
+          name: app.name ?? "",
+          email: app.email ?? "",
+          phone: app.phone ?? "",
+          qualifications: app.qualifications ?? "",
+          price: app.price ?? app.askingPrice ?? "",
+          status: app.status ?? "new",
+          messages: Array.isArray(app.messages) ? app.messages.map((m: any) => ({
+            from: m.from ?? (m.sender === "candidate" ? "candidate" : "owner"),
+            text: m.text ?? m.body ?? "",
+            at: m.at ?? m.createdAt ?? m.created_at ?? "",
+          })) : [],
+        })) : [],
+        hires: Array.isArray(data.hires) ? data.hires.map((h: any) => ({
+          id: String(h.id ?? ""),
+          applicationId: String(h.applicationId ?? ""),
+          roleId: String(h.roleId ?? ""),
+          name: h.name ?? "",
+          status: h.status ?? "",
+          quota: h.quota ?? {},
+          progress: h.progress ?? 0,
+          entries: Array.isArray(h.entries) ? h.entries : [],
+        })) : [],
+      };
+    }
+    case "billing": {
+      // Real billing.snapshot → UI {trialActive,trial:{endsAt},plan,status,credits,checkoutAvailable,policy,payments:[...]}
+      const sub = data.subscription ?? {};
+      const pay = Array.isArray(data.payments) ? data.payments : [];
+      return {
+        ...data,
+        trialActive: sub.status === "trialing" || sub.trial_active === true,
+        trial: { endsAt: sub.trial_ends_at ?? sub.trialEndsAt ?? null },
+        plan: sub.plan ?? sub.plan_key ?? data.plan ?? "",
+        status: sub.status ?? data.status ?? "",
+        credits: data.credit ?? data.credits ?? 0,
+        checkoutAvailable: data.credit_checkout_available ?? data.checkoutAvailable ?? false,
+        policy: data.note ?? "",
+        payments: pay.map((p: any) => ({
+          id: p.id ?? "",
+          ref: p.reference ?? p.ref ?? "",
+          item: p.item ?? "",
+          amount: p.amount != null ? Number(p.amount) / 100 : 0,
+          status: p.status ?? "",
+          createdAt: p.createdAt ?? p.created_at ?? "",
+        })),
+      };
+    }
+    case "cloudGet": {
+      // Real cloud.overview → UI normalise tables/usage/optOuts/plan
+      const tables = Array.isArray(data.tables) ? data.tables : [];
+      const usage = data.usage ?? {};
+      return {
+        ...data,
+        business: data.business ?? { id: "", name: "" },
+        tables: tables.map((t: any) => ({
+          id: t.id,
+          name: t.name,
+          count: t.row_count ?? t.count ?? 0,
+          columns: Array.isArray(t.columns) ? t.columns.map(camelizeRow) : [],
+        })),
+        usage: {
+          rows: usage.rows ?? 0,
+          rowLimit: usage.row_limit ?? usage.rowLimit ?? 0,
+          tables: usage.tables ?? 0,
+          ...(usage.emails30d !== undefined ? { emails30d: usage.emails30d } : {}),
+          ...(usage.searches24h !== undefined ? { searches24h: usage.searches24h } : {}),
+        },
+        optOuts: Array.isArray(data.optOuts) ? data.optOuts : (Array.isArray(data.opt_outs) ? data.opt_outs : []),
+        plan: data.plan ?? {},
+      };
+    }
+    case "rowsList": {
+      // Real cloud.rows.list → {rows?,total?}
+      return {
+        ...data,
+        rows: Array.isArray(data.rows) ? data.rows : [],
+        total: data.total ?? 0,
+      };
+    }
+    case "outreach": {
+      // Real outreach.kit.get → normalise optOuts arrays
+      return {
+        ...data,
+        optOuts: Array.isArray(data.optOuts) ? data.optOuts : [],
+        emails: Array.isArray(data.emails) ? data.emails : [],
+        posts: Array.isArray(data.posts) ? data.posts : [],
+        prospects: Array.isArray(data.prospects) ? data.prospects : [],
+      };
+    }
+    case "platform": {
+      // Real jd-business-platform workspace.catalog → {items}
+      const items = Array.isArray(data.items) ? data.items : [];
+      return { ...data, items: items.map(camelizeRow) };
+    }
+    case "workflows": {
+      // Real workflow.draft.list → {workflows,versions,execution_enabled:false}
+      const wfs = Array.isArray(data.workflows) ? data.workflows : [];
+      return {
+        ...data,
+        items: wfs.map((w: any) => ({
+          id: w.id,
+          name: w.title ?? w.name ?? "",
+          version: w.latest_version_no ?? w.version ?? 0,
+          status: w.status ?? "draft",
+          steps: Array.isArray(w.latest_version_definition_json?.nodes) ? w.latest_version_definition_json.nodes.length : 0,
+          expectedVersion: w.expected_version ?? w.expectedVersion ?? 0,
+          versionId: w.latest_version_id ?? w.versionId ?? null,
+        })),
+        executionEnabled: data.execution_enabled ?? data.executionEnabled ?? false,
+      };
+    }
+    case "schedules": {
+      // Real operations.schedule.list → {items}
+      const items = Array.isArray(data.items) ? data.items : [];
+      return { ...data, items: items.map(camelizeRow) };
+    }
+    case "tasks": {
+      // Real operations.task.list → normalise camelCase, member names
+      const items = Array.isArray(data.items) ? data.items : [];
+      return { ...data, items: items.map((t: any) => ({
+        ...camelizeRow(t),
+        assignee: t.assigned_to ? String(t.assigned_to) : "",
+        history: Array.isArray(t.history) ? t.history : [],
+        members: Array.isArray(t.members) ? t.members : [],
+      })) };
+    }
+    case "intelligence": {
+      // Real intelligence.snapshot → normalise to findings
+      const findings: any[] = [];
+      const snap = data.snapshot ?? data;
+      if (snap.people) findings.push({ title: "People", basis: String(snap.people) });
+      if (snap.finance) findings.push({ title: "Finance", basis: String(snap.finance) });
+      if (snap.performance) findings.push({ title: "Performance", basis: String(snap.performance) });
+      if (snap.operations) findings.push({ title: "Operations", basis: String(snap.operations) });
+      if (snap.communications) findings.push({ title: "Communications", basis: String(snap.communications) });
+      return { ...data, findings: findings.length ? findings : [] };
+    }
+    case "blueprint": {
+      // Real organisation.blueprints.list → normalise blueprint_json into sections
+      const bps = Array.isArray(data.blueprints) ? data.blueprints : [];
+      return {
+        ...data,
+        items: bps.map((bp: any) => {
+          let sections: any[] = [];
+          try { sections = bp.blueprint_json?.departments ? Object.values(bp.blueprint_json.departments) : []; } catch { sections = []; }
+          return {
+            id: bp.id,
+            title: bp.title ?? "",
+            industry: bp.industry ?? "",
+            status: bp.status ?? "",
+            sections: Array.isArray(sections) ? sections : [],
+            createdAt: bp.createdAt ?? bp.created_at ?? "",
+            updatedAt: bp.updatedAt ?? bp.updated_at ?? "",
+          };
+        }),
+      };
+    }
+    case "capabilities": {
+      // Real capabilities.report → normalise to items
+      const cap = data.capabilities ?? data.items ?? [];
+      return {
+        ...data,
+        items: Array.isArray(cap) ? cap.map((c: any) => ({
+          name: c.name ?? "",
+          status: c.status ?? "",
+          note: c.note ?? "",
+        })) : [],
+      };
+    }
+    case "registry": {
+      // Real registry.read → normalise to items
+      const reg = data.registry ?? data;
+      const agents = Array.isArray(reg.agents) ? reg.agents : [];
+      return {
+        ...data,
+        items: agents.map((a: any) => ({
+          id: a.id ?? "",
+          name: a.name ?? "",
+          version: a.version ?? a.current_version ?? "",
+          evaluation: a.evaluation ?? "",
+          review: a.review ?? "",
+          authority: a.authority ?? "",
+        })),
+      };
+    }
+    case "foundation": {
+      // Real foundation.list → {documents:[...]} (NOT versions/departments)
+      const docs = Array.isArray(data.documents) ? data.documents : [];
+      return {
+        ...data,
+        items: docs.map((d: any) => ({
+          id: d.id ?? "",
+          kind: d.kind ?? "",
+          title: d.title ?? "",
+          currentVersion: d.current_version ?? d.currentVersion ?? 0,
+          createdAt: d.createdAt ?? d.created_at ?? "",
+        })),
+      };
+    }
+    case "notifications": {
+      // Real notifications.get → flatten data.settings to top-level fields
+      const settings = data.settings ?? data;
+      return {
+        ...data,
+        ...settings,
+        settings: undefined,
+      };
+    }
+    case "settings": {
+      // Real settings.get → flat map passes through
+      return data;
+    }
+    case "permissions": {
+      // Real permissions.get → pass through
+      return data;
+    }
+    case "mail": {
+      // Real mail.list → pass through
+      return data;
+    }
     default: {
       // Generic list adapter: many endpoints return { <plural>: [...] } with
       // snake_case rows while screens read `items` with camelCase fields.
@@ -228,7 +516,13 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (c.fn !== "public-careers" && c.fn !== "manage-account" && !workspaceId) throw new UnavailableError("No active workspace.");
     // Request-shape alignment for ops whose real contract differs from the
     // preview contract (see contracts.ts — entries still marked "assumed").
+    // Every write gets a UUID requestId injected; request metadata is stripped
+    // from flat-payload writes (settings.save, notifications.save) so it never
+    // reaches the server or leaks into non-UUID identifiers.
     let body: Payload = { ...payload, action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}) };
+    if (c.write) {
+      body = writeBody(c.fn, c.action, workspaceId, payload);
+    }
     if (op === "historyList") {
       const { scope, scopeId, cursor, includeArchived, ...rest } = payload;
       body = {
@@ -286,6 +580,721 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         name: payload.name ?? providerId, confirm: true,
       };
     }
+    if (op === "taskAssignExplicit") {
+      // Explicit assignment: operations.task.assign {taskId, assigneeId}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        taskId: payload.id ?? payload.taskId,
+        assigneeId: payload.assigneeId ?? payload.assignee,
+      };
+    }
+    if (op === "taskAssign") {
+      // Auto-assign: operations.task.auto_assign {taskId} (empty assignee)
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        taskId: payload.id ?? payload.taskId,
+      };
+    }
+    if (op === "taskTransition") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        taskId: payload.id ?? payload.taskId,
+        status: payload.to ?? payload.status,
+      };
+    }
+    if (op === "taskCreate") {
+      // Wrap in {task:{...}, idempotencyId}; map due→dueAt
+      const { autoAssign, ...rest } = payload;
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        task: {
+          title: rest.title,
+          description: rest.description,
+          department: rest.department,
+          dueAt: rest.due ?? rest.dueAt,
+          priority: rest.priority,
+        },
+        idempotencyId: rest.idempotencyId ?? newRequestId(),
+      };
+      if (rest.autoAssign) {
+        // Fall through handled by UI calling taskAssign after create
+      }
+    }
+    if (op === "workflowSave") {
+      // Build a valid workflow definition from UI steps
+      const { id, name, steps, ...rest } = payload;
+      const nodes: any[] = [];
+      const edges: any[] = [];
+      let nodeId = 0, edgeId = 0;
+      const addNode = (type: string, config: any) => { const n = `node_${++nodeId}`; nodes.push({ id: n, type, config }); return n; };
+      const addEdge = (s: string, t: string, label?: string) => { const e = `edge_${++edgeId}`; edges.push({ id: e, source: s, target: t, ...(label ? { label } : {}) }); };
+      const trig = addNode("trigger", { event: "manual" });
+      let prev = trig;
+      (Array.isArray(steps) ? steps : []).forEach((step: any) => {
+        const act = addNode("action", { action: "create_task", task: String(step || "") });
+        addEdge(prev, act);
+        prev = act;
+      });
+      addEdge(prev, addNode("end", {}));
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        workflowId: id,
+        expectedVersion: Number.isInteger(rest.expectedVersion) ? rest.expectedVersion : 0,
+        definition: { name: name ?? "", description: rest.description ?? "", nodes, edges, version: rest.version },
+      };
+    }
+    if (op === "workflowSubmit") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        workflowId: payload.id ?? payload.workflowId,
+        versionId: payload.versionId,
+      };
+    }
+    if (op === "scheduleSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        title: payload.title,
+        frequency: payload.frequency,
+        priority: payload.priority,
+        time: payload.time,
+        timezone: payload.timezone,
+        assignee: payload.assignee,
+        maxOpen: payload.maxOpen,
+      };
+    }
+    if (op === "scheduleToggle") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        scheduleId: payload.id ?? payload.scheduleId,
+        active: payload.paused === false ? true : payload.active ?? !payload.paused,
+      };
+    }
+    if (op === "hireControl") {
+      // Route by command: pause/resume/stop/add_work → separate server actions
+      const command = payload.command;
+      const actionMap: Record<string, string> = {
+        pause: "agent.hire.pause", resume: "agent.hire.resume", stop: "agent.hire.stop", add_work: "agent.hire.add_work",
+      };
+      const realAction = actionMap[command] ?? c.action;
+      body = {
+        action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
+        hireId: payload.id ?? payload.hireId,
+        confirm: true,
+        requestId: newRequestId(),
+        ...(command === "add_work" ? { work: payload.item ?? payload.work } : {}),
+      };
+      c.action = realAction;
+    }
+    if (op === "runReport") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        hireId: payload.id ?? payload.hireId,
+      };
+    }
+    if (op === "hire") {
+      // agent.hire.create requires confirm/requestId/specialist/brief/cadence etc.
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        confirm: true,
+        requestId: newRequestId(),
+        specialist: payload.specialist ?? payload.role,
+        brief: payload.brief ?? "",
+        cadence: payload.cadence ?? "once",
+        roundSeconds: payload.roundSeconds,
+        dailyCapSeconds: payload.dailyCapSeconds,
+        endsAt: payload.endsAt,
+        timezone: payload.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+        rateMinorPerHour: payload.rateMinorPerHour,
+        businessId: payload.businessId,
+      };
+    }
+    if (op === "hireQuote") {
+      // Map UI payload to agent.hire.quote: specialist, cadence, days, cap, brief
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        specialist: payload.specialist ?? payload.role,
+        cadence: payload.cadence,
+        days: payload.days,
+        cap: payload.cap,
+        brief: payload.brief,
+        roundSeconds: payload.roundSeconds,
+      };
+    }
+    if (op === "registryControl") {
+      // Route registry actions: request_grant/approve/revoke/grant etc.
+      const command = payload.command ?? payload.actionSuffix;
+      const actionMap: Record<string, string> = {
+        request_grant: "registry.execution.request_grant",
+        approve: "registry.execution.approve",
+        reject: "registry.execution.reject",
+        grant: "registry.execution.grant",
+        revoke: "registry.execution.revoke",
+        evaluate: "registry.evaluate",
+        save: "registry.save",
+        request_review: "registry.request_review",
+        publish: "registry.publish",
+        suspend: "registry.suspend",
+      };
+      const realAction = actionMap[command] ?? c.action;
+      body = {
+        action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
+        agentId: payload.id ?? payload.agentId,
+        confirm: true,
+        requestId: newRequestId(),
+        expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
+        note: payload.note ?? "",
+        ...(payload.evaluationId ? { evaluationId: payload.evaluationId } : {}),
+        ...(payload.approvalId ? { approvalId: payload.approvalId } : {}),
+      };
+      c.action = realAction;
+    }
+    if (op === "workforceBudget") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        employeeId: payload.id ?? payload.employeeId,
+        expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
+        budgetMicros: payload.budgetMicros ?? Math.round(Number(payload.budget ?? 0) * 1e6),
+        rateMicrosPerHour: payload.rateMicrosPerHour ?? Math.round(Number(payload.ratePerHour ?? 0) * 1e6),
+      };
+    }
+    if (op === "workforceControl") {
+      // Route: pause/resume/retire → workforce.control; request_cancel → workforce.assignment.cancel
+      const command = payload.command;
+      const actionMap: Record<string, string> = {
+        pause: "workforce.control", resume: "workforce.control", retire: "workforce.control",
+        request_cancel: "workforce.assignment.cancel",
+      };
+      const realAction = actionMap[command] ?? c.action;
+      if (realAction === "workforce.assignment.cancel") {
+        body = {
+          action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
+          assignmentId: payload.id ?? payload.assignmentId,
+          requestId: newRequestId(),
+        };
+      } else {
+        body = {
+          action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
+          requestId: newRequestId(),
+          targetId: payload.id ?? payload.targetId,
+          targetKind: payload.targetKind ?? "employee",
+          operation: command,
+        };
+      }
+      c.action = realAction;
+    }
+    if (op === "workforceAssignmentCancel") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        assignmentId: payload.id ?? payload.assignmentId,
+        requestId: newRequestId(),
+      };
+    }
+    if (op === "connectorRevoke") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        serverId: payload.id ?? payload.serverId,
+      };
+    }
+    if (op === "platformCreate") {
+      // Real jd-business-platform create: {kind, record} with per-kind fields
+      const { module, name, detail, ...rest } = payload;
+      const kindMap: Record<string, string> = {
+        CRM: "customers", Sales: "opportunities", Expenses: "expenses", Contracts: "contracts",
+        Support: "support", Documents: "documents", "Cash flow": "cashflow", Budgets: "budgets",
+      };
+      const kind = kindMap[module ?? ""] ?? "";
+      if (!kind) throw new UnavailableError("This module is not available yet.");
+      body = {
+        action: "create", ...(workspaceId ? { school_id: workspaceId } : {}),
+        kind, record: { ...detail, ...rest },
+      };
+      c.fn = "jd-business-platform";
+      c.action = "create";
+    }
+    if (op === "checkout") {
+      // Route plan keys: builder plans → billing.checkout.create, work-credit packs → billing.work_credit.checkout
+      const { key, planKey, packKey } = payload;
+      const packKeys = ["work_10", "work_40"];
+      if (packKeys.includes(key ?? planKey ?? packKey ?? "")) {
+        body = {
+          action: "billing.work_credit.checkout", ...(workspaceId ? { school_id: workspaceId } : {}),
+          requestId: newRequestId(),
+          packKey: key ?? planKey ?? packKey,
+        };
+        c.fn = "jd-billing";
+        c.action = "billing.work_credit.checkout";
+      } else {
+        body = {
+          action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+          requestId: newRequestId(),
+          planKey: key ?? planKey,
+        };
+      }
+    }
+    if (op === "verify") {
+      // billing.checkout.verify {reference}; strip non-UUID request_id
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        reference: payload.reference,
+      };
+    }
+    if (op === "trial") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+      };
+    }
+    if (op === "notificationsSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        ...stripWriteMeta(payload),
+      };
+    }
+    if (op === "settingsSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        ...stripWriteMeta(payload),
+      };
+    }
+    if (op === "bizCreate") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        name: payload.name,
+        industry: payload.industry,
+        description: payload.summary ?? payload.description,
+      };
+    }
+    if (op === "bizUpdate") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.id ?? payload.businessId,
+        ...(payload.summary !== undefined ? { description: payload.summary } : {}),
+        ...(payload.name !== undefined ? { name: payload.name } : {}),
+        ...(payload.industry !== undefined ? { industry: payload.industry } : {}),
+      };
+    }
+    if (op === "projCreate") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        name: payload.name,
+        businessId: payload.businessId,
+        description: payload.summary ?? payload.description,
+      };
+    }
+    if (op === "projUpdate") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        projectId: payload.id ?? payload.projectId,
+        patch: { ...payload.patch },
+      };
+      if (body.patch.name !== undefined) body.patch.name = body.patch.name;
+      if (body.patch.pinned !== undefined) body.patch.pinned = body.patch.pinned;
+      if (body.patch.archived !== undefined) body.patch.status = body.patch.archived ? "archived" : "active";
+      if (body.patch.published !== undefined) body.patch.published = body.patch.published;
+    }
+    if (op === "memSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.businessId,
+        content: payload.fact ?? payload.content,
+      };
+    }
+    if (op === "memForget") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        memoryId: payload.id ?? payload.memoryId,
+        businessId: payload.businessId,
+      };
+    }
+    if (op === "bizSettings") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.businessId,
+        settings: payload.settings,
+      };
+    }
+    if (op === "cloudTableSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.businessId,
+        tableId: payload.tableId,
+        name: payload.name,
+        description: payload.description,
+        columns: payload.columns,
+      };
+    }
+    if (op === "rowsSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.businessId,
+        tableId: payload.tableId,
+        rows: payload.rows,
+        source: payload.source ?? "manual",
+        sourceRef: payload.sourceRef,
+      };
+    }
+    if (op === "rowsDelete") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.businessId,
+        tableId: payload.tableId,
+        ids: payload.ids,
+        confirm: true,
+      };
+    }
+    if (op === "optOut") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.businessId,
+        addresses: Array.isArray(payload.addresses) ? payload.addresses : [payload.email],
+        remove: payload.remove ?? !payload.optedOut,
+        reason: payload.reason ?? (payload.optedOut ? "owner" : "unsubscribed"),
+        confirm: payload.remove === true ? true : undefined,
+      };
+    }
+    if (op === "cloudQuote") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        businessId: payload.businessId,
+        plan: payload.plan,
+        source: payload.source ?? "cloud",
+      };
+    }
+    if (op === "cloudDecide") {
+      // Already handled above; add confirm
+      body = {
+        ...body,
+        confirm: true,
+      };
+    }
+    if (op === "skillUpload") {
+      // skills.import.create {confirm,requestId,filename}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        filename: payload.filename,
+      };
+    }
+    if (op === "skillInspect") {
+      // skills.import.complete {confirm,requestId,importId}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        importId: payload.importId,
+      };
+    }
+    if (op === "skillReview") {
+      // skills.decide {skillId,expectedVersion,decision,note,requestId,confirm}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        skillId: payload.id ?? payload.skillId,
+        expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
+        decision: payload.decision === "rejected" ? "reject" : "approve",
+        note: payload.note ?? "Requested from Skills workspace.",
+      };
+    }
+    if (op === "skillLifecycle") {
+      // skills.publish/lifecycle {skillId,expectedVersion,note,requestId,confirm,lifecycleAction}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        skillId: payload.id ?? payload.skillId,
+        expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
+        note: payload.note ?? "Requested from Skills workspace.",
+        lifecycleAction: payload.status === "deprecated" ? "deprecate" : payload.status === "revoked" ? "revoke" : "publish",
+      };
+    }
+    if (op === "discoveryStart") {
+      // discovery.start {confirm,requestId,idea} - drop role/mode/ceiling
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        idea: payload.idea ?? payload.goal,
+      };
+    }
+    if (op === "discoveryDecide") {
+      // discovery.decide {confirm,requestId,sessionId,decision,note}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        sessionId: payload.sessionId,
+        decision: payload.approve === false ? "decline" : "approve",
+        note: payload.note ?? "Decided from Skills workspace.",
+      };
+    }
+    if (op === "discoveryProceed") {
+      // discovery.proceed {confirm,requestId,sessionId}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        sessionId: payload.sessionId,
+      };
+    }
+    if (op === "attachPrepare") {
+      // chat.attachment.prepare {fileName,mimeType,byteSize}
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        fileName: payload.filename ?? payload.fileName,
+        mimeType: payload.mime ?? payload.mimeType,
+        byteSize: payload.size ?? payload.byteSize,
+      };
+    }
+    if (op === "attachConfirm") {
+      // chat.attachment.confirm {action,path} - not attachmentId
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        path: payload.path,
+      };
+    }
+    if (op === "submit") {
+      // submit remap: request_id→idempotencyKey, text→message, mode→executionMode, style→responseStyle
+      const { request_id, text, mode, style, attachments, answerTo, scope, scopeId, ...rest } = payload;
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        idempotencyKey: newRequestId(),
+        message: text ?? "",
+        executionMode: mode,
+        responseStyle: style,
+        attachmentIds: Array.isArray(attachments) ? attachments : [],
+        ...(scope === "business" && scopeId ? { businessId: scopeId } : {}),
+        ...(scope === "project" && scopeId ? { projectId: scopeId } : {}),
+        ...rest,
+      };
+      // answerTo only when it's a valid UUID (not a block id)
+      if (answerTo && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(answerTo))) {
+        body.interaction = { messageId: answerTo };
+      }
+    }
+    if (op === "jobCancel") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        jobId: payload.id ?? payload.jobId,
+      };
+    }
+    if (op === "execRetry") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        jobId: payload.id ?? payload.jobId,
+      };
+    }
+    if (op === "roleSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        ...payload,
+      };
+    }
+    if (op === "roleDelete") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        id: payload.id,
+      };
+    }
+    if (op === "appUpdate") {
+      // Map UI status to server status via APP_STAGE
+      const stageMap: Record<string, string> = { screening: "reviewing", interview: "negotiating", offer: "negotiating" };
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        id: payload.id,
+        status: stageMap[payload.status] ?? payload.status,
+      };
+    }
+    if (op === "appMessage") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        id: payload.id ?? payload.applicationId,
+        text: payload.text ?? payload.body,
+      };
+    }
+    if (op === "hireConvert") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        applicationId: payload.applicationId,
+        metric: payload.metric,
+        unit: payload.unit,
+        target: payload.target,
+        period: payload.period,
+        method: payload.method,
+        start: payload.start ?? null,
+        end: payload.end ?? null,
+      };
+    }
+    if (op === "quotaEntry") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        id: payload.id,
+        value: payload.value,
+        note: payload.note,
+      };
+    }
+    if (op === "hireEnd") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        id: payload.id,
+      };
+    }
+    if (op === "orgCreate") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        name: payload.name,
+        address: payload.address,
+        phone: payload.phone,
+        industry: payload.industry,
+      };
+    }
+    if (op === "accountSave") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        name: payload.name,
+        phone: payload.phone,
+      };
+    }
+    if (op === "maintenance") {
+      // Only expire_approvals is supported
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        task: "expire_approvals",
+      };
+    }
+    if (op === "permissionSet") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        role: payload.role,
+        ...(payload.reset !== undefined ? { reset: payload.reset } : { key: payload.key, value: payload.value }),
+      };
+    }
+    if (op === "inboxRead") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        ...(payload.id ? { id: payload.id } : {}),
+      };
+    }
+    if (op === "mailDelete") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        ids: Array.isArray(payload.ids) ? payload.ids : [payload.id],
+      };
+    }
+    if (op === "mailRetry") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        batch: payload.batch,
+      };
+    }
+    if (op === "notificationsTest") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        digest: payload.digest === true,
+      };
+    }
+    if (op === "proposalApprove") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        proposalId: payload.proposalId,
+      };
+    }
+    if (op === "proposalDecline") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        confirm: true,
+        proposalId: payload.proposalId,
+      };
+    }
+    if (op === "convRename") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        conversationId: payload.id ?? payload.conversationId,
+        title: payload.title,
+      };
+    }
+    if (op === "convArchive") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        conversationId: payload.id ?? payload.conversationId,
+        archive: true,
+      };
+    }
+    if (op === "convDelete") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        conversationId: payload.id ?? payload.conversationId,
+        delete: true,
+      };
+    }
+    if (op === "branch") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: newRequestId(),
+        conversationId: payload.id ?? payload.conversationId,
+        ...(payload.messageId ? { messageId: payload.messageId } : {}),
+      };
+    }
+    if (op === "publicApply") {
+      body = {
+        action: c.action,
+        slug: payload.slug,
+        name: payload.name,
+        email: payload.email,
+        phone: payload.phone,
+        qualifications: payload.qualifications,
+        asking_price: payload.price ?? payload.asking_price,
+        price_note: payload.priceNote ?? payload.price_note,
+      } as Payload;
+    }
+    if (op === "publicMessage") {
+      body = {
+        action: c.action,
+        token: payload.token,
+        body: payload.text ?? payload.body,
+        ...(payload.senderName ? { sender_name: payload.senderName } : {}),
+      };
+    }
     const { data, error } = await supabase.functions.invoke(c.fn, { body });
     if (error) {
       if (error instanceof FunctionsFetchError) {
@@ -307,3 +1316,21 @@ export function liveInvoke(workspaceId: string | null): Invoke {
 }
 
 export const newRequestId = () => crypto.randomUUID();
+
+/** Strip request metadata that the server must never persist. */
+const stripWriteMeta = (p: Payload): Payload => {
+  const { request_id, requestId, school_id, action, ...rest } = p;
+  return rest;
+};
+
+/** Build a write body: inject UUID requestId, school_id, action; strip meta. */
+const writeBody = (_fn: string, action: string, workspaceId: string | null, payload: Payload): Payload => {
+  const requestId = newRequestId();
+  const clean = stripWriteMeta(payload);
+  return {
+    action,
+    ...(workspaceId ? { school_id: workspaceId } : {}),
+    requestId,
+    ...clean,
+  };
+};

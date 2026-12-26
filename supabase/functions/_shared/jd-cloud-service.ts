@@ -171,6 +171,22 @@ export async function findEmailConnector(admin: any, schoolId: string, actorId: 
   return { toolId: String(tool.id), serverId: String(tool.server_id), serverName: String(server?.name || "Email") };
 }
 
+/** The most recent outreach kit saved by an Outreach Specialist run. */
+async function latestOutreachKit(admin: any, schoolId: string) {
+  const { data: steps, error } = await admin.from("jd_automation_steps")
+    .select("run_id,output_json,completed_at").eq("school_id", schoolId)
+    .order("completed_at", { ascending: false }).limit(40);
+  if (error) return null;
+  for (const s of steps || []) {
+    try {
+      const parsed = JSON.parse(String(s.output_json?.tool_output || ""));
+      const kit = parsed?.result?.outreach_kit;
+      if (kit && typeof kit === "object" && !Array.isArray(kit)) return { kit, runId: s.run_id, at: s.completed_at || null };
+    } catch { /* not a specialist step */ }
+  }
+  return null;
+}
+
 /** "Ada at Firm <ada@firm.ng>" or "ada@firm.ng": the address, and the whole as given. */
 export function parseSender(value: unknown): { address: string; display: string } | null {
   const raw = text(value, 200);
@@ -292,6 +308,90 @@ export async function handleOutreach({ payload, admin, profile, actorId, json }:
       if (!isUuid(payload.batchId)) return json({ error: "Unknown batch.", code: "invalid" }, 400);
       const { data, error } = await call(admin, "jd_outreach_batch_settle", { p_actor: actorId, p_batch: payload.batchId });
       return error ? answer(json, error, "Could not check this batch.") : json(data);
+    }
+    // The latest Outreach Specialist kit, read back from the run's stored
+    // step output, plus this business's opt-out list and sender status.
+    if (action === "outreach.kit.get") {
+      const found = await latestOutreachKit(admin, profile.school_id);
+      const kit = found?.kit || { emails: [], posts: [], prospects: [] };
+      let optOuts: string[] = [];
+      if (isUuid(payload.businessId)) {
+        const { data: sup } = await admin.from("jd_cloud_suppressions").select("address").eq("business_id", payload.businessId).eq("school_id", profile.school_id).limit(2000);
+        optOuts = (sup || []).map((r: any) => String(r.address || ""));
+      }
+      const connector = await findEmailConnector(admin, profile.school_id, actorId);
+      return json({
+        emails: (kit.emails || []).map((e: any, i: number) => ({ id: String(i), label: e.label || `Email ${i + 1}`, to: "", subject: e.subject || "", body: e.body || "" })),
+        posts: (kit.posts || []).map((p: any, i: number) => ({ id: String(i), channel: p.channel || "", text: p.text || "" })),
+        prospects: (kit.prospects || []).map((p: any) => ({
+          name: p.name || "", note: [p.why, p.city].filter(Boolean).join(" · "),
+          source: p.website || "", email: p.email || "", phone: p.phone || "",
+        })),
+        optOuts,
+        senderConnected: Boolean(connector),
+        kitAt: found?.at || null,
+      });
+    }
+    // Send one drafted kit email to every reachable prospect, through the
+    // same approval-gated batch flow as outreach.email.prepare.
+    if (action === "outreach.email.send") {
+      if (payload.confirm !== true) return json({ error: "Review the email, then confirm.", code: "invalid" }, 400);
+      if (!isUuid(payload.businessId)) return json({ error: "Choose the business these emails are for.", code: "invalid" }, 400);
+      const sender = parseSender(payload.from);
+      if (!sender) return json({ error: "Enter the address the emails come from, on your verified sending domain.", code: "invalid" }, 400);
+      const replyTo = payload.replyTo ? parseSender(payload.replyTo) : null;
+      if (payload.replyTo && !replyTo) return json({ error: "The reply-to address isn't a valid email address.", code: "invalid" }, 400);
+      const found = await latestOutreachKit(admin, profile.school_id);
+      const kitEmail = found?.kit?.emails?.[Number(payload.emailId)];
+      if (!kitEmail || typeof kitEmail.subject !== "string" || typeof kitEmail.body !== "string") {
+        return json({ error: "That drafted email is no longer available. Reload the kit.", code: "invalid" }, 404);
+      }
+      const prospects = Array.isArray(found?.kit?.prospects) ? found.kit.prospects : [];
+      const recipients = prospects
+        .filter((p: any) => p && typeof p.email === "string" && p.email.includes("@"))
+        .map((p: any) => ({ email: text(p.email, 254), name: text(p.name, 120), company: text(p.website, 120) }))
+        .slice(0, OUTREACH_LIMITS.batch);
+      if (!recipients.length) return json({ error: "No prospect in the latest kit has a reachable email address.", code: "nobody_to_email" }, 409);
+      const connector = await findEmailConnector(admin, profile.school_id, actorId);
+      if (!connector) return json({ error: "Connect your email service (Resend) first, then send.", code: "email_connector_missing" }, 409);
+      const { data: biz } = await admin.from("jd_businesses").select("name").eq("id", payload.businessId).eq("school_id", profile.school_id).maybeSingle();
+      const subject = text(kitEmail.subject, 150), body = text(kitEmail.body, 5000);
+      const estimate = buildEmailBatch({
+        batchId: "00000000-0000-4000-8000-000000000000", from: sender.display, replyTo: replyTo?.display || "", subject, body, business: String(biz?.name || ""),
+        recipients,
+      });
+      if (JSON.stringify(estimate).length > APPROVAL_ARGS_BUDGET) {
+        return json({ error: "These emails are too long to approve in one batch. Shorten the message and try again. Nothing was sent.", code: "batch_too_large" }, 413);
+      }
+      const prepared = await call(admin, "jd_outreach_batch_prepare", {
+        p_actor: actorId, p_business: payload.businessId, p_run: isUuid(found?.runId) ? found.runId : null, p_subject: subject,
+        p_recipients: recipients, p_save_contacts: true,
+      });
+      if (prepared.error) return answer(json, prepared.error, "Could not prepare the emails.");
+      const batchId = prepared.data?.batch_id;
+      const blocked = Array.isArray(prepared.data?.blocked) ? prepared.data.blocked : [];
+      if (!isUuid(batchId)) return json({ error: "Nobody on this list can be emailed: they opted out or the addresses are invalid.", code: "nobody_to_email", blocked }, 409);
+      const allowed = prepared.data.allowed as Array<{ email: string; name: string; company: string }>;
+      const args = buildEmailBatch({ batchId, from: sender.display, replyTo: replyTo?.display || "", subject, body, business: String(biz?.name || ""), recipients: allowed });
+      let requested: any;
+      try {
+        requested = await connectToolCall(connector.toolId, args, actorId);
+      } catch (error) {
+        await call(admin, "jd_outreach_batch_attach", { p_actor: actorId, p_batch: batchId, p_server: null, p_approval: null });
+        return json({ error: `Your email connection didn't accept the request: ${error instanceof Error ? error.message : "unknown error"}. Nothing was sent.`, code: "connector_failed" }, 502);
+      }
+      const approval = requested?.approval;
+      if (requested?.requiresApproval !== true || !isUuid(approval?.id)) {
+        return json({ error: "Your email connection answered without asking for approval. Check its sent emails before trying again.", code: "unexpected_connector_answer", batchId }, 502);
+      }
+      const attached = await call(admin, "jd_outreach_batch_attach", { p_actor: actorId, p_batch: batchId, p_server: connector.serverId, p_approval: approval.id });
+      if (attached.error) return answer(json, attached.error, "The approval was created, but the batch could not be linked to it.");
+      const first = args.emails[0];
+      return json({
+        batchId, approvalId: approval.id, expiresAt: approval.expires_at || null, server: connector.serverName,
+        recipients: allowed.length, blocked,
+        preview: { to: first.to[0], subject: first.subject, text: first.text },
+      });
     }
     return json({ error: "Unsupported outreach action", code: "invalid" }, 400);
   } catch {

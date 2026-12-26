@@ -20,7 +20,7 @@ export function Businesses() {
     <Page eyebrow="Portfolio" title="Businesses" intro="Each venture keeps its own chats, projects, memory, data and settings."
       actions={<><Button onClick={() => go("jd-chat", { prompt: "Give me business ideas I can start" })}>Ask JD for ideas</Button><Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>Register business</Button></>}>
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
-      <Card><div className="flex items-center gap-3"><Building2 className="text-accent" /><div className="min-w-0 flex-1"><p className="font-semibold">{workspace.name}</p><p className="text-sm text-muted">Current workspace</p></div><Status value="active" /></div></Card>
+      <Card><div className="flex items-center gap-3"><Building2 className="text-ink" /><div className="min-w-0 flex-1"><p className="font-semibold">{workspace.name}</p><p className="text-sm text-muted">Current workspace</p></div><Status value="active" /></div></Card>
       <Load q={q}>{(d: any) => d.items.length ? (
         <div className="grid gap-3 sm:grid-cols-2">{d.items.map((b: any) => (
           <button key={b.id} onClick={() => setOpen(b.id)} className="rounded-2xl border border-line bg-surface p-5 text-left transition hover:-translate-y-0.5 hover:border-ink hover:shadow-[4px_4px_0_var(--ink)]">

@@ -10,9 +10,9 @@ const [theme, css, app, entry] = await Promise.all([
   read("src/main.jsx"),
 ]);
 
-test("dark mode is navy paper with ivory type, not true black", () => {
-  assert.match(css, /--jd-night-0:oklch\(0\.225 0\.033 262\)/);
-  assert.match(css, /--jd-night-ink:oklch\(0\.95 0\.012 85\)/);
+test("dark mode is ink navy with slate type, not true black", () => {
+  assert.match(css, /--jd-night-0:#0f172a/);
+  assert.match(css, /--jd-night-ink:#f1f5f9/);
   assert.match(css, /--jd-canvas:var\(--jd-night-0\)/);
   assert.match(css, /--jd-card:var\(--jd-night-1\)/);
   assert.match(css, /--jd-paper:var\(--jd-night-0\)/);
@@ -23,8 +23,8 @@ test("dark mode is navy paper with ivory type, not true black", () => {
 
 test("inline-style palette mirrors the night tokens exactly", () => {
   const dark = theme.slice(theme.indexOf("export const DARK="));
-  assert.match(dark, /white:"#131c2b",offWhite:"#131c2b",card:"#1a2333",filter:"#222b3c"/);
-  assert.match(dark, /text:"#f2eee6",textSoft:"#d4d1c8",muted:"#c1bdb5"/);
+  assert.match(dark, /white:"#0f172a",offWhite:"#0f172a",card:"#141f33",filter:"#1b2940"/);
+  assert.match(dark, /text:"#f1f5f9",textSoft:"#cbd5e1",muted:"#bcc8d9"/);
   assert.doesNotMatch(dark, /#000000|#090909|#111111|#262626/i);
 });
 

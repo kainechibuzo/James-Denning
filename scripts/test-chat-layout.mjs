@@ -37,6 +37,7 @@ const stub=`export const supabase={functions:{invoke:async(_name,{body})=>{
   if(body.action==='history.list')return{data:{conversations:[{id:'finished-specialist',title:'Attendance SaaS report',updated_at:'2026-12-07T06:52:21Z'}]}};
   if(body.action==='history')return{data:{messages:${JSON.stringify(finishedSpecialist)}}};
   if(body.action==='approvals.list')return{data:{approvals:[]}};
+  if(body.action==='runs.list')return{data:{runs:[]}};
   if(body.action==='execution.job.status'){window.__statusJobs=[...(window.__statusJobs||[]),body.jobId];return{data:{job:{id:body.jobId,status:'completed'},run:{id:'run-done',status:'completed'},steps:[{tool_key:'delegate_to_specialist_agent',status:'completed',risk_level:'low',error_message:null,output_json:{tool_output:${JSON.stringify(specialistToolOutput)}}}],specialistUsage:{role:'software_engineer',status:'completed',elapsed_seconds:4,allocated_seconds:1800,actual_amount_minor:167,currency:'NGN',charging_enabled:false}}};}
   throw Error('Unexpected API action: '+body.action);
  }
@@ -44,15 +45,17 @@ const stub=`export const supabase={functions:{invoke:async(_name,{body})=>{
   if(body.action==='history.list')return{data:{conversations:[{id:'failed-specialist',title:'Attendance SaaS plan',updated_at:'2026-12-06T18:07:57Z'}]}};
   if(body.action==='history')return{data:{messages:${JSON.stringify(failedSpecialist)}}};
   if(body.action==='approvals.list')return{data:{approvals:[]}};
+  if(body.action==='runs.list')return{data:{runs:[]}};
   if(body.action==='agent.proposal.create'){window.__quoteBodies=[...(window.__quoteBodies||[]),body];return{data:{proposal:{proposal_id:'prop-retry',role:body.specialist,status:'awaiting_approval',rate_minor_per_hour:150000,allocated_seconds:body.seconds,spend_cap_seconds:body.spendCapSeconds,estimated_amount_minor:75000,currency:'NGN'}}};}
   throw Error('Unexpected API action: '+body.action);
  }
  if(body.action==='history.list')return{data:{conversations:[{id:'synthetic',title:'Synthetic capability report',updated_at:'2026-11-16T12:00:00Z'}]}};
  if(body.action==='history')return{data:{messages:[{role:'assistant',content:${JSON.stringify(content)}}]}};
  if(body.action==='approvals.list')return{data:{approvals:[]}};
+  if(body.action==='runs.list')return{data:{runs:[]}};
  throw Error('Unexpected API action: '+body.action);
 }}};`;
-const entry=`import '${resolve('src/styles/app.css')}';import React from 'react';import {createRoot} from 'react-dom/client';import {ChatHome} from '${resolve('src/chat/ChatHome.jsx')}';window.__requests=[];const navigationRequest={view:'history'};createRoot(document.getElementById('root')).render(<ChatHome navigationRequest={navigationRequest} user={{id:'synthetic-owner',school_id:'synthetic-workspace',role:'owner',name:'Test owner'}}/>);`;
+const entry=`import '${resolve('src/styles/app.css').replaceAll('\\','/')}';import React from 'react';import {createRoot} from 'react-dom/client';import {ChatHome} from '${resolve('src/chat/ChatHome.jsx').replaceAll('\\','/')}';window.__requests=[];const navigationRequest={view:'history'};createRoot(document.getElementById('root')).render(<ChatHome navigationRequest={navigationRequest} user={{id:'synthetic-owner',school_id:'synthetic-workspace',role:'owner',name:'Test owner'}}/>);`;
 const bundle=await build({configFile:false,logLevel:'error',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'synthetic-chat',enforce:'pre',resolveId(id){if(id.endsWith('virtual:chat-fixture'))return '\0chat-fixture.jsx';if(id.endsWith('supabaseClient.js'))return '\0synthetic-client';},load(id){if(id==='\0chat-fixture.jsx')return entry;if(id==='\0synthetic-client')return stub;}}],build:{write:false,minify:false,lib:{entry:'virtual:chat-fixture',formats:['es']},rollupOptions:{output:{codeSplitting:false}}}});
 const output=(Array.isArray(bundle)?bundle[0]:bundle).output;
 const script=output.find(o=>o.type==='chunk').code;
@@ -100,6 +103,12 @@ try{
    assert.ok(scrolled.utility.bottom<=scrolled.scroll.top+1,`utility overlays scrolled messages at ${width}`);
    assert.ok(scrolled.composer.top>=scrolled.scroll.bottom-1,`composer covers scroll area at ${width}`);
    assert.ok(finalText.y+finalText.height<=scrolled.composer.top+1,`last message hidden by composer at ${width}`);
+   if(height<=520){
+    const composerHeight=initial.composer.bottom-initial.composer.top;
+    const scrollHeight=initial.scroll.bottom-initial.scroll.top;
+    assert.ok(composerHeight<=height*0.45,`pinned composer stays compact at ${width}x${height} (${composerHeight.toFixed(0)}px)`);
+    assert.ok(scrollHeight>=height*0.25,`chat keeps usable height at ${width}x${height} (${scrollHeight.toFixed(0)}px)`);
+   }
    assert.ok(tableScroll.max===0||tableScroll.left>0,`table cannot be scrolled at ${width}`);
    const region=page.getByRole('region',{name:'Message table — scroll horizontally for more columns'});
    const hint=page.locator('.jd-table-hint');
@@ -113,7 +122,7 @@ try{
     assert.equal(await hint.count(),0,`no swipe hint when the table fits at ${width}`);
     assert.equal(await region.count(),0,`a table that fits is not announced as scrollable at ${width}`);
    }
-   assert.ok(initial.requests.every(a=>['history.list','history','approvals.list'].includes(a)), 'reading messages must not execute writes');
+   assert.ok(initial.requests.every(a=>['history.list','history','approvals.list','runs.list'].includes(a)), 'reading messages must not execute writes');
   }
   console.log(`Layout ${width}x${height}: ${process.env.JD_LAYOUT_OBSERVE_ONLY?'observed':'PASS'}`);await page.close();
  }
@@ -138,7 +147,7 @@ try{
   const fits=await retry.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&document.documentElement.scrollWidth<=innerWidth;});
   assert.ok(fits,`retry card fits at ${width}px`);
   if(evidence)await page.screenshot({path:resolve(evidence,`chat-failed-specialist-${width}x${height}.png`)});
-  assert.deepEqual(await page.evaluate(()=>window.__requests.filter(a=>!['history.list','history','approvals.list'].includes(a))),[],'opening the chat starts nothing');
+  assert.deepEqual(await page.evaluate(()=>window.__requests.filter(a=>!['history.list','history','approvals.list','runs.list'].includes(a))),[],'opening the chat starts nothing');
   await retry.getByRole('button',{name:'Get a new quote'}).click();
   await page.getByText('Frontend Developer Agent: your quote').waitFor();
   assert.equal(await page.getByRole('button',{name:'Approve & run'}).count(),1,'the new quote waits for approval');
@@ -186,7 +195,7 @@ try{
   assert.ok(pdf.includes('(1. Findings)')&&pdf.includes('Build an offline-first register')&&pdf.includes('(Frontend Developer Agent)'),'the PDF holds the report under the specialist\u2019s name');
   assert.match(pdf,/\(Covers all 10 points in the brief\)/,'with the facts its card shows');
   await save.filter({hasText:'Download PDF'}).waitFor();
-  assert.deepEqual(await page.evaluate(()=>window.__requests.filter(a=>!['history.list','history','approvals.list','execution.job.status'].includes(a))),[],'reopening a chat only reads');
+  assert.deepEqual(await page.evaluate(()=>window.__requests.filter(a=>!['history.list','history','approvals.list','execution.job.status','runs.list'].includes(a))),[],'reopening a chat only reads');
   if(evidence)await page.screenshot({path:resolve(evidence,`chat-specialist-report-${width}x${height}.png`),fullPage:true});
   assert.equal(errors.length,0,JSON.stringify(errors));
   console.log(`Reopened specialist report ${width}x${height}: PASS`);await page.close();

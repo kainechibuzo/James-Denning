@@ -171,7 +171,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
             </div>
           ) : (
             <article key={m.id} className="rise space-y-3">
-              <header className="flex items-center gap-2 text-sm"><span className="grid size-6 place-items-center rounded-md bg-accent font-display italic text-accent-ink">J</span><strong>JD</strong>{m.status && <Status value={m.status} />}</header>
+              <header className="flex items-center gap-2 text-sm"><span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span><strong>JD</strong>{m.status && <Status value={m.status} />}</header>
               {m.text && <RichText text={m.text} />}
               <Blocks blocks={m.content_json?.blocks} onAnswer={onAnswer} answered={answered} busy={active.length > 0} />
               <VisualWorkspace data={m.content_json?.visual_workspace ?? m.content_json?.ui} />
@@ -237,7 +237,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
             <div className="ml-auto flex items-center gap-1">
               <IconButton icon={paused ? Play : Pause} label={paused ? "Resume queue" : "Pause queue"} className={paused ? "bg-warn-soft text-warn" : ""} onClick={() => setPaused(!paused)} />
               {active.length > 0 && draft.trim() && <Button size="sm" onClick={() => send(true)}>Send alongside</Button>}
-              <button aria-label={active.length || paused ? "Add to queue" : "Send"} disabled={!draft.trim()} onClick={() => send()} className="grid size-9 place-items-center rounded-full bg-accent text-accent-ink disabled:opacity-35"><ArrowUp size={17} /></button>
+              <button aria-label={active.length || paused ? "Add to queue" : "Send"} disabled={!draft.trim()} onClick={() => send()} className="grid size-9 place-items-center rounded-full bg-ink text-bg disabled:opacity-35"><ArrowUp size={17} /></button>
             </div>
           </div>
         </div>

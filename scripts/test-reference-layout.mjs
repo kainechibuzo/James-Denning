@@ -19,9 +19,9 @@ const shell=readFileSync('src/AppDemo.jsx','utf8');
 // AppDemo itself cannot drift, and a broken shell now fails here by throwing.
 assert.ok(shell.includes('<header className="reference-workspace-header jd-topbar"'),'The workspace shell owns its header markup');
 assert.ok(shell.includes('function DarkToggle('),'The shell renders its own dark-mode toggle');
-const entry=`import '${resolve('src/styles/app.css')}';import React,{Component} from 'react';import {createRoot} from 'react-dom/client';
-import {PublicLanding} from '${resolve('src/pages/public-landing.jsx')}';
-import AppDemo from '${resolve('src/AppDemo.jsx')}';
+const entry=`import '${resolve('src/styles/app.css').replaceAll('\\','/')}';import React,{Component} from 'react';import {createRoot} from 'react-dom/client';
+import {PublicLanding} from '${resolve('src/pages/public-landing.jsx').replaceAll('\\','/')}';
+import AppDemo from '${resolve('src/AppDemo.jsx').replaceAll('\\','/')}';
 // Every click stays inside this page: the service client is the synthetic one
 // below. Header actions are captured from the DOM so the real handlers run.
 window.__actions=[];
@@ -126,7 +126,7 @@ try{
       };
     });
     assert.equal(design.paper,design.paperToken);
-    assert.ok(design.font.includes('JD Noto Sans Display'));
+    assert.ok(design.font.includes('JD Inter'));
     assert.ok(!/Marcellus|Caslon|Georgia/.test(design.font),'public headings use the neutral interface sans-serif');
     assert.ok(!design.preview&&!design.laptop&&design.folio);
     assert.match(design.folioDisclosure,/NOT LIVE DATA/);

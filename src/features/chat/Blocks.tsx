@@ -59,7 +59,7 @@ function Choice({ b, done, busy, onAnswer }: { b: any; done: boolean; busy: bool
             return (
               <button type="button" key={o.value} aria-pressed={on} onClick={() => toggle(o.value)}
                 className={cn("relative flex flex-col rounded-xl border p-3 text-left text-sm transition", on ? "border-ink bg-sunken shadow-[3px_3px_0_var(--ink)]" : "border-line hover:border-ink")}>
-                {o.recommended && <span className="mb-1 self-start rounded-full bg-accent px-2 text-[10px] font-bold uppercase text-accent-ink">Recommended</span>}
+                {o.recommended && <span className="mb-1 self-start rounded-full bg-ink px-2 text-[10px] font-bold uppercase text-bg">Recommended</span>}
                 <span className="flex justify-between gap-2 font-semibold">{str(o.title, 120)}{on && <Check size={15} />}</span>
                 {o.subtitle && <span className="text-xs text-muted">{str(o.subtitle, 160)}</span>}
                 {o.description && <span className="mt-1 text-xs">{str(o.description)}</span>}
@@ -91,7 +91,7 @@ function FormBlock({ b, done, busy, onAnswer }: { b: any; done: boolean; busy: b
         {fields.map((f) => {
           const common = { className: "field", required: !!f.required, value: v[f.name] ?? "", onChange: (e: React.ChangeEvent<any>) => set({ ...v, [f.name]: e.target.value }) };
           return (
-            <label key={str(f.name)} className="block text-sm"><span className="mb-1 block">{str(f.label, 100)}{f.required && <span className="text-accent"> *</span>}</span>
+            <label key={str(f.name)} className="block text-sm"><span className="mb-1 block">{str(f.label, 100)}{f.required && <span className="text-ink"> *</span>}</span>
               {f.type === "textarea" ? <textarea rows={2} {...common} /> : f.type === "select" ? <select {...common}><option value="">Choose…</option>{list(f.options).map((o) => <option key={str(o)}>{str(o)}</option>)}</select> : <input type={f.type === "number" ? "number" : "text"} {...common} />}
             </label>
           );
@@ -107,7 +107,7 @@ function ConnectorPrompt({ b }: { b: any }) {
   const allowed = role === "admin" || role === "owner" || (role === "manager" && can("action:configure_settings"));
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-4 text-sm">
-      <Plug size={20} className="text-accent" />
+      <Plug size={20} className="text-ink" />
       <div className="min-w-0 flex-1"><p className="font-semibold">Connect {str(b.provider, 80)}</p><p className="text-muted">{str(b.reason)} Not connected until the server confirms it.</p></div>
       {allowed && role !== "manager" ? <Button variant="dark" onClick={() => go("settings", { tab: "connect" })}>Open JD Connect</Button> : <span className="text-xs text-muted">Ask an owner or admin</span>}
     </div>
@@ -142,7 +142,7 @@ function HireQuote({ b }: { b: any }) {
   return (
     <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent"><UserPlus size={18} /></span>
+        <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><UserPlus size={18} /></span>
         <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
       </div>
       <StateRail stage={state === "queued" ? "approved" : "proposed"} outcome={state === "declined" ? "cancelled" : undefined} />
@@ -166,7 +166,7 @@ function Launch({ b }: { b: any }) {
       <p className="font-mono text-[10px] uppercase tracking-widest text-rail-muted">Saved · not launched</p>
       <h4 className="font-display text-3xl">{str(b.title, 120)}</h4>
       <ul className="my-3 space-y-1 text-sm">{list(b.items, 10).map((i) => <li key={i} className="flex gap-2"><Check size={15} className="mt-0.5" />{str(i, 200)}</li>)}</ul>
-      <Button variant="primary" icon={Building2} onClick={() => go("businesses", { id: b.businessId })}>Open business</Button>
+      <Button variant="secondary" icon={Building2} onClick={() => go("businesses", { id: b.businessId })}>Open business</Button>
     </div>
   );
 }
@@ -205,7 +205,7 @@ function WsBlock({ b }: { b: any }) {
                       if (await act.run("taskTransition", { id: it.id, to: "completed" }, "Task completion confirmed")) setConfirmed((c) => ({ ...c, [it.id]: "completed" }));
                     }} />
                 )}
-                {b.type === "question" && <CircleHelp size={15} className="text-accent" />}
+                {b.type === "question" && <CircleHelp size={15} className="text-muted" />}
                 <span className="min-w-0 flex-1"><span className="font-medium">{str(it.label, 200)}</span>{it.detail && <span className="block text-xs text-muted">{str(it.detail, 300)}</span>}</span>
                 {status(current)}
               </li>

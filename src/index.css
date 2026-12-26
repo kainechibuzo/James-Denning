@@ -8,9 +8,9 @@
   --line: #ddd8cb;
   --ink: #17191c;
   --muted: #666a70;
-  --accent: #d9481c;
+  --accent: #c2471c;
   --accent-ink: #ffffff;
-  --accent-soft: #fbe7de;
+  --accent-soft: #f8e8e1;
   --ok: #1d7a4f;
   --ok-soft: #e0f1e7;
   --warn: #9a6500;
@@ -30,9 +30,9 @@
   --line: #2d3237;
   --ink: #eeebe4;
   --muted: #989da4;
-  --accent: #ff6a3d;
-  --accent-ink: #190a04;
-  --accent-soft: #3a1f16;
+  --accent: #ef7a52;
+  --accent-ink: #1a0c06;
+  --accent-soft: #3a2018;
   --ok: #52c58c;
   --ok-soft: #132c20;
   --warn: #e0ad4a;
@@ -76,6 +76,54 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); 
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 ::selection { background: var(--accent-soft); }
+
+/* Landing: the content rests on the concave underside of an oval eggshell. */
+.egg-stage {
+  --muted: #4e5156;
+  background-color: #c2aa88;
+  background-image:
+    radial-gradient(circle at 27% 19%, rgba(107, 78, 43, .16) 0 1.5px, transparent 2.1px),
+    radial-gradient(circle at 71% 43%, rgba(107, 78, 43, .11) 0 1.1px, transparent 1.7px),
+    radial-gradient(circle at 43% 73%, rgba(107, 78, 43, .13) 0 1.4px, transparent 2px),
+    radial-gradient(circle at 53% 51%, rgba(255, 255, 255, .34) 0 .8px, transparent 1.4px),
+    radial-gradient(ellipse 60% 75% at 50% 45%,
+      #fefbf3 0%,
+      #fbf6ea 36%,
+      #f7efdf 58%,
+      #f1e5d0 74%,
+      #e9d9c0 84%,
+      #dfcbb0 91%,
+      #ceb797 97%,
+      #baa07d 100%),
+    radial-gradient(ellipse 64% 48% at 46% 24%, rgba(255, 255, 255, .58), transparent 68%),
+    radial-gradient(ellipse 70% 40% at 50% 108%, rgba(68, 44, 18, .30), transparent 70%),
+    linear-gradient(180deg, #f7efe1 0%, #f8f1e4 46%, #e9d9c2 100%);
+  background-size: 149px 163px, 223px 197px, 181px 173px, 197px 211px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, repeat, repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+}
+
+.egg-type {
+  text-shadow:
+    0 1px 0 rgba(255, 252, 244, .55),
+    0 .06em .07em rgba(72, 46, 18, .28),
+    0 .16em .36em rgba(72, 46, 18, .20);
+}
+.egg-type-soft {
+  text-shadow:
+    0 1px 0 rgba(255, 252, 244, .55),
+    0 6px 12px rgba(72, 46, 18, .18);
+}
+.egg-copy {
+  text-shadow:
+    0 1px 0 rgba(255, 252, 244, .5),
+    0 4px 8px rgba(72, 46, 18, .16);
+}
+.egg-card {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .6) inset,
+    0 18px 30px -18px rgba(72, 46, 18, .42),
+    0 4px 8px -4px rgba(72, 46, 18, .16);
+}
 
 .field {
   width: 100%;

@@ -17,7 +17,7 @@ export function ApplyPage({ slug, invoke, preview, onHome }: { slug: string; inv
         <Load q={q}>{({ role, organisation }: any) => (
           <>
             <div className="py-4">
-              <p className="font-mono text-xs uppercase tracking-widest text-accent">{organisation} is hiring</p>
+              <p className="font-mono text-xs uppercase tracking-widest text-muted">{organisation} is hiring</p>
               <h1 className="font-display text-6xl leading-none">{role.title}</h1>
               <p className="mt-3 text-lg text-muted">{role.summary}</p>
               <p className="mt-2 font-mono text-sm">{role.priceRange} {role.priceNote && `· ${role.priceNote}`}</p>

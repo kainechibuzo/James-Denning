@@ -9,7 +9,7 @@ export function Button({ variant = "secondary", size = "md", icon: Icon, busy, c
     <button type="button" {...p} disabled={p.disabled || busy}
       className={cn("inline-flex items-center justify-center gap-2 rounded-full font-medium transition whitespace-nowrap disabled:opacity-45",
         size === "sm" ? "h-8 px-3 text-xs" : size === "lg" ? "h-12 px-6 text-base" : "h-9 px-4 text-sm",
-        variant === "primary" && "bg-accent text-accent-ink hover:brightness-110",
+        variant === "primary" && "bg-ink text-bg hover:opacity-90",
         variant === "dark" && "bg-ink text-bg hover:opacity-90",
         variant === "secondary" && "border border-line bg-surface text-ink hover:bg-sunken",
         variant === "ghost" && "text-muted hover:bg-sunken hover:text-ink",
@@ -100,7 +100,7 @@ export function Page({ title, eyebrow, intro, actions, children, wide }: { title
     <div className={cn("mx-auto w-full px-4 py-6 sm:px-8 sm:py-9 rise", wide ? "max-w-7xl" : "max-w-5xl")}>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          {eyebrow && <p className="mb-1 font-mono text-[11px] uppercase tracking-[.18em] text-accent">{eyebrow}</p>}
+          {eyebrow && <p className="mb-1 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted"><span className="h-px w-4 bg-accent" aria-hidden />{eyebrow}</p>}
           <h1 className="font-display text-4xl leading-none sm:text-5xl">{title}</h1>
           {intro && <p className="mt-2 max-w-2xl text-sm text-muted">{intro}</p>}
         </div>
@@ -116,8 +116,8 @@ export function Tabs({ tabs, value, onChange }: { tabs: [string, string, number?
     <div role="tablist" className="scroll-thin flex gap-1 overflow-x-auto border-b border-line">
       {tabs.map(([id, label, count]) => (
         <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)}
-          className={cn("-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm", value === id ? "border-accent font-semibold" : "border-transparent text-muted hover:text-ink")}>
-          {label}{!!count && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] font-semibold text-accent">{count}</span>}
+          className={cn("-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm", value === id ? "border-ink font-semibold" : "border-transparent text-muted hover:text-ink")}>
+          {label}{!!count && <span className="rounded-full bg-sunken px-1.5 text-[11px] font-semibold text-muted">{count}</span>}
         </button>
       ))}
     </div>
@@ -188,7 +188,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-40", checked ? "border-accent bg-accent" : "border-line bg-sunken")}>
+      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-40", checked ? "border-ink bg-ink" : "border-line bg-sunken")}>
       <span className={cn("absolute top-0.5 size-4.5 rounded-full bg-surface shadow transition-all", checked ? "left-[22px]" : "left-0.5")} />
     </button>
   );
