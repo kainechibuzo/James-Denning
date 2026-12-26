@@ -130,7 +130,7 @@ function Control() {
   const q = useQuery("workforce");
   const act = useAction();
   const { role } = useApp();
-  const admin = role === "admin";
+  const admin = role === "admin" || role === "owner";
   const run = async (p: object) => { if (await act.run("workforceControl", p, "Recorded")) void q.reload(); };
   return (
     <>
@@ -152,6 +152,7 @@ function Registry() {
   const q = useQuery("registry");
   const act = useAction();
   const { role } = useApp();
+  const admin = role === "admin" || role === "owner";
   const [grant, setGrant] = useState<any>();
   const apply = async (id: string, g: boolean) => { if (await act.run("registryControl", { id, grant: g }, g ? "Authority granted" : "Authority revoked")) { setGrant(undefined); void q.reload(); } };
   return (
@@ -159,7 +160,7 @@ function Registry() {
       <div className="space-y-3">
         {d.items.map((a: any) => (
           <Card key={a.id} title={`${a.name} · v${a.version}`} hint={`Evaluation evidence: ${a.evaluation}`} actions={<><Status value={a.review} /><Status value={a.authority} label={`Authority ${a.authority}`} /></>}>
-            {role === "admin" && (a.authority === "active" ? <Button size="sm" variant="danger" onClick={() => apply(a.id, false)}>Revoke authority</Button> : <Button size="sm" disabled={a.review !== "approved"} onClick={() => setGrant(a)}>Grant execution authority</Button>)}
+            {admin && (a.authority === "active" ? <Button size="sm" variant="danger" onClick={() => apply(a.id, false)}>Revoke authority</Button> : <Button size="sm" disabled={a.review !== "approved"} onClick={() => setGrant(a)}>Grant execution authority</Button>)}
           </Card>
         ))}
         {grant && <Confirm title="Grant execution authority?" confirmLabel="Grant" busy={act.busy} body={`${grant.name} v${grant.version} will be allowed to execute. Versions are immutable.`} onClose={() => setGrant(undefined)} onConfirm={() => apply(grant.id, true)} />}

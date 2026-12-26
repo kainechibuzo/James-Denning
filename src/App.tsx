@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, CircleDot, Loader2 } from "lucide-react";
 import { CONFIGURED, liveInvoke, supabase, type Invoke } from "./data/client";
 import { createPreviewInvoke } from "./data/preview";
 import { AppContext, makeCan, type NavState, type Session, type Workspace } from "./data/context";
-import { routeAllowed, VALID_ROLES, type Role, type RouteId } from "./config/access";
+import { isFullAccess, routeAllowed, VALID_ROLES, type Role, type RouteId } from "./config/access";
 import { Shell } from "./shell/Shell";
 import { AuthScreen, Landing, Consent } from "./public/Entry";
 import { ApplyPage } from "./public/Apply";
@@ -14,7 +14,7 @@ const PREVIEW_WS: Workspace[] = [{ id: "ws_preview", name: "Harbour Lane Studio"
 const previewSession = (role: Role): Session => ({
   preview: true, role, workspace: PREVIEW_WS[0], workspaces: PREVIEW_WS,
   user: { id: "u_preview", name: "Ada Okafor", email: "ada@example.com" },
-  grants: { userOverrides: {}, rolePermissions: role === "owner" ? { "page:jd-chat": true, "page:jd-operations": true } : {} },
+  grants: { userOverrides: {}, rolePermissions: {} },
 });
 
 /** Live boot: verify session → profile → workspace → role → grants. Fails closed at every step. */
@@ -32,7 +32,7 @@ async function loadSession(): Promise<Session | null> {
   const { data: org, error: oe } = await sb.from("schools").select("*").eq("id", profile.school_id).single();
   if (oe || !org || org.id !== profile.school_id) throw new Error("The workspace for this profile could not be loaded.");
   const grants = { userOverrides: {} as Record<string, boolean>, rolePermissions: {} as Record<string, boolean> };
-  if (role !== "admin") {
+  if (!isFullAccess(role)) {
     // role_permissions is tenant-scoped (school_id, role, page_id, allowed);
     // user_permissions has no school_id column — rows are keyed by
     // (user_type, user_id, page_id) and RLS already scopes reads to the
@@ -142,7 +142,7 @@ export default function App() {
         setRole: session.preview ? (r) => { setSession(previewSession(r)); go("jd-chat"); } : undefined,
       }}>
         <Shell allowed={allowed} />
-        <Inactivity exempt={session.role === "admin"} invoke={invoke} preview={session.preview} onExpire={signOut} />
+        <Inactivity exempt={isFullAccess(session.role)} invoke={invoke} preview={session.preview} onExpire={signOut} />
       </AppContext.Provider>
     );
   }

@@ -102,18 +102,18 @@ export function Permissions() {
   const [reset, setReset] = useState<string>();
   const set = async (payload: object) => { if (await act.run("permissionSet", payload, "Permission change recorded")) await q.reload(); };
   return (
-    <Page eyebrow="Access" title="Permissions" intro="Admin has full access implicitly. The server enforces these; hiding a button is not security." wide>
+    <Page eyebrow="Access" title="Permissions" intro="Owners and admins have full access implicitly. Managers and employees are gated by these permissions; the server enforces them — hiding a button is not security." wide>
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
       <Load q={q}>{(d: any) => (
         <>
           <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
             <table className="w-full text-sm">
-              <thead><tr className="border-b border-line text-left"><th className="p-3">Permission</th>{["owner", "manager"].map((r) => <th key={r} className="p-3 text-center capitalize">{r}<Button size="sm" variant="ghost" className="ml-1" icon={RefreshCw} aria-label={`Reset ${r}`} onClick={() => setReset(r)}>Reset</Button></th>)}</tr></thead>
+              <thead><tr className="border-b border-line text-left"><th className="p-3">Permission</th><th className="p-3 text-center capitalize">manager<Button size="sm" variant="ghost" className="ml-1" icon={RefreshCw} aria-label="Reset manager" onClick={() => setReset("manager")}>Reset</Button></th></tr></thead>
               <tbody>
                 {PERMISSIONS.map(([key, label]) => (
                   <tr key={key} className="border-b border-line last:border-0">
                     <th scope="row" className="p-3 text-left font-normal">{label}<span className="block font-mono text-[11px] text-muted">{key}</span></th>
-                    {["owner", "manager"].map((r) => <td key={r} className="p-3 text-center"><Toggle label={`${label} for ${r}`} checked={!!d.roles[r]?.[key]} disabled={act.busy || act.uncertain} onChange={(value) => set({ role: r, key, value })} /></td>)}
+                    <td className="p-3 text-center"><Toggle label={`${label} for manager`} checked={!!d.roles.manager?.[key]} disabled={act.busy || act.uncertain} onChange={(value) => set({ role: "manager", key, value })} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -122,7 +122,7 @@ export function Permissions() {
           <Card title="Change history">{d.log.length ? <ul className="divide-y divide-line text-sm">{d.log.map((l: any, i: number) => <li key={i} className="flex justify-between py-2"><span>{l.text}</span><span className="text-muted">{when(l.at)}</span></li>)}</ul> : <p className="text-sm text-muted">No changes recorded.</p>}</Card>
         </>
       )}</Load>
-      {reset && <Confirm title={`Reset ${reset} to defaults?`} danger busy={act.busy} body={reset === "owner" ? "Owners return to chat and operations only." : "Managers return to chat and operations only."} onClose={() => setReset(undefined)} onConfirm={async () => { await set({ role: reset, reset: true }); setReset(undefined); }} />}
+      {reset && <Confirm title={`Reset ${reset} to defaults?`} danger busy={act.busy} body="Managers return to chat and operations only." onClose={() => setReset(undefined)} onConfirm={async () => { await set({ role: reset, reset: true }); setReset(undefined); }} />}
     </Page>
   );
 }

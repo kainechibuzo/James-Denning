@@ -24,9 +24,12 @@ export type Grants = {
   rolePermissions: Record<string, boolean>;
 };
 
-/** Precedence: user override → role database permission → role default. Admin always allowed. */
+/** Owner and admin have full workspace control implicitly. */
+export const isFullAccess = (role: string): boolean => role === "owner" || role === "admin";
+
+/** Precedence: owner/admin implicit access → user override → role database permission → role default. */
 export function canAccess(role: Role, grants: Grants, key: string): boolean {
-  if (role === "admin") return true;
+  if (isFullAccess(role)) return true;
   if (key in grants.userOverrides) return grants.userOverrides[key];
   if (key in grants.rolePermissions) return grants.rolePermissions[key];
   return (ROLE_DEFAULTS[role] ?? []).includes(key);
@@ -41,26 +44,26 @@ export type RouteId =
 type Can = (key: string) => boolean;
 
 export function routeAllowed(id: RouteId, role: Role, can: Can): boolean {
-  const admin = role === "admin";
-  const core = role === "owner" || role === "manager" || admin;
+  const full = isFullAccess(role);
+  const core = role === "owner" || role === "manager" || full;
   switch (id) {
-    case "jd-chat": return core && (role !== "owner" || can("page:jd-chat"));
-    case "jd-operations": return core && can("page:jd-operations");
+    case "jd-chat": return core && (full || can("page:jd-chat"));
+    case "jd-operations": return core && (full || can("page:jd-operations"));
     case "billing":
-    case "settings": return role === "owner" || admin;
-    case "hiring": return admin && can("page:hiring");
-    case "mail-logs": return admin && can("page:mail-logs");
-    case "notifications": return admin && can("page:notifications");
-    case "audit-log": return can("page:audit-log");
+    case "settings": return full;
+    case "hiring": return full;
+    case "mail-logs": return full;
+    case "notifications": return full;
+    case "audit-log": return full || can("page:audit-log");
     case "jd-skills":
     case "permissions":
     case "admin-tools":
     case "admin-dashboard":
     case "org-create":
-    case "org-create-details": return admin;
-    case "specialists": return admin || can("page:jd-chat");
+    case "org-create-details": return full;
+    case "specialists": return full || can("page:jd-chat");
     case "businesses":
     case "projects":
-    case "chats": return core && (role !== "owner" || can("page:jd-chat") || can("page:jd-operations"));
+    case "chats": return core && (full || can("page:jd-chat") || can("page:jd-operations"));
   }
 }

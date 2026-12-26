@@ -15,7 +15,7 @@ const TABS: [string, string, boolean?][] = [
 export function Operations() {
   const { role, nav } = useApp();
   const [tab, setTab] = useState<string>(nav.params.tab ?? "overview");
-  const tabs = TABS.filter((t) => !t[2] || role === "admin");
+  const tabs = TABS.filter((t) => !t[2] || role === "admin" || role === "owner");
   const current = tabs.some((t) => t[0] === tab) ? tab : "overview";
   return (
     <Page eyebrow="Run the business" title="Operations" wide>

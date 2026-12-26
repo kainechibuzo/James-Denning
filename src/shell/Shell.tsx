@@ -67,7 +67,7 @@ export function Shell({ allowed }: { allowed: boolean }) {
         <select id="ws" className="w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm text-ink" value={app.workspace.id}
           onChange={(e) => e.target.value === "_new" ? go("org-create") : app.switchWorkspace(e.target.value)}>
           {app.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          {role === "admin" && <option value="_new">Register another organisation…</option>}
+          {(role === "admin" || role === "owner") && <option value="_new">Register another organisation…</option>}
         </select>
         {app.workspace.plan && <p className="mt-1 px-2 font-mono text-[10px] uppercase tracking-wider text-muted">{app.workspace.plan}</p>}
       </div>
