@@ -285,7 +285,7 @@ function normalizeLive(op: Op, data: any): any {
         trial: { endsAt: sub.trial_ends_at ?? sub.trialEndsAt ?? null },
         plan: sub.plan ?? sub.plan_key ?? data.plan ?? "",
         status: sub.status ?? data.status ?? "",
-        credits: data.credit ?? data.credits ?? 0,
+        credits: typeof data.credit === "object" && data.credit !== null ? data.credit.available_minor : (data.credit ?? data.credits ?? 0),
         checkoutAvailable: data.credit_checkout_available ?? data.checkoutAvailable ?? false,
         policy: data.note ?? "",
         payments: pay.map((p: any) => ({
@@ -520,6 +520,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     // from flat-payload writes (settings.save, notifications.save) so it never
     // reaches the server or leaks into non-UUID identifiers.
     let body: Payload = { ...payload, action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}) };
+    let invokeFn = c.fn;
     if (c.write) {
       body = writeBody(c.fn, c.action, workspaceId, payload);
     }
@@ -809,8 +810,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         action: "create", ...(workspaceId ? { school_id: workspaceId } : {}),
         kind, record: { ...detail, ...rest },
       };
-      c.fn = "jd-business-platform";
-      c.action = "create";
+      invokeFn = "jd-business-platform";
     }
     if (op === "checkout") {
       // Route plan keys: builder plans → billing.checkout.create, work-credit packs → billing.work_credit.checkout
@@ -822,8 +822,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
           requestId: newRequestId(),
           packKey: key ?? planKey ?? packKey,
         };
-        c.fn = "jd-billing";
-        c.action = "billing.work_credit.checkout";
+        invokeFn = "jd-billing";
       } else {
         body = {
           action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
@@ -1295,7 +1294,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         ...(payload.senderName ? { sender_name: payload.senderName } : {}),
       };
     }
-    const { data, error } = await supabase.functions.invoke(c.fn, { body });
+    const { data, error } = await supabase.functions.invoke(invokeFn, { body });
     if (error) {
       if (error instanceof FunctionsFetchError) {
         if (c.write) throw new UncertainError("The network dropped before the server answered. The action may have run.");
