@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock, Loader2, PlugZap, RefreshCw, ShieldCheck, X, XCircle, HelpCircle, type LucideIcon } from "lucide-react";
 import { cn } from "../utils/cn";
 import { UnavailableError } from "../data/client";
@@ -216,7 +217,7 @@ export function Modal({ title, onClose, children, wide, drawer }: { title: strin
     el.addEventListener("keydown", key);
     return () => { el.removeEventListener("keydown", key); prev?.focus?.(); };
   }, []);
-  return (
+  return createPortal(
     <div className={cn("fixed inset-0 z-50 flex bg-black/45", drawer ? "justify-end" : "items-end justify-center sm:items-center sm:p-4")} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}
         className={cn("rise scroll-thin flex flex-col overflow-y-auto border-line bg-surface text-ink shadow-2xl",
@@ -227,7 +228,8 @@ export function Modal({ title, onClose, children, wide, drawer }: { title: strin
         </header>
         <div className="space-y-3 p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -756,7 +756,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         endsAt: payload.endsAt,
         timezone: payload.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
         rateMinorPerHour: payload.rateMinorPerHour,
-        businessId: payload.businessId,
+        businessId: payload.businessId || undefined,
       };
     }
     if (op === "hireQuote") {

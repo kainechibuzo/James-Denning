@@ -114,10 +114,10 @@ function Hire({ role, onClose, onDone }: { role: string; onClose: () => void; on
       {quote && (
         <div className="space-y-3 rounded-2xl border border-line p-4">
           <p className="font-display text-3xl">Up to {quote.rounds} round{quote.rounds === 1 ? "" : "s"}</p>
-          <p className="text-sm text-muted">1 credit per delivered report. You have {quote.credits}.</p>
+          <p className="text-sm text-muted">1 credit per delivered report.{quote.credits != null ? ` You have ${quote.credits}.` : ""}</p>
           {quote.plan?.length > 0 && <ol className="list-decimal pl-5 text-sm">{quote.plan.map((s: string) => <li key={s}>{s}</li>)}</ol>}
           <UncertainBanner show={act.uncertain} onReadBack={() => { onDone(); }} />
-          {quote.sufficient ? <Button variant="primary" busy={act.busy} disabled={act.uncertain} onClick={async () => { if (await act.run("hire", { ...payload, rounds: quote.rounds }, "Hire approved and queued")) onDone(); }}>Approve hire</Button>
+          {quote.sufficient ? <Button variant="primary" busy={act.busy} disabled={act.uncertain} onClick={async () => { if (await act.run("hire", { ...payload, rounds: quote.rounds, roundSeconds: quote.roundSeconds, dailyCapSeconds: quote.dailyCapSeconds, endsAt: quote.endsAt, rateMinorPerHour: quote.rateMinorPerHour }, "Hire approved and queued")) onDone(); }}>Approve hire</Button>
             : <Notice tone="warn" action={<Button size="sm" onClick={() => go("billing")}>Top up</Button>}>Not enough work credits.</Notice>}
         </div>
       )}
