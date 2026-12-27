@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-Sitemap: https://james-denning-james-projects-57651351.vercel.app/sitemap.xml
+Sitemap: https://james-denning.com.ng/sitemap.xml
