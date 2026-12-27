@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
 import { newRequestId } from "../../data/client";
 import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
@@ -11,8 +11,69 @@ import { LaunchCards } from "./LaunchCards";
 import { describeControlPrompt, isBuildButtonMessage, LAUNCH_CARD_TOOLS } from "./launch-cards";
 
 const TERMINAL = ["completed", "partially_completed", "failed", "cancelled"];
+type Job = { status: string; activity?: string[] };
 type Attachment = { key: string; name: string; state: "uploading" | "ready" | "failed"; id?: string; note?: string };
 type Outgoing = { requestId: string; text: string; answerTo?: string; attachments: string[]; alongside?: boolean; executionMode?: "ask" | "plan" | "execute" };
+
+function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
+  jobId: string;
+  job: Job;
+  active: boolean;
+  onStop: () => void;
+  onCheckAgain: () => void;
+}) {
+  const failed = job.status === "failed";
+  const unknown = job.status === "unknown";
+  const kind = failed ? "failed" : unknown ? "warn" : active ? "active" : "idle";
+  const activity = job.activity ?? [];
+  return (
+    <div className="jd-job-card" data-kind={kind} role="status" aria-label={`JD run: ${humanise(job.status)}`}>
+      {active && <span className="jd-job-progress" aria-hidden="true" />}
+      <div className="flex flex-wrap items-center gap-2">
+        <Status value={job.status} />
+        <span className="rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-muted" title={`Run ID ${jobId}`}>
+          {jobId.slice(0, 12)}
+        </span>
+        {active && <span className="hidden text-xs text-muted sm:inline">Working in the background</span>}
+        {active && <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={onStop}>Stop</Button>}
+        {unknown && <Button size="sm" className="ml-auto" onClick={onCheckAgain}>Check again</Button>}
+      </div>
+      {active && (
+        <div className="mt-3 space-y-2.5">
+          {activity.length > 0 && (
+            <ul className="space-y-1 text-xs text-muted">
+              {activity.map((line, index) => (
+                <li key={`${index}-${line}`} className="flex items-start gap-2">
+                  <span
+                    className={cn("mt-1.5 size-1.5 shrink-0 rounded-full bg-accent", index === activity.length - 1 && "jd-job-dot-pulse")}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 break-words">{line}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="space-y-1.5" aria-hidden="true">
+            <div className="jd-job-skeleton h-2.5 w-4/5 rounded-full" />
+            <div className="jd-job-skeleton h-2.5 w-3/5 rounded-full" />
+          </div>
+        </div>
+      )}
+      {failed && (
+        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-bad/15 bg-surface/75 px-3 py-2.5 text-xs leading-relaxed text-muted">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-bad" aria-hidden="true" />
+          <p>The run failed. Nothing is assumed to have happened; retry the prompt as a new request.</p>
+        </div>
+      )}
+      {unknown && (
+        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-warn/20 bg-surface/75 px-3 py-2.5 text-xs leading-relaxed text-muted">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+          <p>We couldn’t confirm this run. Check again without resending your prompt.</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ChatPanel({ conversationId, onConversation, scope = "workspace", scopeId, suggestions, initialPrompt }:
   { conversationId?: string; onConversation: (id: string) => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string }) {
@@ -20,7 +81,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   const act = useAction();
   const [messages, setMessages] = useState<any[]>([]);
   const [loadError, setLoadError] = useState<string>();
-  const [jobs, setJobs] = useState<Record<string, { status: string; activity?: string[] }>>({});
+  const [jobs, setJobs] = useState<Record<string, Job>>({});
   const [queue, setQueue] = useState<Outgoing[]>([]);
   const [paused, setPaused] = useState(false);
   const [draft, setDraft] = useState(initialPrompt ?? "");
@@ -193,6 +254,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   const toolHits = mention ? (tools.data?.items ?? []).filter((c: any) => c.status === "connected" && c.name.toLowerCase().startsWith(mention[1].toLowerCase())) : [];
 
   const report = (m: any) => textPdf("jd-report.pdf", "JD report", `${preview ? "DESIGN PREVIEW - SAMPLE CONTENT\n\n" : ""}${m.text ?? ""}`);
+  const pendingJobs = Object.entries(jobs).filter(([, j]) => j.status !== "completed");
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -244,18 +306,20 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
               </div>
             </article>
           ))}
-          {Object.entries(jobs).filter(([, j]) => j.status !== "completed").map(([jobId, j]) => (
-            <div key={jobId} className="rounded-2xl border border-line p-3 text-sm" role="status">
-              <div className="flex flex-wrap items-center gap-2">
-                <Status value={j.status} />
-                <span className="font-mono text-[11px] text-muted">{jobId.slice(0, 12)}</span>
-                {active.includes(jobId) && <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>}
-                {j.status === "unknown" && <Button size="sm" className="ml-auto" onClick={() => setJobs((x) => ({ ...x, [jobId]: { status: "queued" } }))}>Check again</Button>}
-              </div>
-              {active.includes(jobId) && <><ul className="mt-2 space-y-0.5 text-xs text-muted">{j.activity?.map((a) => <li key={a}>· {a}</li>)}</ul><div className="mt-2 space-y-1.5"><div className="blink h-2.5 w-4/5 rounded bg-sunken" /><div className="blink h-2.5 w-3/5 rounded bg-sunken" /></div></>}
-              {j.status === "failed" && <p className="mt-1 text-xs text-muted">The run failed. Nothing is assumed to have happened; retry the prompt as a new request.</p>}
+          {pendingJobs.length > 0 && (
+            <div className="space-y-3">
+              {pendingJobs.map(([jobId, j]) => (
+                <ChatJobCard
+                  key={jobId}
+                  jobId={jobId}
+                  job={j}
+                  active={active.includes(jobId)}
+                  onStop={() => setStopping(jobId)}
+                  onCheckAgain={() => setJobs((x) => ({ ...x, [jobId]: { status: "queued" } }))}
+                />
+              ))}
             </div>
-          ))}
+          )}
           {queue.map((o) => (
             <div key={o.requestId} className="ml-auto flex max-w-[85%] items-start gap-2 rounded-2xl border border-dashed border-line px-3 py-2 text-sm">
               <div className="min-w-0"><p className="truncate">{o.text}</p><p className="text-[11px] text-muted">{sendError === o.text ? "Not confirmed" : act.busy ? "Sending…" : "Waiting in queue"}</p></div>
@@ -293,7 +357,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
             <div role="radiogroup" aria-label="Execution mode" className="ml-1 flex rounded-full bg-sunken p-0.5 text-xs">
               {["ask", "plan", "execute"].map((m) => <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("rounded-full px-2.5 py-1 capitalize", mode === m ? "bg-surface font-semibold shadow-sm" : "text-muted")}>{m}</button>)}
             </div>
-            <select aria-label="Response style" value={style} onChange={(e) => setStyle(e.target.value)} className="rounded-full bg-transparent px-1 text-xs text-muted">
+            <select aria-label="Response style" title="Response style" value={style} onChange={(e) => setStyle(e.target.value)} className="h-8 cursor-pointer rounded-full border border-line bg-surface py-0 pl-3 pr-7 text-xs font-medium text-muted transition hover:border-ink/20 hover:bg-sunken hover:text-ink">
               <option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option>
             </select>
             <div className="ml-auto flex items-center gap-1">

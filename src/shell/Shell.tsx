@@ -65,7 +65,7 @@ export function Shell({ allowed }: { allowed: boolean }) {
       <div className="p-3">
         <div className="mb-3 flex items-center gap-2 px-2 pt-1 font-semibold"><span className="grid size-7 place-items-center rounded-lg bg-ink font-display text-lg italic text-bg">J</span>JAMES-DENNING</div>
         <label className="sr-only" htmlFor="ws">Workspace</label>
-        <select id="ws" className="w-full rounded-lg border border-line bg-bg px-2 py-2 text-sm text-ink" value={app.workspace.id}
+        <select id="ws" className="w-full cursor-pointer rounded-lg border border-line bg-bg py-2 pl-2.5 pr-8 text-sm font-medium text-ink transition hover:border-ink/20" value={app.workspace.id}
           onChange={(e) => e.target.value === "_new" ? go("org-create") : app.switchWorkspace(e.target.value)}>
           {app.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           {(role === "admin" || role === "owner") && <option value="_new">Register another organisation…</option>}
@@ -107,7 +107,7 @@ export function Shell({ allowed }: { allowed: boolean }) {
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-warn-soft px-3 py-1 text-xs text-warn">
             <span className="flex items-center gap-1.5 font-semibold"><FlaskConical size={13} />Design preview — sample data, nothing is sent or charged</span>
             <label className="flex items-center gap-1">View as
-              <select className="rounded border border-warn/30 bg-surface px-1 text-ink" value={role} onChange={(e) => app.setRole?.(e.target.value as Role)}><option value="admin">Admin</option><option value="owner">Owner</option><option value="manager">Manager</option></select>
+              <select className="ml-1 cursor-pointer rounded-md border border-warn/30 bg-surface py-0.5 pl-1.5 pr-6 text-ink transition hover:border-warn/60" value={role} onChange={(e) => app.setRole?.(e.target.value as Role)}><option value="admin">Admin</option><option value="owner">Owner</option><option value="manager">Manager</option></select>
             </label>
           </div>
         )}
