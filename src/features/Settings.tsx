@@ -3,6 +3,7 @@ import { useAction, useApp, useQuery } from "../data/context";
 import { SUPABASE_URL } from "../data/client";
 import { INDUSTRY_PRESETS } from "../config/catalogues";
 import { Button, Card, Field, Form, Load, Notice, Page, Tabs, Toggle, UncertainBanner, humanise } from "../ui/kit";
+import { Select } from "../ui/Select";
 import { Connectors } from "./Connectors";
 
 export function SettingsView() {
@@ -33,7 +34,7 @@ function Editor({ tab, initial, reload, editable }: { tab: string; initial: any;
       {tab === "workspace" && (
         <Card title="Workspace profile">
           <div className="space-y-3">
-            <Field label="Organisation type"><select className="field" value={s.industry} onChange={(e) => set({ ...s, industry: e.target.value })}>{INDUSTRY_PRESETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+            <Field label="Organisation type"><Select aria-label="Organisation type" value={s.industry} onChange={(value) => set({ ...s, industry: value })} options={INDUSTRY_PRESETS.map(([k, l]) => ({ value: k, label: l }))} /></Field>
             <p className="text-sm font-medium">Optional modules</p>
             {Object.entries(s.modules ?? {}).map(([k, on]) => <div key={k} className="flex items-center justify-between text-sm"><span>{humanise(k)}</span><Toggle label={humanise(k)} checked={!!on} onChange={(v) => set({ ...s, modules: { ...s.modules, [k]: v } })} /></div>)}
             <Button variant="primary" busy={act.busy} onClick={() => save(pick("industry", "modules"))}>Save profile</Button>

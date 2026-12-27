@@ -3,6 +3,7 @@ import { Ban, Download, Pencil, Plus, Table2, Trash2, Upload, X } from "lucide-r
 import { useAction, useApp, useQuery } from "../../data/context";
 import { CLOUD_LIMITS, CLOUD_PLANS, COLUMN_TYPES } from "../../config/catalogues";
 import { Button, Card, Confirm, Empty, Field, Form, IconButton, Load, Meter, Modal, Notice, Table, UncertainBanner, download, humanise, toCsv, when, type FieldSpec } from "../../ui/kit";
+import { Select } from "../../ui/Select";
 import { parseCsv } from "../../utils/csv";
 import { cn } from "../../utils/cn";
 
@@ -120,7 +121,7 @@ export function Cloud({ businessId, businessName }: { businessId: string; busine
             <Modal title="Map CSV columns" onClose={() => setImporting(undefined)}>
               <p className="text-sm text-muted">{importing.data.length} rows found. {table.id === "contacts" && "Contacts are de-duplicated by email or phone."}</p>
               {importing.head.map((h, i) => (
-                <Field key={i} label={`${h} → column`}><select className="field" value={importing.map[i]} onChange={(e) => setImporting({ ...importing, map: importing.map.map((m, j) => (j === i ? e.target.value : m)) })}><option value="">Skip</option>{table.columns.map((c: any) => <option key={c.name} value={c.name}>{humanise(c.name)}</option>)}</select></Field>
+                <Field key={i} label={`${h} → column`}><Select aria-label={`${h} → column`} value={importing.map[i] ?? ""} onChange={(value) => setImporting({ ...importing, map: importing.map.map((m, j) => (j === i ? value : m)) })} options={[{ value: "", label: "Skip" }, ...table.columns.map((c: any) => ({ value: c.name, label: humanise(c.name) }))]} /></Field>
               ))}
               <Button variant="primary" busy={act.busy} disabled={act.uncertain || !importing.map.some(Boolean)} onClick={async () => {
                 const mapped = importing.data.map((r) => Object.fromEntries(importing.map.flatMap((col, i) => (col && r[i] !== "" && r[i] !== undefined ? [[col, r[i]]] : []))));
@@ -148,7 +149,7 @@ function NewTable({ onClose, onSave, busy }: { onClose: () => void; onSave: (n: 
         {cols.map((c, i) => (
           <div key={i} className="flex gap-2">
             <input className="field" required aria-label={`Column ${i + 1} name`} placeholder="Column name" value={c.name} onChange={(e) => set(i, { name: e.target.value })} />
-            <select className="field max-w-36" aria-label={`Column ${i + 1} type`} value={c.type} onChange={(e) => set(i, { type: e.target.value })}>{COLUMN_TYPES.map((t) => <option key={t} value={t}>{t === "boolean" ? "Yes / no" : humanise(t)}</option>)}</select>
+            <Select className="w-36 shrink-0" aria-label={`Column ${i + 1} type`} value={c.type} onChange={(value) => set(i, { type: value })} options={COLUMN_TYPES.map((t) => ({ value: t, label: t === "boolean" ? "Yes / no" : humanise(t) }))} />
             <IconButton icon={X} label="Remove column" disabled={cols.length === 1} onClick={() => setCols(cols.filter((_, j) => j !== i))} />
           </div>
         ))}

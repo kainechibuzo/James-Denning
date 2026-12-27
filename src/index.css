@@ -3,7 +3,6 @@
 /* Theme tokens. Change a value here and the whole product follows. */
 :root {
   color-scheme: light;
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666a70' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --bg: #f4f2ec;
   --surface: #fffefb;
   --sunken: #ebe8df;
@@ -27,7 +26,6 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23989da4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --bg: #101214;
   --surface: #181b1e;
   --sunken: #212529;
@@ -139,26 +137,22 @@ button:disabled { cursor: not-allowed; }
   font-size: 14px;
 }
 .field::placeholder { color: var(--muted); opacity: .7; }
-select,
-select.field {
-  color-scheme: inherit;
-  -webkit-appearance: none;
-  appearance: none;
-  background-image: var(--select-chevron);
-  background-repeat: no-repeat;
-  background-position: right 0.7rem center;
-  background-size: 0.8rem 0.8rem;
-  cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
-}
-select.field { padding-right: 2.25rem; }
-select option,
-select optgroup {
-  background-color: var(--surface);
+.jd-select-menu {
+  position: fixed;
+  z-index: 80;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--ink);
+  padding: 4px;
+  box-shadow: 0 18px 42px -18px color-mix(in srgb, var(--ink) 38%, transparent), 0 3px 8px color-mix(in srgb, var(--ink) 8%, transparent);
+  animation: jd-select-menu-in 140ms cubic-bezier(.2, .7, .2, 1) both;
 }
-select.field:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ink) 22%, var(--line)); }
-select:disabled { cursor: not-allowed; opacity: .55; }
+@keyframes jd-select-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
 .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

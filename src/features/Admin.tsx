@@ -3,6 +3,7 @@ import { Download, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
 import { PERMISSIONS, type RouteId } from "../config/access";
 import { Button, Card, Confirm, Empty, Field, Load, Page, Stat, Status, Table, Toggle, UncertainBanner, download, humanise, toCsv, when } from "../ui/kit";
+import { Select } from "../ui/Select";
 
 export function AdminDashboard() {
   const { go, workspace } = useApp();
@@ -36,8 +37,8 @@ export function MailLogs() {
     <Page eyebrow="Delivery" title="Email logs" wide>
       <div className="flex flex-wrap gap-2">
         <input className="field max-w-56" placeholder="Search recipient, subject, batch" aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select className="field w-36" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option><option value="sent">Sent</option><option value="failed">Failed</option></select>
-        <select className="field w-36" aria-label="Age" value={age} onChange={(e) => setAge(Number(e.target.value))}><option value={0}>Any age</option><option value={1}>Last day</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>
+        <Select className="w-36" aria-label="Status" value={status} onChange={setStatus} options={[{ value: "", label: "All statuses" }, { value: "sent", label: "Sent" }, { value: "failed", label: "Failed" }]} />
+        <Select className="w-36" aria-label="Age" value={String(age)} onChange={(value) => setAge(Number(value))} options={[{ value: "0", label: "Any age" }, { value: "1", label: "Last day" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }]} />
         {picked.length > 0 && <Button variant="danger" icon={Trash2} onClick={() => setConfirm({ payload: { ids: picked }, text: `Delete ${picked.length} log(s)?` })}>Delete {picked.length}</Button>}
         <span className="ml-auto flex items-center gap-2 text-sm">Older than<input className="field w-20" type="number" min={1} aria-label="Days" value={purge} onChange={(e) => setPurge(Number(e.target.value))} />days<Button variant="danger" onClick={() => setConfirm({ payload: { olderThanDays: purge }, text: `Purge logs older than ${purge} days?` })}>Purge</Button></span>
       </div>
@@ -85,8 +86,8 @@ function NotifyForm({ initial, reload }: { initial: any; reload: () => void }) {
       <Card title="Scheduled digest" hint={s.lastSent ? `Last sent ${when(s.lastSent)}` : "Never sent"}>
         <div className="space-y-3">
           {toggle("digest", "Enabled")}{input("recipient", "Recipient", "email")}{input("hour", "Hour (UTC, 0–23)", "number")}
-          <Field label="Frequency"><select className="field" value={s.frequency} onChange={(e) => set({ ...s, frequency: e.target.value })}><option value="daily">Daily</option><option value="weekly">Weekly</option></select></Field>
-          {s.frequency === "weekly" && <Field label="Day of week"><select className="field" value={s.day} onChange={(e) => set({ ...s, day: e.target.value })}>{["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((d) => <option key={d} value={d}>{humanise(d)}</option>)}</select></Field>}
+          <Field label="Frequency"><Select aria-label="Frequency" value={s.frequency} onChange={(value) => set({ ...s, frequency: value })} options={[{ value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }]} /></Field>
+          {s.frequency === "weekly" && <Field label="Day of week"><Select aria-label="Day of week" value={s.day} onChange={(value) => set({ ...s, day: value })} options={["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((d) => ({ value: d, label: humanise(d) }))} /></Field>}
           {toggle("logins", "Include logins")}{toggle("staff", "Include staff and role changes")}{toggle("settings", "Include settings changes")}
           <Button onClick={() => act.run("notificationsTest", { digest: true }, "Digest triggered")}>Trigger now</Button>
         </div>
@@ -138,7 +139,9 @@ export function AuditLog() {
         const items = d.items.filter((a: any) =>
           (!f.search || JSON.stringify(a).toLowerCase().includes(f.search.toLowerCase())) && (!f.action || a.action === f.action) && (!f.entity || a.entity === f.entity) && (!f.actor || a.actor === f.actor) &&
           (!f.from || a.at.slice(0, 10) >= f.from) && (!f.to || a.at.slice(0, 10) <= f.to));
-        const select = (k: "action" | "entity" | "actor", label: string) => <select className="field w-40" aria-label={label} value={f[k]} onChange={(e) => change({ [k]: e.target.value })}><option value="">{label}: all</option>{[...new Set<string>(d.items.map((a: any) => a[k]))].map((v) => <option key={v}>{v}</option>)}</select>;
+        const select = (k: "action" | "entity" | "actor", label: string) => (
+          <Select className="w-40" aria-label={label} value={f[k]} onChange={(value) => change({ [k]: value })} options={[{ value: "", label: `${label}: all` }, ...[...new Set<string>(d.items.map((a: any) => a[k]))].map((v) => ({ value: v, label: v }))]} />
+        );
         return (
           <>
             <div className="flex flex-wrap gap-2">

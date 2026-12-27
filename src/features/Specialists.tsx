@@ -3,6 +3,7 @@ import { FileDown, MessageSquare, Pause, Play, Plus, Square, UserPlus } from "lu
 import { useAction, useApp, useQuery } from "../data/context";
 import { CADENCES, SPECIALISTS, roleName } from "../config/catalogues";
 import { Button, Card, Confirm, Empty, Field, Form, Load, Modal, Notice, Page, StateRail, Status, Tabs, UncertainBanner, when } from "../ui/kit";
+import { Select } from "../ui/Select";
 import { textPdf } from "../utils/pdf";
 
 export function Specialists() {
@@ -103,8 +104,8 @@ function Hire({ role, onClose, onDone }: { role: string; onClose: () => void; on
       <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); const r = await act.run("hireQuote", payload); if (r) setQuote(r); }}>
         <Field label="Brief" hint="Describe what you need the specialist to do (20-2,000 characters)"><textarea className="field" rows={3} required value={v.brief} onChange={(e) => change({ brief: e.target.value })} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Cadence" hint={isContinuous && !preview ? "Continuous hiring generates a work plan and runs back-to-back" : undefined}><select className="field" value={v.cadence} onChange={(e) => change({ cadence: e.target.value })}>{CADENCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-          <Field label="Business scope" hint="Which business this work applies to"><select className="field" value={v.businessId} onChange={(e) => change({ businessId: e.target.value })}><option value="">Whole workspace</option>{biz.data?.items.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Cadence" hint={isContinuous && !preview ? "Continuous hiring generates a work plan and runs back-to-back" : undefined}><Select aria-label="Cadence" value={v.cadence} onChange={(value) => change({ cadence: value })} options={CADENCES.map(([k, l]) => ({ value: k, label: l }))} /></Field>
+          <Field label="Business scope" hint="Which business this work applies to"><Select aria-label="Business scope" value={v.businessId} onChange={(value) => change({ businessId: value })} options={[{ value: "", label: "Whole workspace" }, ...(biz.data?.items ?? []).map((b: any) => ({ value: b.id, label: b.name }))]} /></Field>
           {v.cadence !== "once" && <>
             <Field label="Reports per day (cap)" hint="Maximum reports per day (1-4)"><input className="field" type="number" min={1} max={4} value={v.cap} onChange={(e) => change({ cap: Math.max(1, Number(e.target.value)) })} /></Field>
             <Field label="Duration (days)" hint="How long the hire runs (1-90 days)"><input className="field" type="number" min={1} max={90} value={v.days} onChange={(e) => change({ days: Math.max(1, Number(e.target.value)) })} /></Field>

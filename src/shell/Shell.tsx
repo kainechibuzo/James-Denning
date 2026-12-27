@@ -3,6 +3,7 @@ import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CreditCard, F
 import { useApp, useAction, useQuery } from "../data/context";
 import { routeAllowed, type Role, type RouteId } from "../config/access";
 import { Button, Empty, Form, IconButton, Modal, when } from "../ui/kit";
+import { Select } from "../ui/Select";
 import { cn } from "../utils/cn";
 
 const named = <T extends Record<string, any>>(load: () => Promise<T>, key: keyof T) => lazy(() => load().then((m) => ({ default: m[key] })));
@@ -65,11 +66,13 @@ export function Shell({ allowed }: { allowed: boolean }) {
       <div className="p-3">
         <div className="mb-3 flex items-center gap-2 px-2 pt-1 font-semibold"><span className="grid size-7 place-items-center rounded-lg bg-ink font-display text-lg italic text-bg">J</span>JAMES-DENNING</div>
         <label className="sr-only" htmlFor="ws">Workspace</label>
-        <select id="ws" className="w-full cursor-pointer rounded-lg border border-line bg-bg py-2 pl-2.5 pr-8 text-sm font-medium text-ink transition hover:border-ink/20" value={app.workspace.id}
-          onChange={(e) => e.target.value === "_new" ? go("org-create") : app.switchWorkspace(e.target.value)}>
-          {app.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          {(role === "admin" || role === "owner") && <option value="_new">Register another organisation…</option>}
-        </select>
+        <Select id="ws" className="w-full" variant="plain" value={app.workspace.id}
+          onChange={(value) => value === "_new" ? go("org-create") : app.switchWorkspace(value)}
+          triggerClassName="w-full rounded-lg border border-line bg-bg py-2 pl-2.5 pr-2 text-sm font-medium text-ink transition hover:border-ink/20"
+          options={[
+            ...app.workspaces.map((w) => ({ value: w.id, label: w.name })),
+            ...(role === "admin" || role === "owner" ? [{ value: "_new", label: "Register another organisation…" }] : []),
+          ]} />
         {app.workspace.plan && <p className="mt-1 px-2 font-mono text-[10px] uppercase tracking-wider text-muted">{app.workspace.plan}</p>}
       </div>
       <nav aria-label="Main" className="scroll-thin flex-1 overflow-y-auto px-3 pb-3">
@@ -106,9 +109,9 @@ export function Shell({ allowed }: { allowed: boolean }) {
         {app.preview && (
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-warn-soft px-3 py-1 text-xs text-warn">
             <span className="flex items-center gap-1.5 font-semibold"><FlaskConical size={13} />Design preview — sample data, nothing is sent or charged</span>
-            <label className="flex items-center gap-1">View as
-              <select className="ml-1 cursor-pointer rounded-md border border-warn/30 bg-surface py-0.5 pl-1.5 pr-6 text-ink transition hover:border-warn/60" value={role} onChange={(e) => app.setRole?.(e.target.value as Role)}><option value="admin">Admin</option><option value="owner">Owner</option><option value="manager">Manager</option></select>
-            </label>
+            <span className="flex items-center gap-1">View as
+              <Select aria-label="View as" variant="plain" triggerClassName="ml-1 rounded-md border border-warn/30 bg-surface py-0.5 pl-1.5 pr-1.5 text-ink transition hover:border-warn/60" value={role} onChange={(value) => app.setRole?.(value as Role)} options={[{ value: "admin", label: "Admin" }, { value: "owner", label: "Owner" }, { value: "manager", label: "Manager" }]} />
+            </span>
           </div>
         )}
         <header className="flex h-13 shrink-0 items-center gap-2 border-b border-line px-3">

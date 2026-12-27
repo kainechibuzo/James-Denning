@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOf
 import { useAction, useApp, useQuery } from "../../data/context";
 import { newRequestId } from "../../data/client";
 import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
+import { Select } from "../../ui/Select";
 import { textPdf } from "../../utils/pdf";
 import { cn } from "../../utils/cn";
 import { Blocks, VisualWorkspace } from "./Blocks";
@@ -357,9 +358,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
             <div role="radiogroup" aria-label="Execution mode" className="ml-1 flex rounded-full bg-sunken p-0.5 text-xs">
               {["ask", "plan", "execute"].map((m) => <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("rounded-full px-2.5 py-1 capitalize", mode === m ? "bg-surface font-semibold shadow-sm" : "text-muted")}>{m}</button>)}
             </div>
-            <select aria-label="Response style" title="Response style" value={style} onChange={(e) => setStyle(e.target.value)} className="h-8 cursor-pointer rounded-full border border-line bg-surface py-0 pl-3 pr-7 text-xs font-medium text-muted transition hover:border-ink/20 hover:bg-sunken hover:text-ink">
-              <option value="concise">Concise</option><option value="balanced">Balanced</option><option value="detailed">Detailed</option>
-            </select>
+            <Select aria-label="Response style" title="Response style" value={style} onChange={setStyle} variant="plain" triggerClassName="h-8 gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-muted transition hover:border-ink/20 hover:bg-sunken hover:text-ink" options={[{ value: "concise", label: "Concise" }, { value: "balanced", label: "Balanced" }, { value: "detailed", label: "Detailed" }]} />
             <div className="ml-auto flex items-center gap-1">
               <IconButton icon={paused ? Play : Pause} label={paused ? "Resume queue" : "Pause queue"} className={paused ? "bg-warn-soft text-warn" : ""} onClick={() => setPaused(!paused)} />
               {active.length > 0 && draft.trim() && <Button size="sm" onClick={() => send(true)}>Send alongside</Button>}

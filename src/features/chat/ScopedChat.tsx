@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { useQuery } from "../../data/context";
 import { Button } from "../../ui/kit";
+import { Select } from "../../ui/Select";
 import { ChatPanel } from "./ChatPanel";
 
 /** Chat limited to one project or business, with its own conversation picker. */
@@ -15,10 +16,7 @@ export function ScopedChat({ scope, scopeId, suggestions }: { scope: "project" |
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 px-3 pt-2">
-        <select className="field max-w-xs" aria-label="Conversation" value={current ?? ""} onChange={(e) => open(e.target.value || null)}>
-          <option value="">New conversation</option>
-          {items.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-        </select>
+        <Select className="w-full max-w-xs min-w-0" aria-label="Conversation" value={current ?? ""} onChange={(value) => open(value || null)} options={[{ value: "", label: "New conversation" }, ...items.map((c) => ({ value: c.id, label: c.title }))]} />
         <Button size="sm" icon={Plus} onClick={() => open(null)}>New</Button>
         {list.error && <span className="text-xs text-bad">{list.error.message}</span>}
       </div>

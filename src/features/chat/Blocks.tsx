@@ -4,6 +4,7 @@ import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, FileCh
 import { useAction, useApp } from "../../data/context";
 import { roleName } from "../../config/catalogues";
 import { Button, Notice, Status, StateRail, UncertainBanner, humanise, when } from "../../ui/kit";
+import { Select } from "../../ui/Select";
 import { cn } from "../../utils/cn";
 import { RichText } from "./RichText";
 
@@ -51,7 +52,7 @@ function Choice({ b, done, busy, onAnswer }: { b: any; done: boolean; busy: bool
     <fieldset className="rounded-2xl border border-line bg-surface p-3" disabled={done || busy}>
       <legend className="px-1 text-sm font-semibold">{str(b.prompt ?? b.title, 300)}{b.multiple && <span className="font-normal text-muted"> · pick any</span>}</legend>
       {b.style === "select" ? (
-        <select className="field" aria-label={str(b.prompt, 100)} value={sel[0] ?? ""} onChange={(e) => setSel(e.target.value ? [e.target.value] : [])}><option value="">Choose…</option>{opts.map((o) => <option key={o.value} value={o.value}>{str(o.title, 120)}</option>)}</select>
+        <Select aria-label={str(b.prompt, 100)} value={sel[0] ?? ""} onChange={(value) => setSel(value ? [value] : [])} disabled={done || busy} options={[{ value: "", label: "Choose…" }, ...opts.map((o) => ({ value: String(o.value ?? ""), label: str(o.title, 120) }))]} />
       ) : (
         <div className={cn("grid gap-2", opts.length > 2 && "md:grid-cols-3")}>
           {opts.map((o) => {
@@ -83,19 +84,28 @@ function Choice({ b, done, busy, onAnswer }: { b: any; done: boolean; busy: bool
 
 function FormBlock({ b, done, busy, onAnswer }: { b: any; done: boolean; busy: boolean; onAnswer: Answer }) {
   const [v, set] = useDraft<Record<string, string>>(b.id, {});
+  const [error, setError] = useState("");
   const fields = list(b.fields, 20);
+  const submit = () => {
+    if (fields.some((f) => f.required && !v[f.name])) { setError("Fill in the required fields before submitting."); return; }
+    setError("");
+    onAnswer(b.id, fields.filter((f) => v[f.name]).map((f) => `${str(f.label, 100)}: ${v[f.name]}`).join("\n") || "No details provided");
+  };
   return (
-    <form className="rounded-2xl border border-line bg-surface p-4" onSubmit={(e) => { e.preventDefault(); onAnswer(b.id, fields.filter((f) => v[f.name]).map((f) => `${str(f.label, 100)}: ${v[f.name]}`).join("\n") || "No details provided"); }}>
+    <form className="rounded-2xl border border-line bg-surface p-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <fieldset disabled={done || busy} className="space-y-2">
         <legend className="mb-2 font-semibold">{str(b.title, 200)}</legend>
         {fields.map((f) => {
-          const common = { className: "field", required: !!f.required, value: v[f.name] ?? "", onChange: (e: React.ChangeEvent<any>) => set({ ...v, [f.name]: e.target.value }) };
+          const common = { className: "field", required: !!f.required, value: v[f.name] ?? "", onChange: (e: React.ChangeEvent<any>) => { set({ ...v, [f.name]: e.target.value }); setError(""); } };
           return (
             <label key={str(f.name)} className="block text-sm"><span className="mb-1 block">{str(f.label, 100)}{f.required && <span className="text-ink"> *</span>}</span>
-              {f.type === "textarea" ? <textarea rows={2} {...common} /> : f.type === "select" ? <select {...common}><option value="">Choose…</option>{list(f.options).map((o) => <option key={str(o)}>{str(o)}</option>)}</select> : <input type={f.type === "number" ? "number" : "text"} {...common} />}
+              {f.type === "textarea" ? <textarea rows={2} {...common} />
+                : f.type === "select" ? <Select className="w-full" aria-label={str(f.label, 100)} value={v[f.name] ?? ""} onChange={(value) => { set({ ...v, [f.name]: value }); setError(""); }} disabled={done || busy} options={[{ value: "", label: "Choose…" }, ...list(f.options).map((o) => ({ value: str(o), label: str(o) }))]} />
+                : <input type={f.type === "number" ? "number" : "text"} {...common} />}
             </label>
           );
         })}
+        {error && <p role="alert" className="text-xs text-bad">{error}</p>}
         {done ? <p className="flex items-center gap-1 text-xs text-ok"><Check size={13} />Submitted</p> : <Button type="submit" variant="dark" disabled={busy}>Submit</Button>}
       </fieldset>
     </form>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Plug } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
 import { Button, Card, Confirm, Empty, Field, Form, Load, Modal, Notice, Status, UncertainBanner, humanise, when } from "../ui/kit";
+import { Select } from "../ui/Select";
 
 const GUIDE: Record<string, string> = {
   "API key": "Create a restricted key with the provider. It is encrypted server-side and never returned to the browser.",
@@ -41,13 +42,15 @@ export function Connectors() {
       <Load q={q}>{(d: any) => {
         const items = d.items.filter((c: any) => c.name.toLowerCase().includes(search.toLowerCase()) && (!area || c.area === area) && (!setup || c.setup === setup)).sort((a: any, b: any) => String(a[sort]).localeCompare(String(b[sort])));
         const c = d.items.find((x: any) => x.id === open);
-        const sel = (label: string, value: string, set: (v: string) => void, key: string) => <select className="field w-44" aria-label={label} value={value} onChange={(e) => set(e.target.value)}><option value="">{label}: all</option>{[...new Set<string>(d.items.map((x: any) => x[key]))].map((v) => <option key={v}>{v}</option>)}</select>;
+        const sel = (label: string, value: string, set: (v: string) => void, key: string) => (
+          <Select className="w-44" aria-label={label} value={value} onChange={set} options={[{ value: "", label: `${label}: all` }, ...[...new Set<string>(d.items.map((x: any) => x[key]))].map((v) => ({ value: v, label: v }))]} />
+        );
         return (
           <>
             <div className="flex flex-wrap gap-2">
               <input className="field max-w-52" placeholder="Search services" aria-label="Search services" value={search} onChange={(e) => setSearch(e.target.value)} />
               {sel("Area", area, setArea, "area")}{sel("Setup", setup, setSetup, "setup")}
-              <select className="field w-36" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="name">Sort: name</option><option value="area">Sort: area</option><option value="status">Sort: status</option></select>
+              <Select className="w-36" aria-label="Sort" value={sort} onChange={setSort} options={[{ value: "name", label: "Sort: name" }, { value: "area", label: "Sort: area" }, { value: "status", label: "Sort: status" }]} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((x: any) => (
@@ -69,7 +72,7 @@ export function Connectors() {
                     onSubmit={async (v) => { if (v.url && !/^https:\/\//i.test(v.url)) v.url = ""; const r = await run("connectorConnect", { id: c.id, providerId: c.providerId, ...v }); if (r?.authorization_url?.startsWith("https://")) location.assign(r.authorization_url); }} />
                 )) : (
                   <>
-                    <Field label="Permission grant"><select className="field" value={grant.level} onChange={(e) => setGrant({ ...grant, level: e.target.value })}>{["read_only", "read_write", ...(role === "owner" || role === "admin" ? ["full_control"] : [])].map((l) => <option key={l} value={l} disabled={l === "full_control" && role !== "owner" && role !== "admin"}>{humanise(l)}{l === "full_control" && role !== "owner" && role !== "admin" ? " (owner/admin only)" : ""}</option>)}</select></Field>
+                    <Field label="Permission grant"><Select aria-label="Permission grant" value={grant.level} onChange={(value) => setGrant({ ...grant, level: value })} options={["read_only", "read_write", ...(role === "owner" || role === "admin" ? ["full_control"] : [])].map((l) => ({ value: l, label: `${humanise(l)}${l === "full_control" && role !== "owner" && role !== "admin" ? " (owner/admin only)" : ""}`, disabled: l === "full_control" && role !== "owner" && role !== "admin" }))} /></Field>
                     <Field label="Expires (optional)"><input type="date" className="field" min={new Date().toISOString().slice(0, 10)} value={grant.expires} onChange={(e) => setGrant({ ...grant, expires: e.target.value })} /></Field>
                     <div className="flex gap-2"><Button variant="primary" busy={act.busy} onClick={() => run("connectorGrant", { id: c.id, ...grant }, "Grant saved")}>Save grant</Button><Button onClick={() => run("connectorRevoke", { id: c.id, serverId: c.id }, "Revoked")}>Revoke</Button><Button variant="danger" onClick={() => setDisconnect(c)}>Disconnect</Button></div>
                   </>

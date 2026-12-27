@@ -3,6 +3,7 @@ import { Download, Plus, RefreshCw } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
 import { DEPARTMENTS, PRIORITIES, SPECIALISTS, roleName } from "../config/catalogues";
 import { Button, Card, Confirm, Field, Form, Load, Modal, Notice, Page, Stat, Status, Table, Tabs, UncertainBanner, download, humanise, naira, when, type FieldSpec } from "../ui/kit";
+import { Select } from "../ui/Select";
 import { cn } from "../utils/cn";
 import { Hiring } from "./Hiring";
 
@@ -87,7 +88,7 @@ function Tasks() {
               <Modal title={t.title} drawer onClose={() => setOpen(undefined)}>
                 <Status value={t.status} />
                 <p className="text-sm text-muted">{t.department} · {t.priority} · due {when(t.due)}</p>
-                <Field label="Assignee"><select className="field" value={t.assignee} onChange={(e) => move("taskAssign", { id: t.id, assignee: e.target.value })}><option value="">Unassigned</option>{d.members.map((m: string) => <option key={m}>{m}</option>)}</select></Field>
+                <Field label="Assignee"><Select aria-label="Assignee" value={t.assignee ?? ""} onChange={(value) => move("taskAssign", { id: t.id, assignee: value })} options={[{ value: "", label: "Unassigned" }, ...d.members.map((m: string) => ({ value: m, label: m }))]} /></Field>
                 <div className="flex flex-wrap gap-2">
                   {!t.assignee && <Button onClick={() => move("taskAssign", { id: t.id, assignee: null })}>Auto-assign</Button>}
                   {(NEXT[t.status] ?? []).map(([to, label]) => <Button key={to} variant="dark" busy={act.busy} disabled={act.uncertain} onClick={() => move("taskTransition", { id: t.id, to })}>{label}</Button>)}

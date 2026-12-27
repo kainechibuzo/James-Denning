@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock, Loader2, PlugZap, RefreshCw, ShieldCheck, X, XCircle, HelpCircle, type LucideIcon } from "lucide-react";
 import { cn } from "../utils/cn";
 import { UnavailableError } from "../data/client";
+import { Select } from "./Select";
 
 export function Button({ variant = "secondary", size = "md", icon: Icon, busy, children, className, ...p }:
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger" | "dark"; size?: "sm" | "md" | "lg"; icon?: LucideIcon; busy?: boolean }) {
@@ -263,7 +264,7 @@ export function Form({ fields, onSubmit, submitLabel = "Save", busy, disabled }:
         return (
           <Field key={f.name} label={f.label + (f.required ? "" : " (optional)")} hint={f.hint}>
             {f.type === "textarea" ? <textarea rows={3} {...common} />
-              : f.type === "select" ? <select {...common}>{!f.required && <option value="">—</option>}{f.options?.map((o) => { const [k, l] = pair(o); return <option key={k} value={k}>{l}</option>; })}</select>
+              : f.type === "select" ? <Select className="w-full" aria-label={f.label} value={String(v[f.name] ?? "")} onChange={(value) => set({ ...v, [f.name]: value })} options={[...(!f.required ? [{ value: "", label: "—" }] : []), ...(f.options ?? []).map((o) => { const [k, l] = pair(o); return { value: k, label: l }; })]} />
               : <input type={f.type ?? "text"} {...common} />}
           </Field>
         );

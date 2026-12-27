@@ -3,6 +3,7 @@ import { ArrowLeft, Building2, Plus, Trash2 } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
 import { INDUSTRY_PRESETS } from "../config/catalogues";
 import { Button, Card, Empty, Form, IconButton, Load, Modal, Page, Status, Tabs, Toggle, UncertainBanner } from "../ui/kit";
+import { Select } from "../ui/Select";
 import { ScopedChat } from "./chat/ScopedChat";
 import { Projects } from "./Work";
 import { Cloud } from "./cloud/Cloud";
@@ -93,7 +94,7 @@ function BizSettings({ biz, reload }: { biz: any; reload: () => Promise<void> })
   const [s, set] = useState<any>(biz.settings);
   if (!s) return <Empty title="Settings were not returned by the server">Editable defaults are not substituted.</Empty>;
   const select = (key: string, label: string, opts: [string, string][]) => (
-    <label className="block text-sm"><span className="mb-1 block font-medium">{label}</span><select className="field" value={s[key]} onChange={(e) => set({ ...s, [key]: e.target.value })}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+    <label className="block text-sm"><span className="mb-1 block font-medium">{label}</span><Select aria-label={label} value={String(s[key] ?? "")} onChange={(value) => set({ ...s, [key]: value })} options={opts.map(([value, text]) => ({ value, label: text }))} /></label>
   );
   return (
     <Card title="Business settings">
