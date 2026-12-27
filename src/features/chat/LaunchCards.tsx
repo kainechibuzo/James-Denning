@@ -2,10 +2,11 @@
 // (each with a Build button), what Build set up, and a JD Cloud plan quote.
 // Built with kit components and Tailwind; no backend-only imports.
 import { useEffect, useMemo, useState } from "react";
-import { Building2, Check, Download } from "lucide-react";
+import { Building2, Check, Download, Monitor, Smartphone, Tablet } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { Button, Card } from "../../ui/kit";
 import { cn } from "../../utils/cn";
+import SpotlightCard from "./SpotlightCard";
 import {
   buildLaunchControlPrompt, extractLaunchCards,
   type LaunchCardIdeas, type LaunchCardLaunch,
@@ -26,7 +27,16 @@ type LaunchCardsProps = {
 
 const str = (v: unknown, max = 200) => (typeof v === "string" || typeof v === "number" ? String(v).slice(0, max) : "");
 
+const PREVIEW_VIEWPORTS = [
+  { id: "desktop", label: "Desktop", width: null, icon: Monitor },
+  { id: "tablet", label: "Tablet", width: 768, icon: Tablet },
+  { id: "mobile", label: "Mobile", width: 390, icon: Smartphone },
+] as const;
+
 function WebsitePreview({ website }: { website: { title: string; html: string } }) {
+  const [viewport, setViewport] = useState<(typeof PREVIEW_VIEWPORTS)[number]["id"]>("desktop");
+  const [previewReady, setPreviewReady] = useState(false);
+  const selectedViewport = PREVIEW_VIEWPORTS.find((item) => item.id === viewport) ?? PREVIEW_VIEWPORTS[0];
   const download = () => {
     const url = URL.createObjectURL(new Blob([website.html], { type: "text/html;charset=utf-8" }));
     const link = document.createElement("a");
@@ -37,19 +47,100 @@ function WebsitePreview({ website }: { website: { title: string; html: string } 
   };
 
   return (
-    <Card title={`${website.title} · website preview`} actions={
-      <Button size="sm" icon={Download} onClick={download}>Download HTML</Button>
-    }>
-      <p className="mt-1 text-sm text-muted">Preview only. It isn’t published or connected to live services.</p>
-      <iframe
-        title={`${website.title} website preview`}
-        srcDoc={website.html}
-        sandbox=""
-        referrerPolicy="no-referrer"
-        loading="lazy"
-        className="mt-3 h-[min(72vh,720px)] w-full rounded-xl border border-line bg-white"
-      />
-    </Card>
+    <SpotlightCard
+      className="jd-website-preview"
+      theme="light"
+      spotlightColor="var(--accent)"
+      intensity={0.12}
+      spotlightSize={300}
+      softness={0.82}
+      borderGlow={0.08}
+      proximity={0}
+      smoothing={0.2}
+      ambient={false}
+      flare={false}
+      grain={0}
+      style={{
+        "--spotlight-card-surface": "var(--surface)",
+        "--spotlight-card-border": "transparent",
+        "--spotlight-card-shadow": "none",
+      } as React.CSSProperties}
+      role="region"
+      aria-label={`${website.title} website preview`}
+    >
+      <header className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-semibold leading-tight">{website.title} · website preview</h3>
+          <p className="mt-1 text-sm text-muted">Preview only. It isn’t published or connected to live services.</p>
+        </div>
+        <Button
+          size="sm"
+          icon={Download}
+          onClick={download}
+          className="transition-transform duration-150 hover:-translate-y-0.5 active:scale-95"
+        >
+          Download HTML
+        </Button>
+      </header>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap gap-1 rounded-xl bg-sunken p-1" role="group" aria-label="Preview viewport">
+          {PREVIEW_VIEWPORTS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-label={`${label} preview`}
+              aria-pressed={viewport === id}
+              onClick={() => setViewport(id)}
+              className={cn(
+                "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent active:scale-[.97]",
+                viewport === id
+                  ? "jd-preview-control-selected bg-ink text-bg"
+                  : "text-muted hover:-translate-y-px hover:bg-surface hover:text-ink",
+              )}
+            >
+              <Icon
+                size={14}
+                aria-hidden
+                className={cn("jd-preview-device-icon", viewport === id && "jd-preview-device-icon-selected")}
+              />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        <span key={viewport} className="jd-preview-label-change font-mono text-xs text-muted" aria-live="polite">
+          {selectedViewport.width ? `Up to ${selectedViewport.width}px` : "Responsive width"}
+        </span>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-line bg-sunken p-2 sm:p-3">
+        <div
+          className="jd-preview-frame relative mx-auto overflow-hidden rounded-lg border border-line bg-surface transition-[width] duration-[400ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+          style={{ width: selectedViewport.width ? `min(100%, ${selectedViewport.width}px)` : "100%" }}
+        >
+          <span key={viewport} className="jd-preview-frame-pulse absolute inset-0 z-10 rounded-[inherit]" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-3 py-2">
+            <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+              <span className="size-2 rounded-full bg-bad/70" />
+              <span className="size-2 rounded-full bg-warn/70" />
+              <span className="size-2 rounded-full bg-ok/70" />
+            </div>
+            <span className="min-w-0 truncate text-center text-xs text-muted">{website.title}</span>
+            <span key={viewport} className="jd-preview-label-change shrink-0 text-[11px] text-muted">{selectedViewport.label}</span>
+          </div>
+          <iframe
+            title={`${website.title} website preview`}
+            srcDoc={website.html}
+            sandbox=""
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            onLoad={() => setPreviewReady(true)}
+            className={cn(
+              "block h-[min(72vh,720px)] w-full bg-white",
+              previewReady && "jd-preview-iframe-ready",
+            )}
+          />
+        </div>
+      </div>
+    </SpotlightCard>
   );
 }
 
