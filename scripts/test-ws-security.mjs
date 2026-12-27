@@ -31,9 +31,15 @@ const isFixed = (version) => {
   return pat >= MINIMUM_FIXED[2];
 };
 
+// ws can leave the tree when its consumers drop it. No copy means the advisory
+// does not apply; if a copy returns, these tests hold it to the patched release.
+const lockedCopies = () => Object.entries(lock.packages).filter(([name]) => name.endsWith("node_modules/ws"));
+const installedWs = () => {
+  try { return require.resolve("ws/package.json"); } catch { return null; }
+};
+
 test(`${ADVISORY}: every resolved ws is outside the vulnerable range`, () => {
-  const copies = Object.entries(lock.packages).filter(([name]) => name.endsWith("node_modules/ws"));
-  assert.ok(copies.length > 0, "ws must be present in the lockfile");
+  const copies = lockedCopies();
   for (const [path, entry] of copies) {
     assert.equal(isFixed(entry.version), true, `${path} pinned to vulnerable ws ${entry.version}`);
     assert.equal(entry.resolved, `https://registry.npmjs.org/ws/-/ws-${entry.version}.tgz`,
@@ -41,18 +47,25 @@ test(`${ADVISORY}: every resolved ws is outside the vulnerable range`, () => {
   }
 });
 
-test("the installed runtime ws is the patched version, not just the lockfile", () => {
-  const installed = require("ws/package.json").version;
+test("the installed runtime ws is the patched version, not just the lockfile", (t) => {
+  if (!lockedCopies().length) return t.skip("ws is not in the dependency tree");
+  const wsJson = installedWs();
+  assert.ok(wsJson, "ws is in the lockfile, so npm ci must install it");
+  const installed = JSON.parse(readFileSync(wsJson, "utf8")).version;
   assert.equal(isFixed(installed), true, `installed ws ${installed} is vulnerable`);
 });
 
-test("every transitive consumer of ws resolves the single patched copy", () => {
-  const wsRoot = require.resolve("ws/package.json");
+test("every transitive consumer of ws resolves the single patched copy", (t) => {
+  if (!lockedCopies().length) return t.skip("ws is not in the dependency tree");
+  const wsRoot = installedWs();
+  assert.ok(wsRoot, "ws is in the lockfile, so npm ci must install it");
   const supabaseRequire = createRequire(require.resolve("@supabase/supabase-js/package.json"));
   const realtimeRequire = createRequire(supabaseRequire.resolve("@supabase/realtime-js/package.json"));
   const jsdomRequire = createRequire(require.resolve("jsdom/package.json"));
   for (const [label, consumer] of [["realtime-js", realtimeRequire], ["jsdom", jsdomRequire]]) {
-    assert.equal(consumer.resolve("ws/package.json"), wsRoot,
+    let resolved = null;
+    try { resolved = consumer.resolve("ws/package.json"); } catch { resolved = null; }
+    assert.equal(resolved, wsRoot,
       `${label} must not carry its own nested ws copy`);
     assert.equal(isFixed(JSON.parse(readFileSync(consumer.resolve("ws/package.json"), "utf8")).version), true, label);
   }
@@ -63,9 +76,10 @@ test("the override that guarantees the fix is declared and pinned", () => {
     "package.json overrides.ws must stay at or above the first patched release");
 });
 
-test("the patched pong flood guard is present in the installed receiver", () => {
+test("the patched pong flood guard is present in the installed receiver", (t) => {
   // The advisory is unbounded automatic pong replies. The fix bounds the number
   // of in-flight automatic pongs and terminates the socket beyond that ceiling.
+  if (!installedWs()) return t.skip("ws is not installed");
   const receiver = readFileSync(resolve(root, "node_modules/ws/lib/receiver.js"), "utf8");
   const websocket = readFileSync(resolve(root, "node_modules/ws/lib/websocket.js"), "utf8");
   assert.match(receiver, /'ping'/, "receiver must handle ping frames");

@@ -20,21 +20,21 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     env:
-      GH_TOKEN: \${{ github.token }}
-      GH_REPO: \${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Identify the reviewed pull request and exact function profile
         id: pr
         run: |
           set -euo pipefail
-          SHA="\${{ github.sha }}"
-          NUMBER=$(gh api "repos/\${{ github.repository }}/commits/$SHA/pulls" --jq '.[0].number' || true)
+          SHA="${{ github.sha }}"
+          NUMBER=$(gh api "repos/${{ github.repository }}/commits/$SHA/pulls" --jq '.[0].number' || true)
           if [ -z "$NUMBER" ]; then
             echo "No reviewed pull request is associated with $SHA." >> "$GITHUB_STEP_SUMMARY"
             echo "profile=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          FILES=$(gh api "repos/\${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
+          FILES=$(gh api "repos/${{ github.repository }}/pulls/$NUMBER/files" --paginate --jq '.[].filename')
           CORE_FILES=$(printf '%s\n' "$FILES" | grep -E '^supabase/functions/(jd-automation|jd-execution-worker|jd-mcp)/' || true)
           PARITY_FILES=$(printf '%s\n' "$FILES" | grep -E '^supabase/functions/(jd-connect|scheduled-digest|send-email|send-email-batch|manage-account)/' || true)
           if [ -n "$CORE_FILES" ] && [ -z "$PARITY_FILES" ]; then
@@ -50,11 +50,11 @@ jobs:
 
       - name: Record staging-first release instruction
         run: |
-          if [ "\${{ steps.pr.outputs.profile }}" = "none" ]; then
+          if [ "${{ steps.pr.outputs.profile }}" = "none" ]; then
             echo "No unambiguous allowlisted Edge Function entrypoint source set changed. No deployment was dispatched." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Candidate release profile: \${{ steps.pr.outputs.profile }}" >> "$GITHUB_STEP_SUMMARY"
-            echo "Source SHA: \${{ steps.pr.outputs.source_sha }}" >> "$GITHUB_STEP_SUMMARY"
-            echo "Pull request: #\${{ steps.pr.outputs.pull_number }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Candidate release profile: ${{ steps.pr.outputs.profile }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Source SHA: ${{ steps.pr.outputs.source_sha }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Pull request: #${{ steps.pr.outputs.pull_number }}" >> "$GITHUB_STEP_SUMMARY"
             echo "No deployment was dispatched. Use the protected Supabase Deploy workflow for independent staging approval, staging acceptance, and then production approval." >> "$GITHUB_STEP_SUMMARY"
           fi
