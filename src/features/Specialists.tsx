@@ -95,17 +95,19 @@ function Hire({ role, onClose, onDone }: { role: string; onClose: () => void; on
   const [quote, setQuote] = useState<any>();
   const change = (p: Partial<typeof v>) => { set({ ...v, ...p }); setQuote(undefined); };
   const payload = { role, ...v, items: v.work.split("\n").filter((x) => x.trim()).length };
+  const isContinuous = v.cadence === "continuous";
   return (
     <Modal title={`Hire · ${roleName(role)}`} onClose={onClose} wide>
       <StateRail stage="proposed" />
+      {isContinuous && !preview && <Notice tone="warn">Continuous hiring requires the server to be enabled. If you see an error, contact your administrator to enable this feature.</Notice>}
       <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); const r = await act.run("hireQuote", payload); if (r) setQuote(r); }}>
-        <Field label="Brief"><textarea className="field" rows={3} required value={v.brief} onChange={(e) => change({ brief: e.target.value })} /></Field>
+        <Field label="Brief" hint="Describe what you need the specialist to do (20-2,000 characters)"><textarea className="field" rows={3} required value={v.brief} onChange={(e) => change({ brief: e.target.value })} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Cadence" hint={preview ? undefined : "Continuous hiring is available only when the server enables it."}><select className="field" value={v.cadence} onChange={(e) => change({ cadence: e.target.value })}>{CADENCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-          <Field label="Business scope"><select className="field" value={v.businessId} onChange={(e) => change({ businessId: e.target.value })}><option value="">Whole workspace</option>{biz.data?.items.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
+          <Field label="Cadence" hint={isContinuous && !preview ? "Continuous hiring generates a work plan and runs back-to-back" : undefined}><select className="field" value={v.cadence} onChange={(e) => change({ cadence: e.target.value })}>{CADENCES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+          <Field label="Business scope" hint="Which business this work applies to"><select className="field" value={v.businessId} onChange={(e) => change({ businessId: e.target.value })}><option value="">Whole workspace</option>{biz.data?.items.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
           {v.cadence !== "once" && <>
-            <Field label="Reports per day (cap)"><input className="field" type="number" min={1} max={4} value={v.cap} onChange={(e) => change({ cap: Math.max(1, Number(e.target.value)) })} /></Field>
-            <Field label="Duration (days)"><input className="field" type="number" min={1} max={90} value={v.days} onChange={(e) => change({ days: Math.max(1, Number(e.target.value)) })} /></Field>
+            <Field label="Reports per day (cap)" hint="Maximum reports per day (1-4)"><input className="field" type="number" min={1} max={4} value={v.cap} onChange={(e) => change({ cap: Math.max(1, Number(e.target.value)) })} /></Field>
+            <Field label="Duration (days)" hint="How long the hire runs (1-90 days)"><input className="field" type="number" min={1} max={90} value={v.days} onChange={(e) => change({ days: Math.max(1, Number(e.target.value)) })} /></Field>
           </>}
         </div>
         <Field label="Numbered work items (optional)" hint="One per line. Leave empty for the role's standard deliverables."><textarea className="field" rows={3} value={v.work} onChange={(e) => change({ work: e.target.value })} /></Field>

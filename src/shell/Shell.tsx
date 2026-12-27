@@ -16,6 +16,7 @@ const VIEWS: Record<RouteId, React.ComponentType> = {
   projects: named(work, "Projects"),
   businesses: named(() => import("../features/Businesses"), "Businesses"),
   specialists: named(() => import("../features/Specialists"), "Specialists"),
+  organization: named(() => import("../features/Organization"), "Organization"),
   "jd-operations": named(() => import("../features/Operations"), "Operations"),
   "jd-skills": named(() => import("../features/Skills"), "Skills"),
   billing: named(() => import("../features/Billing"), "Billing"),
@@ -33,7 +34,7 @@ const VIEWS: Record<RouteId, React.ComponentType> = {
 
 type Item = [RouteId, string, LucideIcon];
 export const NAV: [string, Item[]][] = [
-  ["Work", [["jd-chat", "JD Assistant", MessageSquare], ["chats", "Conversations", MessagesSquare], ["projects", "Projects", FolderKanban], ["businesses", "Businesses", Building2], ["specialists", "Specialists", Users], ["jd-operations", "Operations", Activity]]],
+  ["Work", [["jd-chat", "JD Assistant", MessageSquare], ["chats", "Conversations", MessagesSquare], ["projects", "Projects", FolderKanban], ["businesses", "Businesses", Building2], ["specialists", "Specialists", Users], ["organization", "Organization", Building2], ["jd-operations", "Operations", Activity]]],
   ["Administration", [["admin-dashboard", "Overview", Gauge], ["hiring", "Hiring", BriefcaseBusiness], ["jd-skills", "Skills", Puzzle], ["mail-logs", "Email logs", Mail], ["notifications", "Notifications", SlidersHorizontal], ["permissions", "Permissions", KeyRound], ["audit-log", "Audit trail", ScrollText], ["admin-tools", "Admin tools", Wrench]]],
   ["Workspace", [["billing", "Billing", CreditCard], ["settings", "Settings", Settings]]],
 ];
@@ -94,7 +95,7 @@ export function Shell({ allowed }: { allowed: boolean }) {
     </div>
   );
 
-  const mobile: Item[] = ([["jd-chat", "JD", MessageSquare], ["businesses", "Business", Building2], ["specialists", "Team", Users], ["jd-operations", "Ops", Activity]] as Item[]).filter(([id]) => routeAllowed(id, role, can));
+  const mobile: Item[] = ([["jd-chat", "JD", MessageSquare], ["businesses", "Business", Building2], ["specialists", "Team", Users], ["organization", "Org", Building2], ["jd-operations", "Ops", Activity]] as Item[]).filter(([id]) => routeAllowed(id, role, can));
 
   return (
     <div className="flex h-full overflow-hidden">
