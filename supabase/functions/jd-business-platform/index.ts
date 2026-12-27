@@ -28,7 +28,7 @@ Deno.serve(async req=>{
  const {data:p,error:pe}=await db.from("profiles").select("id,school_id,role").eq("id",user.user.id).maybeSingle();
  if(pe||!p?.school_id)return send({error:"Workspace required"},403);if(!["owner","admin","manager"].includes(p.role))return send({error:"Manager permission required"},403);
  let b:any;try{b=await req.json();}catch{return send({error:"Invalid JSON"},400);}const school=p.school_id,actor=user.user.id;
- if(p.role==="owner"&&!(b?.action==="oauth.refresh"&&Object.hasOwn(WORKSPACE_PROVIDERS,str(b.providerId,60)))&&!["workspace.catalog","workspace.read","workspace.disconnect","oauth.start"].includes(b?.action))return send({error:"Manager permission required for this business action"},403);
+
  const audit=async(type:string,meta:any)=>{await db.rpc("jd_business_audit",{p_school_id:school,p_actor_id:actor,p_event_type:type,p_event:meta});};
  const list=async(k:string)=>{if(!tables[k])throw new Error("Unsupported type");const {data,error}=await db.from(tables[k]).select(columns[k]).eq("school_id",school).order("created_at",{ascending:false}).limit(200);if(error)throw error;return (data||[]) as any[];};
  try{

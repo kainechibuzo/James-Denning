@@ -296,18 +296,19 @@ function normalizeLive(op: Op, data: any): any {
           rows: usage.rows ?? 0,
           rowLimit: usage.row_limit ?? usage.rowLimit ?? 0,
           tables: usage.tables ?? 0,
-          ...(usage.emails30d !== undefined ? { emails30d: usage.emails30d } : {}),
-          ...(usage.searches24h !== undefined ? { searches24h: usage.searches24h } : {}),
+          ...(usage.emails30d !== undefined || usage.emails_sent_30d !== undefined ? { emails30d: usage.emails30d ?? usage.emails_sent_30d } : {}),
+          ...(usage.searches24h !== undefined || usage.searches_24h !== undefined ? { searches24h: usage.searches24h ?? usage.searches_24h } : {}),
         },
         optOuts: Array.isArray(data.optOuts) ? data.optOuts : (Array.isArray(data.opt_outs) ? data.opt_outs : []),
         plan: data.plan ?? {},
       };
     }
     case "rowsList": {
-      // Real cloud.rows.list → {rows?,total?}
+      // Real cloud.rows.list → {rows:[{id,data:{...},source,...}],total}
+      const rows = Array.isArray(data.rows) ? data.rows : [];
       return {
         ...data,
-        rows: Array.isArray(data.rows) ? data.rows : [],
+        rows: rows.map((r: any) => (r && r.data && typeof r.data === "object" ? { ...camelizeRow(r.data), id: r.id } : r)),
         total: data.total ?? 0,
       };
     }
@@ -322,51 +323,99 @@ function normalizeLive(op: Op, data: any): any {
       };
     }
     case "platform": {
-      // Real jd-business-platform workspace.catalog → {items}
+      // Real jd-business-platform list → {items:[row]} where each kind has its own columns.
       const items = Array.isArray(data.items) ? data.items : [];
-      return { ...data, items: items.map(camelizeRow) };
+      return {
+        ...data,
+        items: items.map((r: any) => {
+          const period = r.period_start && r.period_end ? `${r.period_start} → ${r.period_end}` : "";
+          return {
+            id: r.id,
+            name: r.name ?? r.title ?? r.category ?? r.description ?? "",
+            detail: [r.description, r.email, r.amount, r.stage, r.customer_type, period].filter((x: any) => x !== undefined && x !== null && x !== "").join(" · "),
+            status: r.status ?? r.stage ?? r.extraction_status ?? "",
+          };
+        }),
+      };
     }
+    case "platformRevenue":
+    case "platformKpi":
+    case "platformForecast":
+    case "platformHealth":
+    case "platformGenerateReport":
+    case "platformSla":
+    case "platformSlaSave":
+    case "platformIntegrations":
+      return data;
     case "workflows": {
       // Real workflow.draft.list → {workflows,versions,execution_enabled:false}
       const wfs = Array.isArray(data.workflows) ? data.workflows : [];
+      const versions = Array.isArray(data.versions) ? data.versions : [];
+      const latestVersion = (w: any) => versions
+        .filter((v: any) => v.workflow_id === w.id)
+        .sort((a: any, b: any) => Number(b.version_no ?? 0) - Number(a.version_no ?? 0))[0];
       return {
         ...data,
-        items: wfs.map((w: any) => ({
-          id: w.id,
-          name: w.title ?? w.name ?? "",
-          version: w.latest_version_no ?? w.version ?? 0,
-          status: w.status ?? "draft",
-          steps: Array.isArray(w.latest_version_definition_json?.nodes) ? w.latest_version_definition_json.nodes.length : 0,
-          expectedVersion: w.expected_version ?? w.expectedVersion ?? 0,
-          versionId: w.latest_version_id ?? w.versionId ?? null,
-        })),
+        items: wfs.map((w: any) => {
+          const v: any = latestVersion(w) ?? {};
+          const nodes = Array.isArray(v.definition_json?.nodes) ? v.definition_json.nodes : [];
+          const steps = Array.isArray(w.steps) ? w.steps : nodes.map((n: any) => n?.config?.task || n?.config?.action || n?.type).filter(Boolean);
+          return {
+            id: w.id,
+            name: w.title ?? w.name ?? "",
+            version: w.latest_version_no ?? w.version ?? 0,
+            status: w.status ?? "draft",
+            steps,
+            expectedVersion: w.expected_version ?? w.expectedVersion ?? 0,
+            versionId: w.latest_version_id ?? w.versionId ?? v.id ?? null,
+          };
+        }),
         executionEnabled: data.execution_enabled ?? data.executionEnabled ?? false,
       };
     }
     case "schedules": {
-      // Real operations.schedule.list → {items}
-      const items = Array.isArray(data.items) ? data.items : [];
-      return { ...data, items: items.map(camelizeRow) };
+      // Real operations.schedule.list → {schedules:[{id,title,frequency,local_time,timezone,priority,assigned_to,active}]}
+      const rows = Array.isArray(data.schedules) ? data.schedules : (Array.isArray(data.items) ? data.items : []);
+      return {
+        ...data,
+        items: rows.map((s: any) => {
+          const r = camelizeRow(s);
+          return {
+            ...r,
+            time: r.localTime ?? r.time ?? "",
+            assignee: r.assignedTo ?? r.assignee ?? (r.autoAssign ? "Auto-assign" : ""),
+            paused: s.paused !== undefined ? !!s.paused : (s.active !== undefined ? !s.active : !!r.paused),
+          };
+        }),
+      };
     }
     case "tasks": {
-      // Real operations.task.list → normalise camelCase, member names
+      // Real operations.task.list → {tasks:[...]} (no top-level members list)
       const items = Array.isArray(data.items) ? data.items : [];
-      return { ...data, items: items.map((t: any) => ({
-        ...camelizeRow(t),
-        assignee: t.assigned_to ? String(t.assigned_to) : "",
-        history: Array.isArray(t.history) ? t.history : [],
-        members: Array.isArray(t.members) ? t.members : [],
-      })) };
+      return {
+        ...data,
+        members: Array.isArray(data.members) ? data.members : [],
+        items: items.map((t: any) => ({
+          ...camelizeRow(t),
+          assignee: t.assigned_to ? String(t.assigned_to) : "",
+          history: Array.isArray(t.history) ? t.history : [],
+          members: Array.isArray(t.members) ? t.members : [],
+        })),
+      };
     }
     case "intelligence": {
-      // Real intelligence.snapshot → normalise to findings
+      // Real intelligence.snapshot → server-computed findings (business data).
+      if (Array.isArray(data.findings)) {
+        return { ...data, findings: data.findings.map((f: any) => ({ title: String(f.title ?? ""), basis: String(f.basis ?? "") })) };
+      }
       const findings: any[] = [];
       const snap = data.snapshot ?? data;
-      if (snap.people) findings.push({ title: "People", basis: String(snap.people) });
-      if (snap.finance) findings.push({ title: "Finance", basis: String(snap.finance) });
-      if (snap.performance) findings.push({ title: "Performance", basis: String(snap.performance) });
-      if (snap.operations) findings.push({ title: "Operations", basis: String(snap.operations) });
-      if (snap.communications) findings.push({ title: "Communications", basis: String(snap.communications) });
+      const describe = (v: any) => (v && typeof v === "object" ? JSON.stringify(v) : String(v));
+      if (snap.people) findings.push({ title: "People", basis: describe(snap.people) });
+      if (snap.finance) findings.push({ title: "Finance", basis: describe(snap.finance) });
+      if (snap.performance) findings.push({ title: "Performance", basis: describe(snap.performance) });
+      if (snap.operations) findings.push({ title: "Operations", basis: describe(snap.operations) });
+      if (snap.communications) findings.push({ title: "Communications", basis: describe(snap.communications) });
       return { ...data, findings: findings.length ? findings : [] };
     }
     case "blueprint": {
@@ -684,15 +733,20 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       };
     }
     if (op === "scheduleSave") {
+      // Real operations.schedule.create reads payload.schedule {title, frequency, localTime, timezone, weekdays, ...}.
+      const assignee = typeof payload.assignee === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.assignee) ? payload.assignee : null;
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        title: payload.title,
-        frequency: payload.frequency,
-        priority: payload.priority,
-        time: payload.time,
-        timezone: payload.timezone,
-        assignee: payload.assignee,
-        maxOpen: payload.maxOpen,
+        schedule: {
+          title: payload.title,
+          frequency: payload.frequency,
+          priority: payload.priority,
+          localTime: payload.time ?? payload.localTime,
+          timezone: payload.timezone,
+          weekdays: Array.isArray(payload.weekdays) ? payload.weekdays : [1, 2, 3, 4, 5],
+          assignedTo: assignee,
+          autoAssign: !assignee,
+        },
       };
     }
     if (op === "scheduleToggle") {
@@ -827,17 +881,21 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       };
     }
     if (op === "platformCreate") {
-      // Real jd-business-platform create: {kind, record} with per-kind fields
-      const { module, name, detail, ...rest } = payload;
+      // Real jd-business-platform create: {kind, record} with per-kind fields.
+      // The UI sends a complete record per module; the legacy name/detail path is kept for callers without one.
+      const { module, name, detail, record, ...rest } = payload;
       const kindMap: Record<string, string> = {
         CRM: "customers", Sales: "opportunities", Expenses: "expenses", Contracts: "contracts",
         Support: "support", Documents: "documents", "Cash flow": "cashflow", Budgets: "budgets",
       };
       const kind = kindMap[module ?? ""] ?? "";
       if (!kind) throw new UnavailableError("This module is not available yet.");
+      const built = record && typeof record === "object" && !Array.isArray(record)
+        ? record
+        : { ...(detail !== undefined ? { description: detail } : {}), ...(name !== undefined ? { name } : {}), ...rest };
       body = {
         action: "create", ...(workspaceId ? { school_id: workspaceId } : {}),
-        kind, record: { ...detail, ...rest },
+        kind, record: built,
       };
       invokeFn = "jd-business-platform";
     }
@@ -1238,8 +1296,32 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
         requestId: newRequestId(),
-        ids: Array.isArray(payload.ids) ? payload.ids : [payload.id],
+        ...(Array.isArray(payload.ids) ? { ids: payload.ids }
+          : payload.olderThanDays !== undefined ? { olderThanDays: payload.olderThanDays }
+          : { ids: [payload.id] }),
       };
+    }
+    if (op === "rowsList") {
+      // Real cloud.rows.list uses limit/offset; the UI pages by fixed 25-row pages.
+      const { page, limit, ...rest } = payload;
+      const size = Number.isInteger(limit) ? Number(limit) : 25;
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        ...rest,
+        limit: size,
+        offset: Math.max(0, Number(page ?? 0)) * size,
+      };
+    }
+    if (op === "platform") {
+      // Real jd-business-platform list takes a kind, not a module label.
+      const kindMap: Record<string, string> = {
+        CRM: "customers", Sales: "opportunities", Expenses: "expenses", Contracts: "contracts",
+        Support: "support", Documents: "documents", "Cash flow": "cashflow", Budgets: "budgets",
+        Reports: "reports", "Executive report": "reports",
+      };
+      const kind = kindMap[payload.module ?? ""];
+      if (!kind) throw new UnavailableError("This module is not available yet.");
+      body = { action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}), kind };
     }
     if (op === "mailRetry") {
       body = {

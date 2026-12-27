@@ -61,7 +61,13 @@ export async function handleCloud({ payload, admin, profile, actorId, json }: In
   try {
     if (action === "cloud.overview") {
       const { data, error } = await call(admin, "jd_cloud_overview", { p_actor: actorId, p_business: business });
-      return error ? answer(json, error, "Could not open this business's data.") : json(data);
+      if (error) return answer(json, error, "Could not open this business's data.");
+      // The overview RPC returns only the opt-out count; load the real addresses for the opt-out list.
+      const { data: sup, error: supError } = await admin.from("jd_cloud_suppressions")
+        .select("address").eq("business_id", business).eq("school_id", profile.school_id)
+        .order("address", { ascending: true }).limit(2000);
+      if (supError) return answer(json, supError, "Could not load this business's opt-out list.");
+      return json({ ...(data || {}), optOuts: (sup || []).map((r: any) => String(r.address || "")).filter(Boolean) });
     }
     if (action === "cloud.table.save") {
       if (table !== null && table !== undefined && !isUuid(table)) return json({ error: "Unknown table.", code: "invalid" }, 400);

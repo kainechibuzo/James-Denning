@@ -16,10 +16,12 @@ export function Cloud({ businessId, businessName }: { businessId: string; busine
   const q = useQuery("cloudGet", { businessId });
   const act = useAction();
   const { role, invoke, toast } = useApp();
-  const [tableId, setTableId] = useState("contacts");
+  const [tableId, setTableId] = useState("");
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
-  const rows = useQuery("rowsList", { businessId, tableId, page, search });
+  // Wait for the overview so the rows query always uses a real table id.
+  const tableTid = tableId || q.data?.tables?.[0]?.id || "";
+  const rows = useQuery("rowsList", { businessId, tableId: tableTid, page, search }, Boolean(tableTid));
   const [editing, setEditing] = useState<any>();
   const [removing, setRemoving] = useState<any>();
   const [newTable, setNewTable] = useState(false);
@@ -36,7 +38,7 @@ export function Cloud({ businessId, businessName }: { businessId: string; busine
 
   return (
     <Load q={q}>{(d: any) => {
-      const table = d.tables.find((t: any) => t.id === tableId) ?? d.tables[0];
+      const table = d.tables.find((t: any) => t.id === tableTid) ?? d.tables[0];
       if (!table) return <Empty icon={Table2} title="No tables yet">Create a table to start collecting rows.</Empty>;
       const plan = CLOUD_PLANS.find((p) => p.key === d.plan) ?? CLOUD_PLANS[0];
       const totalRows = d.tables.reduce((s: number, t: any) => s + t.count, 0);

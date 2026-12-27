@@ -39,7 +39,11 @@ export const OPS = {
   execRuns: b("execution.monitor.list"), execRetry: b("execution.job.retry", true),
   blueprint: b("organisation.blueprints.list"), blueprintSubmit: a("organisation.blueprint.submit", true),
   intelligence: b("intelligence.snapshot"), capabilities: b("capabilities.report"),
-  platform: a("workspace.catalog", false, "jd-business-platform"), platformCreate: a("create", true, "jd-business-platform"),
+  platform: a("list", false, "jd-business-platform"), platformCreate: a("create", true, "jd-business-platform"),
+  platformRevenue: a("revenue.analytics", false, "jd-business-platform"), platformKpi: a("kpi.trends", false, "jd-business-platform"),
+  platformForecast: a("performance.predict", false, "jd-business-platform"), platformHealth: a("health.scorecard", false, "jd-business-platform"),
+  platformGenerateReport: a("report.generate", true, "jd-business-platform"), platformSla: a("sla.policy.list", false, "jd-business-platform"),
+  platformSlaSave: a("sla.policy.save", true, "jd-business-platform"), platformIntegrations: a("integration.catalog", false, "jd-business-platform"),
   // Skills
   skills: b("skills.read"), skillUpload: b("skills.import.create", true), skillInspect: b("skills.import.complete", true),
   skillReview: b("skills.decide", true), skillLifecycle: a("skills.lifecycle", true),

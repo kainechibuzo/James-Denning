@@ -91,7 +91,7 @@ function seed() {
       Sales: [{ id: "x2", name: "Pilot subscription ×15", detail: "₦277,500", status: "proposed" }],
       Expenses: [{ id: "x3", name: "Cold-chain packaging", detail: "₦46,000", status: "pending" }],
       Contracts: [], Support: [{ id: "x4", name: "Late Tuesday delivery", detail: "SLA 4h", status: "in_progress" }],
-      "SLA policies": [], Documents: [], Integrations: [], "Cash flow": [], Budgets: [],
+      "SLA policies": [], Documents: [], Integrations: [], "Cash flow": [], Budgets: [], "Executive report": [],
     } as Record<string, { id: string; name: string; detail: string; status: string }[]>,
     skills: [
       { id: "sk_1", name: "internal-comms", source: "anthropics/skills", status: "published", version: "1.0.0", importer: "system", hash: "sha256:sample-9f2c", notes: "Instructions and reference text only." },
@@ -154,6 +154,8 @@ export function createPreviewInvoke(): Invoke {
   const log = (action: string, entity: string, next: unknown, old: unknown = null) =>
     db.audit.unshift({ id: id("au"), at: ago(0), actor: "Preview user", action, entity, old: old as any, new: next as any });
   const trialActive = () => !!db.billing.trial && new Date(db.billing.trial.endsAt) > new Date();
+  const previewSla: any[] = [{ id: "sla_1", priority: "normal", first_response_minutes: 60, resolution_minutes: 480, escalation_after_minutes: 120, notify_email: "", notify_phone: "", enabled: true }];
+  const kpiMonths = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
 
   function compose(prompt: string, mode: string) {
     const p = prompt.toLowerCase();
@@ -373,6 +375,62 @@ export function createPreviewInvoke(): Invoke {
     orgCreate: (p) => ({ id: id("org"), name: p.name, industry: p.industry }),
     accountSave: () => ({ ok: true }),
     maintenance: (p) => { log(`maintenance.${p.task}`, "system", {}); return { message: "Recorded in the preview only." }; },
+
+    platformRevenue: (p) => ({
+      period: { start: p.period_start, end: p.period_end },
+      by_currency: { NGN: { cleared_cash_received: 1200000, pending_inflows: 150000, transaction_count: 4 } },
+      top_customers: [{ customer_id: "biz_1", currency: "NGN", amount: 900000 }],
+      caveat: "Sample data. Revenue intelligence uses only manually recorded cleared cash-in transactions.",
+    }),
+    platformKpi: () => ({
+      months: kpiMonths,
+      series: {
+        new_opportunities: [1, 2, 1, 3, 2, 2], won_opportunities_created: [0, 1, 0, 1, 1, 0],
+        resolved_support_cases: [1, 1, 2, 1, 2, 2], new_customers: [1, 1, 0, 2, 1, 1],
+        cash_in_by_currency: { NGN: [0, 100000, 0, 200000, 50000, 150000] },
+        cash_out_by_currency: { NGN: [0, 40000, 20000, 0, 30000, 0] },
+        approved_expenses_by_currency: { NGN: [10000, 20000, 0, 40000, 30000, 15000] },
+      },
+      movement: {
+        new_opportunities: { trailing_3m: 7, prior_3m: 6, delta: 1 },
+        resolved_support_cases: { trailing_3m: 5, prior_3m: 4, delta: 1 },
+        new_customers: { trailing_3m: 4, prior_3m: 2, delta: 2 },
+      },
+      limitations: ["Sample data. Money is grouped by currency."],
+    }),
+    platformForecast: () => ({
+      currency: "NGN",
+      series: [
+        { month: "2026-11", won_value: 300000, approved_spend: 120000, net_proxy: 180000 },
+        { month: "2026-12", won_value: 350000, approved_spend: 130000, net_proxy: 220000 },
+      ],
+      forecast: null, confidence: "insufficient_data", sample_periods: 2,
+      explanation: "Sample data. At least six distinct monthly periods are required for a baseline.",
+      limitations: ["Sample data. Won opportunity value is not cash received."],
+    }),
+    platformHealth: () => ({
+      indicators: { customer_records: 1, open_opportunities: 1, overdue_support_cases: 0, renewals_due: 0, unreviewed_expenses: 1, documents_pending_extraction: 0 },
+      grade: null, grade_note: "Sample data. No single health grade is issued until thresholds and history are configured.", data_as_of: ago(0),
+    }),
+    platformGenerateReport: (p) => {
+      const r = { id: id("rep"), name: p.title || "Executive intelligence report", detail: `${p.period_start} → ${p.period_end}`, status: "draft" };
+      (db.records["Executive report"] ??= []).unshift(r as any);
+      log("report.generate", "report", { id: r.id });
+      return { report: r };
+    },
+    platformSla: () => ({ policies: structuredClone(previewSla) }),
+    platformSlaSave: (p) => {
+      const { request_id: _r, requestId: _i, action: _a, school_id: _s, ...clean } = p;
+      const ex = previewSla.find((x) => x.priority === clean.priority);
+      if (ex) Object.assign(ex, clean); else previewSla.push({ id: id("sla"), ...clean });
+      log("sla.policy.save", "sla", { priority: clean.priority });
+      return { policy: structuredClone(previewSla.find((x) => x.priority === clean.priority)) };
+    },
+    platformIntegrations: () => ({
+      integrations: [{ id: "google-workspace", name: "Google Workspace", category: "Productivity", description: "Sample integration", connection: { status: "not_connected" } }],
+      service_checks: [{ provider_id: "google-workspace", status: "healthy", checked_at: ago(5) }],
+      service_alerts: [],
+    }),
   };
 
   return async (op, payload = {}) => {

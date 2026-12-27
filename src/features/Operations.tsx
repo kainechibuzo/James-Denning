@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, Plus, RefreshCw } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
 import { DEPARTMENTS, PRIORITIES, SPECIALISTS, roleName } from "../config/catalogues";
-import { Button, Card, Confirm, Field, Form, Load, Modal, Notice, Page, Stat, Status, Table, Tabs, UncertainBanner, download, humanise, when } from "../ui/kit";
+import { Button, Card, Confirm, Field, Form, Load, Modal, Notice, Page, Stat, Status, Table, Tabs, UncertainBanner, download, humanise, naira, when, type FieldSpec } from "../ui/kit";
 import { cn } from "../utils/cn";
 import { Hiring } from "./Hiring";
 
@@ -171,7 +171,7 @@ function Workflows() {
       <Load q={q}>{(d: any) => d.items.map((w: any) => (
         <Card key={w.id} title={`${w.name} · v${w.version}`} actions={<Status value={w.status} />}>
           <ol className="flex flex-wrap items-center gap-2 text-sm">{w.steps.map((s: string, i: number) => <li key={i} className="rounded-xl border border-line px-3 py-1.5"><span className="mr-2 font-mono text-[10px] text-muted">{i + 1}</span>{s}</li>)}</ol>
-          <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => setEdit({ ...w, steps: w.steps.join("\n") })}>Edit as new version</Button><Button size="sm" disabled={w.status === "needs_review"} onClick={() => save("workflowSubmit", { id: w.id }, "Submitted for review")}>Submit for review</Button><Button size="sm" onClick={() => setActivate(w)}>Activate</Button></div>
+          <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => setEdit({ ...w, steps: w.steps.join("\n") })}>Edit as new version</Button><Button size="sm" disabled={w.status === "needs_review"} onClick={() => save("workflowSubmit", { id: w.id, versionId: w.versionId }, "Submitted for review")}>Submit for review</Button><Button size="sm" onClick={() => setActivate(w)}>Activate</Button></div>
         </Card>
       ))}</Load>
       {edit && (
@@ -215,20 +215,316 @@ function Schedules() {
 
 const MODULES = ["CRM", "Sales", "Expenses", "Contracts", "Support", "SLA policies", "Documents", "Integrations", "Cash flow", "Budgets"];
 const REPORTS = ["Revenue intelligence", "KPI trends", "Predictive analysis", "Executive report", "Business health"];
+const SLA_PRIORITIES = ["low", "normal", "high", "urgent"];
+/** Fields the jd-business-platform create action stores as numbers, not text. */
+const NUMERIC_FIELDS = new Set(["amount", "probability", "value", "renewal_notice_days", "budget_amount", "alert_threshold_pct"]);
+/** Field lists mirror the required columns of jd-business-platform create for each kind. */
+const RECORD_FIELDS: Record<string, FieldSpec[]> = {
+  CRM: [
+    { name: "name", label: "Name", required: true },
+    { name: "email", label: "Email", type: "email" },
+    { name: "phone", label: "Phone" },
+    { name: "company", label: "Company" },
+    { name: "customer_type", label: "Type", type: "select", options: [["organisation", "Organisation"], ["person", "Person"]], initial: "organisation" },
+    { name: "notes", label: "Notes", type: "textarea" },
+  ],
+  Sales: [
+    { name: "title", label: "Opportunity title", required: true },
+    { name: "amount", label: "Amount", type: "number", required: true, initial: 0 },
+    { name: "currency", label: "Currency", initial: "NGN" },
+    { name: "probability", label: "Probability %", type: "number", initial: 10 },
+    { name: "expected_close_date", label: "Expected close date", type: "date" },
+    { name: "next_action", label: "Next action" },
+  ],
+  Expenses: [
+    { name: "category", label: "Category", required: true },
+    { name: "description", label: "Description", required: true },
+    { name: "amount", label: "Amount", type: "number", required: true, initial: 0 },
+    { name: "incurred_on", label: "Date incurred", type: "date", required: true },
+    { name: "currency", label: "Currency", initial: "NGN" },
+    { name: "vendor", label: "Vendor" },
+  ],
+  Contracts: [
+    { name: "title", label: "Contract title", required: true },
+    { name: "contract_type", label: "Type", type: "select", options: ["proposal", "service", "supply", "employment", "other"], initial: "proposal" },
+    { name: "value", label: "Value", type: "number", initial: 0 },
+    { name: "currency", label: "Currency", initial: "NGN" },
+    { name: "starts_on", label: "Starts on", type: "date" },
+    { name: "expires_on", label: "Expires on", type: "date" },
+    { name: "renewal_notice_days", label: "Renewal notice (days)", type: "number", initial: 30 },
+  ],
+  Support: [
+    { name: "title", label: "Case title", required: true },
+    { name: "description", label: "Description", type: "textarea" },
+    { name: "priority", label: "Priority", type: "select", options: ["low", "normal", "high", "urgent"], initial: "normal" },
+  ],
+  "Cash flow": [
+    { name: "direction", label: "Direction", type: "select", required: true, options: [["inflow", "Money in"], ["outflow", "Money out"]], initial: "inflow" },
+    { name: "amount", label: "Amount", type: "number", required: true, initial: 0 },
+    { name: "occurred_on", label: "Date", type: "date", required: true },
+    { name: "category", label: "Category", required: true },
+    { name: "description", label: "Description", required: true },
+    { name: "currency", label: "Currency", initial: "NGN" },
+    { name: "reference", label: "Reference" },
+  ],
+  Budgets: [
+    { name: "category", label: "Category", required: true },
+    { name: "budget_amount", label: "Budget amount", type: "number", required: true, initial: 0 },
+    { name: "period_start", label: "Period start", type: "date", required: true },
+    { name: "period_end", label: "Period end", type: "date", required: true },
+    { name: "currency", label: "Currency", initial: "NGN" },
+    { name: "alert_threshold_pct", label: "Alert threshold %", type: "number", initial: 80 },
+  ],
+};
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+const daysAgo = (n: number) => isoDay(new Date(Date.now() - n * 864e5));
+
 function Platform() {
   const [module, setModule] = useState("CRM");
-  const q = useQuery("platform", { module });
-  const act = useAction();
-  const [adding, setAdding] = useState(false);
   const report = REPORTS.includes(module);
   return (
     <>
-      <div className="flex flex-wrap gap-1">{[...MODULES, ...REPORTS].map((m) => <Button key={m} size="sm" variant={m === module ? "dark" : "secondary"} onClick={() => setModule(m)}>{m}</Button>)}</div>
-      <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
-      {!report && <div className="flex justify-end"><Button icon={Plus} onClick={() => setAdding(true)}>Add record</Button></div>}
-      <Load q={q}>{(d: any) => <Table empty={report ? "Not enough recorded data for this report" : `No ${module} records`} head={["Name", "Detail", "Status"]} rows={d.items.map((r: any) => ({ key: r.id, cells: [r.name, r.detail, <Status key="s" value={r.status} />] }))} />}</Load>
-      {adding && <Modal title={`Add · ${module}`} onClose={() => setAdding(false)}><Form busy={act.busy} fields={[{ name: "name", label: "Name", required: true }, { name: "detail", label: "Detail or amount", type: "textarea" }]} onSubmit={async (v) => { if (await act.run("platformCreate", { module, ...v }, "Saved")) { setAdding(false); void q.reload(); } }} /></Modal>}
+      <div className="flex flex-wrap gap-1">{MODULES.map((m) => <Button key={m} size="sm" variant={m === module ? "dark" : "secondary"} onClick={() => setModule(m)}>{m}</Button>)}</div>
+      <div className="flex flex-wrap gap-1">{REPORTS.map((m) => <Button key={m} size="sm" variant={m === module ? "dark" : "secondary"} onClick={() => setModule(m)}>{m}</Button>)}</div>
+      {report ? <PlatformReport kind={module} />
+        : module === "SLA policies" ? <PlatformSla />
+        : module === "Integrations" ? <PlatformIntegrations />
+        : <PlatformRecords module={module} />}
     </>
+  );
+}
+
+function PlatformRecords({ module }: { module: string }) {
+  const q = useQuery("platform", { module });
+  const act = useAction();
+  const [adding, setAdding] = useState(false);
+  const specs = RECORD_FIELDS[module];
+  const canAdd = Boolean(specs);
+  return (
+    <>
+      {canAdd && <div className="flex justify-end"><Button icon={Plus} onClick={() => setAdding(true)}>Add {module} record</Button></div>}
+      {module === "Documents" && <Notice>Documents are added through the business document upload flow. This list shows saved documents and their extraction state.</Notice>}
+      <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
+      <Load q={q}>{(d: any) => <Table empty={`No ${module} records yet`} head={["Name", "Detail", "State"]} rows={d.items.map((r: any) => ({ key: r.id, cells: [r.name || "—", r.detail || "—", r.status ? <Status key="s" value={r.status} /> : "—"] }))} />}</Load>
+      {adding && specs && (
+        <Modal title={`Add · ${module}`} onClose={() => setAdding(false)}>
+          <Form busy={act.busy} disabled={act.uncertain} fields={specs}
+            onSubmit={async (v) => {
+              const record: Record<string, any> = {};
+              for (const [k, val] of Object.entries(v)) {
+                if (val === "" || val === undefined || val === null) continue;
+                record[k] = NUMERIC_FIELDS.has(k) ? Number(val) : val;
+              }
+              if (await act.run("platformCreate", { module, record }, "Saved")) { setAdding(false); void q.reload(); }
+            }} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function PlatformSla() {
+  const q = useQuery("platformSla");
+  const act = useAction();
+  const [editing, setEditing] = useState<any>();
+  return (
+    <>
+      <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
+      <Load q={q}>{(d: any) => {
+        const policies: any[] = d.policies ?? [];
+        return (
+          <>
+            <div className="flex justify-end"><Button icon={Plus} onClick={() => setEditing({})}>Set policy</Button></div>
+            <Table empty="No SLA policies configured" head={["Priority", "First response (min)", "Resolve within (min)", "Escalate after (min)", "Notify", "State", ""]}
+              rows={policies.map((p: any) => ({
+                key: p.id,
+                cells: [humanise(p.priority), p.first_response_minutes, p.resolution_minutes, p.escalation_after_minutes, [p.notify_email, p.notify_phone].filter(Boolean).join(" · ") || "—", <Status key="s" value={p.enabled ? "active" : "paused"} />,
+                  <Button key="e" size="sm" onClick={() => setEditing({ id: p.id, priority: p.priority, first_response_minutes: p.first_response_minutes, resolution_minutes: p.resolution_minutes, escalation_after_minutes: p.escalation_after_minutes, notify_email: p.notify_email ?? "", notify_phone: p.notify_phone ?? "", enabled: p.enabled !== false })}>Edit</Button>],
+              }))} />
+          </>
+        );
+      }}</Load>
+      {editing && (
+        <Modal title={editing.id ? "Edit SLA policy" : "Set SLA policy"} onClose={() => setEditing(undefined)}>
+          <Form busy={act.busy} disabled={act.uncertain} submitLabel="Save policy" fields={[
+            { name: "priority", label: "Priority", type: "select", required: true, options: SLA_PRIORITIES, initial: editing.priority ?? "normal" },
+            { name: "first_response_minutes", label: "First response (minutes)", type: "number", required: true, initial: editing.first_response_minutes ?? 60 },
+            { name: "resolution_minutes", label: "Resolve within (minutes)", type: "number", required: true, initial: editing.resolution_minutes ?? 480 },
+            { name: "escalation_after_minutes", label: "Escalate after (minutes)", type: "number", required: true, initial: editing.escalation_after_minutes ?? 120 },
+            { name: "notify_email", label: "Alert email", type: "email", initial: editing.notify_email ?? "" },
+            { name: "notify_phone", label: "SMS number (E.164, e.g. +234...)", initial: editing.notify_phone ?? "" },
+            { name: "enabled", label: "Enabled", type: "checkbox", initial: editing.enabled !== false },
+          ]} onSubmit={async (v) => {
+            const payload = { priority: v.priority, first_response_minutes: Number(v.first_response_minutes), resolution_minutes: Number(v.resolution_minutes), escalation_after_minutes: Number(v.escalation_after_minutes), notify_email: v.notify_email || "", notify_phone: v.notify_phone || "", enabled: v.enabled !== false };
+            if (await act.run("platformSlaSave", payload, "Policy saved")) { setEditing(undefined); void q.reload(); }
+          }} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function PlatformIntegrations() {
+  const q = useQuery("platformIntegrations");
+  return (
+    <Load q={q}>{(d: any) => {
+      const checks = new Map((d.service_checks ?? []).map((c: any) => [c.provider_id, c]));
+      return (
+        <>
+          <Table empty="No integrations configured" head={["Integration", "Category", "Connection", "Public check", "Last checked"]}
+            rows={(d.integrations ?? []).map((i: any) => {
+              const c: any = checks.get(i.id);
+              const state = i.connection?.status ?? "not_connected";
+              return { key: i.id, cells: [i.name, i.category ?? "—", <Status key="s" value={state === "connected" ? "active" : state} label={humanise(state)} />, c ? <Status key="c" value={c.status} /> : "—", c ? when(c.checked_at) : "—"] };
+            })} />
+          {(d.service_alerts ?? []).length > 0 && (
+            <Notice tone="warn" title="Service alerts">
+              {(d.service_alerts ?? []).map((a: any, i: number) => <p key={i} className="text-sm">{a.provider_id}: {a.status}{a.error_code ? ` (${a.error_code})` : ""} — opened {when(a.opened_at)}</p>)}
+            </Notice>
+          )}
+        </>
+      );
+    }}</Load>
+  );
+}
+
+function PlatformReport({ kind }: { kind: string }) {
+  if (kind === "Revenue intelligence") return <RevenueReport />;
+  if (kind === "KPI trends") return <KpiReport />;
+  if (kind === "Predictive analysis") return <ForecastReport />;
+  if (kind === "Executive report") return <ExecutiveReport />;
+  return <HealthReport />;
+}
+
+function RevenueReport() {
+  const [period, setPeriod] = useState({ period_start: daysAgo(365), period_end: isoDay(new Date()) });
+  const q = useQuery("platformRevenue", period);
+  return (
+    <>
+      <Card title="Revenue intelligence" hint="Uses only manually recorded cleared cash-in transactions. Opportunity wins are not cash receipts.">
+        <Form submitLabel="Load period" fields={[
+          { name: "period_start", label: "From", type: "date", required: true, initial: period.period_start },
+          { name: "period_end", label: "To", type: "date", required: true, initial: period.period_end },
+        ]} onSubmit={(v) => setPeriod({ period_start: v.period_start, period_end: v.period_end })} />
+      </Card>
+      <Load q={q}>{(d: any) => {
+        const byCurrency = Object.entries(d.by_currency ?? {}) as [string, any][];
+        return (
+          <>
+            <Table empty="No cleared cash-in transactions in this period" head={["Currency", "Cleared cash received", "Pending inflows", "Transactions"]}
+              rows={byCurrency.map(([cur, v]) => ({ key: cur, cells: [cur, naira(v.cleared_cash_received ?? 0), naira(v.pending_inflows ?? 0), v.transaction_count ?? 0] }))} />
+            {(d.top_customers ?? []).length > 0 && (
+              <Table head={["Top customer", "Currency", "Cleared received"]} rows={d.top_customers.map((c: any) => ({ key: `${c.customer_id}-${c.currency}`, cells: [c.customer_id, c.currency, naira(c.amount ?? 0)] }))} />
+            )}
+            {d.caveat && <Notice>{d.caveat}</Notice>}
+          </>
+        );
+      }}</Load>
+    </>
+  );
+}
+
+function KpiReport() {
+  const [months, setMonths] = useState(12);
+  const q = useQuery("platformKpi", { months_back: months });
+  return (
+    <>
+      <Card title="KPI trends" hint="Monthly buckets over the last N months. Money is grouped by currency.">
+        <Form submitLabel="Update" fields={[{ name: "months_back", label: "Months back (1-24)", type: "number", required: true, initial: months }]}
+          onSubmit={(v) => setMonths(Math.min(24, Math.max(1, Number(v.months_back) || 12)))} />
+      </Card>
+      <Load q={q}>{(d: any) => {
+        const monthList: string[] = d.months ?? [];
+        const counts: [string, number[] | undefined, any][] = [
+          ["New opportunities", d.series?.new_opportunities, d.movement?.new_opportunities],
+          ["Won opportunities (by creation month)", d.series?.won_opportunities_created, null],
+          ["Resolved support cases", d.series?.resolved_support_cases, d.movement?.resolved_support_cases],
+          ["New customers", d.series?.new_customers, d.movement?.new_customers],
+        ];
+        const money: [string, Record<string, number[]> | undefined][] = [
+          ["Cleared cash in", d.series?.cash_in_by_currency],
+          ["Cleared cash out", d.series?.cash_out_by_currency],
+          ["Approved expenses", d.series?.approved_expenses_by_currency],
+        ];
+        return (
+          <>
+            <Table head={["Metric", "Last 3 months", "Prior 3 months", "Change", "Monthly"]}
+              rows={counts.map(([label, series, mv]) => ({ key: label, cells: [label, mv?.trailing_3m ?? "—", mv?.prior_3m ?? "—", mv ? (mv.delta > 0 ? `+${mv.delta}` : String(mv.delta)) : "—", (series ?? []).join(" · ") || "—"] }))} />
+            {money.flatMap(([label, byCur]) => Object.entries(byCur ?? {}).map(([cur, series]) => (
+              <Table key={`${label}-${cur}`} head={[`${label} (${cur})`, ...monthList]}
+                rows={[{ key: "row", cells: [humanise(label), ...(series ?? []).map((x: number) => naira(x))] }]} />
+            )))}
+            {(d.limitations ?? []).map((l: string) => <p key={l} className="text-xs text-muted">· {l}</p>)}
+          </>
+        );
+      }}</Load>
+    </>
+  );
+}
+
+function ForecastReport() {
+  const q = useQuery("platformForecast");
+  return (
+    <Load q={q}>{(d: any) => {
+      const multi = d.series_by_currency && Object.keys(d.series_by_currency).length > 1;
+      return (
+        <>
+          <Card title="Predictive analysis" hint={d.explanation ?? ""}>
+            {d.currency && d.forecast ? (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Stat label="Next period won value" value={naira(d.forecast.next_period_won_value_run_rate)} sub={d.forecast.method} />
+                <Stat label="Next period approved spend" value={naira(d.forecast.next_period_approved_spend_run_rate)} />
+                <Stat label="Next period net proxy" value={naira(d.forecast.next_period_net_proxy)} />
+              </div>
+            ) : <Notice tone="warn">{d.explanation || "Not enough recorded data for a forecast yet."}</Notice>}
+            <p className="mt-2 text-xs text-muted">Confidence: {d.confidence ?? "—"} · {d.sample_periods ?? 0} monthly period(s)</p>
+          </Card>
+          {multi && <Notice tone="warn">Records use more than one currency. Totals stay per currency, so no single forecast is shown.</Notice>}
+          {!multi && (d.series ?? []).length > 0 && (
+            <Table head={["Month", "Won value", "Approved spend", "Net proxy"]}
+              rows={d.series.map((s: any) => ({ key: s.month, cells: [s.month, naira(s.won_value ?? 0), naira(s.approved_spend ?? 0), naira(s.net_proxy ?? 0)] }))} />
+          )}
+          {(d.limitations ?? []).map((l: string) => <p key={l} className="text-xs text-muted">· {l}</p>)}
+        </>
+      );
+    }}</Load>
+  );
+}
+
+function ExecutiveReport() {
+  const q = useQuery("platform", { module: "Executive report" });
+  const act = useAction();
+  const [gen, setGen] = useState(false);
+  return (
+    <>
+      <div className="flex justify-end"><Button variant="primary" icon={Plus} onClick={() => setGen(true)}>Generate report</Button></div>
+      <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
+      <Load q={q}>{(d: any) => <Table empty="No executive reports yet" head={["Report", "Period", "State"]} rows={d.items.map((r: any) => ({ key: r.id, cells: [r.name || "—", r.detail || "—", r.status ? <Status key="s" value={r.status} /> : "—"] }))} />}</Load>
+      {gen && (
+        <Modal title="Generate executive report" onClose={() => setGen(false)}>
+          <Form busy={act.busy} disabled={act.uncertain} submitLabel="Generate" fields={[
+            { name: "title", label: "Title", initial: "Executive intelligence report" },
+            { name: "period_start", label: "From", type: "date", required: true, initial: daysAgo(90) },
+            { name: "period_end", label: "To", type: "date", required: true, initial: isoDay(new Date()) },
+          ]} onSubmit={async (v) => { if (await act.run("platformGenerateReport", v, "Report generated")) { setGen(false); void q.reload(); } }} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function HealthReport() {
+  const q = useQuery("platformHealth");
+  return (
+    <Load q={q}>{(d: any) => (
+      <>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          {Object.entries(d.indicators ?? {}).map(([k, v]) => <Stat key={k} label={humanise(k)} value={v as number} />)}
+        </div>
+        {d.grade_note && <Notice>{d.grade_note}</Notice>}
+        {d.data_as_of && <p className="text-xs text-muted">Data as of {when(d.data_as_of)}</p>}
+      </>
+    )}</Load>
   );
 }
 

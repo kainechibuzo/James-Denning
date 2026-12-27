@@ -31,11 +31,12 @@ export const useApp = () => useContext(AppContext)!;
 export const makeCan = (role: Role, grants: Grants) => (key: string) => canAccess(role, grants, key);
 
 /** Public pages have no session, so they receive an invoke function directly. */
-export function useLoad<T = any>(invoke: Invoke, op: Op, payload: Payload = {}) {
-  const [state, set] = useState<{ data?: T; error?: Error; loading: boolean }>({ loading: true });
+export function useLoad<T = any>(invoke: Invoke, op: Op, payload: Payload = {}, enabled = true) {
+  const [state, set] = useState<{ data?: T; error?: Error; loading: boolean }>({ loading: enabled });
   const key = op + JSON.stringify(payload);
   const seq = useRef(0);
   const reload = useCallback(async () => {
+    if (!enabled) return;
     const mine = ++seq.current;
     set((s) => ({ ...s, loading: true, error: undefined }));
     try {
@@ -44,17 +45,17 @@ export function useLoad<T = any>(invoke: Invoke, op: Op, payload: Payload = {}) 
     } catch (error) {
       if (mine === seq.current) set({ error: error as Error, loading: false });
     }
-  }, [invoke, key, op]);
+  }, [invoke, key, op, enabled]);
   const lastKey = useRef(key);
   useEffect(() => {
-    if (lastKey.current !== key) { lastKey.current = key; set({ loading: true }); }
+    if (lastKey.current !== key) { lastKey.current = key; set({ loading: enabled }); }
     void reload();
-  }, [reload, key]);
+  }, [reload, key, enabled]);
   return { ...state, reload };
 }
 
-export function useQuery<T = any>(op: Op, payload: Payload = {}) {
-  return useLoad<T>(useApp().invoke, op, payload);
+export function useQuery<T = any>(op: Op, payload: Payload = {}, enabled = true) {
+  return useLoad<T>(useApp().invoke, op, payload, enabled);
 }
 
 /**

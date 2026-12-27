@@ -21,7 +21,7 @@ import { buildCapabilityAssessment } from "../_shared/jd-capability-intelligence
 import { validateOrganisationBlueprint } from "../_shared/jd-organisation-blueprint.ts";
 import { makeIdempotencyKey, normaliseTaskInput, canTransitionTask, type TaskStatus } from "../_shared/jd-operations.ts";
 import { validateVacancy, candidateStageTransition, type HiringStage } from "../_shared/jd-hiring.ts";
-import { ANNOUNCEMENT_INTELLIGENCE_COLUMNS, summariseScores, summariseTaskStatuses } from "../_shared/jd-business-intelligence.ts";
+import { summariseTaskStatuses } from "../_shared/jd-business-intelligence.ts";
 import { validateWorkflowDefinition } from "../_shared/jd-workflow-definition.ts";
 import { nextScheduleAt } from "../_shared/jd-scheduler.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -166,39 +166,47 @@ Deno.serve(async (req) => {
  }
  if(payload.action==="intelligence.snapshot"){
   if(!hasRole(MANAGER_ROLES,profile.role)) return json({error:"Manager permission required to inspect business intelligence"},403);
-  const [{data:people,error:peopleErr},{data:bills,error:billsErr},{data:announcements,error:annErr},{data:emails,error:emailErr},{data:tasks,error:tasksErr},{data:session,error:sessionErr},{data:terms,error:termsErr}]=await Promise.all([
-   admin.from("profiles").select("role").eq("school_id",profile.school_id).limit(5000),
-   admin.from("fee_bills").select("total_amount,amount_paid,balance,status").eq("school_id",profile.school_id).limit(5000),
-   admin.from("announcements").select(ANNOUNCEMENT_INTELLIGENCE_COLUMNS).eq("school_id",profile.school_id).order("created_at",{ascending:false}).limit(8),
-   admin.from("email_logs").select("subject,recipient_count,status,error_message,sent_at").eq("school_id",profile.school_id).order("sent_at",{ascending:false}).limit(20),
-   admin.from("jd_operational_tasks").select("status,priority").eq("school_id",profile.school_id).limit(5000),
-   admin.from("sessions").select("id,name").eq("school_id",profile.school_id).eq("is_active",true).limit(1).maybeSingle(),
-   admin.from("terms").select("id,name,session_id").eq("school_id",profile.school_id).eq("is_active",true).limit(5)
+  const sid=profile.school_id;
+  const [people,tasks,opps,exps,custs,sups,emails,runs]=await Promise.all([
+   admin.from("profiles").select("role").eq("school_id",sid).limit(5000),
+   admin.from("jd_operational_tasks").select("status,priority").eq("school_id",sid).limit(5000),
+   admin.from("jd_business_opportunities").select("stage,amount,currency").eq("school_id",sid).limit(5000),
+   admin.from("jd_business_expenses").select("status,amount,currency").eq("school_id",sid).limit(5000),
+   admin.from("jd_business_customers").select("id").eq("school_id",sid).limit(5000),
+   admin.from("jd_business_support_cases").select("status,sla_due_at").eq("school_id",sid).limit(5000),
+   admin.from("email_queue").select("batch_id,subject,status,error_message,created_at").eq("school_id",sid).order("created_at",{ascending:false}).limit(200),
+   admin.from("jd_automation_runs").select("status").eq("school_id",sid).limit(5000)
   ]);
-  if(peopleErr||billsErr||annErr||emailErr||tasksErr||sessionErr||termsErr) return json({error:"Business intelligence sources could not be loaded"},500);
+  if([people,tasks,opps,exps,custs,sups,emails,runs].some((r:any)=>r.error)) return json({error:"Business intelligence sources could not be loaded"},500);
   const roleCounts:Record<string,number>={};
-  for(const row of people||[]){const role=String(row.role||"unknown");roleCounts[role]=(roleCounts[role]||0)+1;}
-  const billRows=bills||[];
-  const finance={bill_count:billRows.length,total_billed:billRows.reduce((a:any,r:any)=>a+Number(r.total_amount||0),0),total_paid:billRows.reduce((a:any,r:any)=>a+Number(r.amount_paid||0),0),outstanding:billRows.reduce((a:any,r:any)=>a+Number(r.balance||0),0),by_status:billRows.reduce((a:any,r:any)=>{const s=String(r.status||"unknown");a[s]=(a[s]||0)+1;return a;},{})};
-  const term=(terms||[]).find((t:any)=>!session||String(t.session_id)===String(session.id));
-  let performance:any={available:false,reason:"No active session and term are configured"};
-  if(session&&term){
-   const scores:number[]=[];let from=0;const batch=1000;let truncated=false;
-   while(from<10000){
-    const {data,error}=await admin.from("portal_results").select("total_score").eq("school_id",profile.school_id).eq("session_id",session.id).eq("term_id",term.id).not("total_score","is",null).range(from,from+batch-1);
-    if(error) return json({error:"Performance records could not be summarised"},500);
-    for(const row of data||[]) scores.push(Number(row.total_score));
-    if(!data||data.length<batch) break;
-    from+=batch;if(from>=10000) truncated=true;
-   }
-   performance={available:true,session:session.name,term:term.name,...summariseScores(scores),truncated};
-  }
+  for(const row of people.data||[]){const role=String(row.role||"unknown");roleCounts[role]=(roleCounts[role]||0)+1;}
+  const sumBy=(rows:any[],field:string)=>{const out:Record<string,number>={};for(const r of rows){const c=String(r.currency||"NGN");out[c]=(out[c]||0)+Number(r[field]||0);}return out;};
+  const money=(m:Record<string,number>)=>Object.keys(m).length?Object.entries(m).map(([c,v])=>`${c} ${Math.round(v).toLocaleString("en-NG")}`).join(", "):"none recorded";
+  const oppRows=opps.data||[],expRows=exps.data||[],supRows=sups.data||[],runRows=runs.data||[];
+  const won=oppRows.filter((o:any)=>String(o.stage)==="won"),approved=expRows.filter((e:any)=>["approved","paid"].includes(String(e.status)));
+  const openOpps=oppRows.filter((o:any)=>!["won","lost"].includes(String(o.stage))).length;
+  const overdue=supRows.filter((s:any)=>s.sla_due_at&&new Date(s.sla_due_at).getTime()<Date.now()&&!["resolved","closed"].includes(String(s.status))).length;
+  const finance={customers:(custs.data||[]).length,opportunities_total:oppRows.length,open_opportunities:openOpps,won_opportunities:won.length,won_value_by_currency:sumBy(won,"amount"),approved_expenses_by_currency:sumBy(approved,"amount"),unreviewed_expenses:expRows.filter((e:any)=>String(e.status)==="submitted").length};
+  const operations=summariseTaskStatuses(tasks.data||[]);
+  const runsByStatus:Record<string,number>={};
+  for(const r of runRows){const s=String(r.status||"unknown");runsByStatus[s]=(runsByStatus[s]||0)+1;}
+  const completedTasks=Number((operations.byStatus as any).completed||0);
+  const performance={tasks_total:operations.total,tasks_completed:completedTasks,completion_rate:operations.total?Math.round(completedTasks/operations.total*100):0,runs_total:runRows.length,runs_by_status:runsByStatus};
+  const batches=new Map<string,any>();
+  for(const e of emails.data||[]){const k=String(e.batch_id||"batch");const b=batches.get(k)||{batch:k,subject:e.subject||"",recipients:0,sent:0,failed:0,status:"queued",error:null,at:e.created_at};if(!batches.has(k))batches.set(k,b);b.recipients++;if(e.status==="sent")b.sent++;if(e.status==="failed"){b.failed++;b.error=b.error||e.error_message||null;}b.status=b.failed?"failed":b.sent===b.recipients?"sent":String(e.status||"queued");}
+  const recentEmailBatches=[...batches.values()].slice(0,8);
+  const peopleLine=(people.data||[]).length+" workspace member(s)"+(Object.keys(roleCounts).length?": "+Object.entries(roleCounts).map(([r,n])=>n+" "+r).join(", "):"")+".";
+  const financeLine=finance.customers+" customer(s), "+finance.open_opportunities+" open opportunities, "+finance.won_opportunities+" won. Won value: "+money(finance.won_value_by_currency)+". Approved spend: "+money(finance.approved_expenses_by_currency)+".";
+  const performanceLine=completedTasks+" of "+operations.total+" task(s) completed. "+runRows.length+" JD run(s): "+(Object.keys(runsByStatus).length?Object.entries(runsByStatus).map(([s,n])=>n+" "+s).join(", "):"none")+".";
+  const operationsLine=operations.open+" open task(s); "+overdue+" overdue support case(s); "+finance.unreviewed_expenses+" expense(s) awaiting review.";
+  const commsLine=recentEmailBatches.length?recentEmailBatches.length+" recent email batch(es): "+recentEmailBatches.slice(0,3).map((b:any)=>`${b.subject||"(no subject)"} (${b.status})`).join("; ")+".":"No outbound email batches recorded.";
   return json({
-   people:{total_members:(people||[]).length,roles:roleCounts,sample_truncated:(people||[]).length>=5000},
+   people:{total_members:(people.data||[]).length,roles:roleCounts},
    finance,
    performance,
-   operations:summariseTaskStatuses(tasks||[]),
-   communications:{recent_announcements:announcements||[],recent_email_batches:(emails||[]).map((e:any)=>({subject:e.subject,recipients:e.recipient_count,status:e.status,error:e.error_message,sent_at:e.sent_at}))}
+   operations,
+   communications:{recent_email_batches:recentEmailBatches},
+   findings:[{title:"People",basis:peopleLine},{title:"Finance",basis:financeLine},{title:"Performance",basis:performanceLine},{title:"Operations",basis:operationsLine},{title:"Communications",basis:commsLine}]
   });
  }
  if(payload.action==="execution.job.status"){
