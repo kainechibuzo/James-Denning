@@ -128,6 +128,14 @@ Deno.serve(async (req) => {
         return json({ error: profileErr.message }, 400);
       }
 
+      const { error: memberErr } = await supabaseAdmin
+        .from("workspace_memberships")
+        .upsert({ user_id: authUser.user.id, school_id: school.id, role: "admin" }, { onConflict: "user_id,school_id" });
+      if (memberErr) {
+        await rollbackRegistration(school.id);
+        return json({ error: memberErr.message }, 400);
+      }
+
       const settingsSeed = preset?.settings_seed && typeof preset.settings_seed === "object"
         ? Object.entries(preset.settings_seed).map(([key, value]) => ({ school_id: school.id, key, value: String(value) }))
         : [];
@@ -242,6 +250,15 @@ Deno.serve(async (req) => {
         return json({ error: "Could not link the account to the workspace." }, 500);
       }
 
+      const { error: memberErr } = await supabaseAdmin.from("workspace_memberships").upsert({
+        user_id: user.id, school_id: school.id, role: "owner",
+      }, { onConflict: "user_id,school_id" });
+      if (memberErr) {
+        await removeWorkspace(true);
+        console.error("[manage-account] create_workspace membership insert:", memberErr);
+        return json({ error: "Could not link the account to the workspace." }, 500);
+      }
+
       const { error: settingsErr } = await supabaseAdmin.from("school_settings").upsert([
         { school_id: school.id, key: "workspace_type", value: "business" },
         { school_id: school.id, key: "industry", value: industry },
@@ -253,6 +270,51 @@ Deno.serve(async (req) => {
       }
 
       return json({ id: school.id, name: school.name, industry: school.industry_type ?? industry }, 201);
+    }
+
+    // AUTHENTICATED: switch the active workspace to another membership.
+    if (action === "switch_workspace") {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token) return json({ error: "Authentication required" }, 401);
+      const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+      if (authErr || !authData.user) return json({ error: "Invalid session" }, 401);
+      const user = authData.user;
+
+      const targetId = String(payload.workspaceId ?? "").trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
+        return json({ error: "workspaceId is required" }, 400);
+      }
+
+      const { data: profile, error: profileErr } = await supabaseAdmin
+        .from("profiles").select("id,school_id,role").eq("id", user.id).maybeSingle();
+      if (profileErr) return json({ error: "Could not verify the account profile." }, 500);
+      if (!profile) return json({ error: "Complete workspace setup before switching workspaces." }, 409);
+
+      const { data: membership, error: memberErr } = await supabaseAdmin
+        .from("workspace_memberships").select("school_id,role")
+        .eq("user_id", user.id).eq("school_id", targetId).maybeSingle();
+      if (memberErr) return json({ error: "Could not verify workspace access." }, 500);
+      if (!membership) return json({ error: "You do not have access to that workspace." }, 403);
+
+      const { data: school, error: schoolErr } = await supabaseAdmin
+        .from("schools").select("id,name,industry_type").eq("id", targetId).maybeSingle();
+      if (schoolErr || !school) return json({ error: "Workspace not found." }, 404);
+
+      if (profile.school_id !== targetId || profile.role !== membership.role) {
+        const { error: switchErr } = await supabaseAdmin
+          .from("profiles").update({ school_id: targetId, role: membership.role }).eq("id", user.id);
+        if (switchErr) {
+          console.error("[manage-account] switch_workspace profile update:", switchErr);
+          return json({ error: "Could not switch workspace." }, 500);
+        }
+      }
+
+      return json({
+        id: school.id,
+        name: school.name,
+        industry: school.industry_type ?? "general",
+        role: membership.role,
+      });
     }
 
     // ADMIN-ONLY from here down: caller must be a real owner or admin

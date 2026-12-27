@@ -21,7 +21,8 @@ type Ctx = Session & {
   nav: NavState;
   go: (route: RouteId, params?: Payload) => void;
   signOut: () => void;
-  switchWorkspace: (id: string) => void;
+  switchWorkspace: (id: string) => Promise<void> | void;
+  refreshSession: () => Promise<void>;
   setRole?: (r: Role) => void;
   toast: (message: string, tone?: "ok" | "bad" | "info") => void;
 };

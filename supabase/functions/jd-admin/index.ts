@@ -349,20 +349,47 @@ Deno.serve(async (req) => {
 
     // ── Organisation creation ─────────────────────────────────────────────
     if (action === "org.create") {
+      if (!needAdmin()) return json({ error: "Administrator access required" }, 403);
       const name = text(payload.name, 140);
       if (name.length < 2) return json({ error: "Organisation name is required" }, 400);
+      const industry = text(payload.industry, 60) || "general";
       const { data: school, error } = await admin.from("schools").insert({
         name, address: text(payload.address, 300) || null, phone: text(payload.phone, 40) || null,
         admin_name: profile.full_name || null, admin_email: authData.user.email || null,
+        industry_type: industry,
       }).select("id").single();
       if (error || !school) return json({ error: "Could not create organisation" }, 500);
-      await admin.from("profiles").update({ school_id: school.id, role: "owner" }).eq("id", actorId);
-      const industry = text(payload.industry, 60) || "general";
-      await admin.from("school_settings").upsert([
+
+      const rollbackOrg = async () => {
+        await admin.from("workspace_memberships").delete().eq("school_id", school.id).eq("user_id", actorId);
+        await admin.from("school_settings").delete().eq("school_id", school.id);
+        await admin.from("schools").delete().eq("id", school.id);
+      };
+
+      const { error: memberErr } = await admin.from("workspace_memberships").upsert({
+        user_id: actorId, school_id: school.id, role: "owner",
+      }, { onConflict: "user_id,school_id" });
+      if (memberErr) {
+        await rollbackOrg();
+        return json({ error: "Could not link the organisation to your account" }, 500);
+      }
+
+      const { error: settingsErr } = await admin.from("school_settings").upsert([
         { school_id: school.id, key: "workspace_type", value: "business" },
         { school_id: school.id, key: "industry", value: industry },
       ], { onConflict: "school_id,key" });
-      return json({ id: school.id, name });
+      if (settingsErr) {
+        await rollbackOrg();
+        return json({ error: "Could not finish organisation setup" }, 500);
+      }
+
+      const { error: switchErr } = await admin.from("profiles")
+        .update({ school_id: school.id, role: "owner" }).eq("id", actorId);
+      if (switchErr) {
+        await rollbackOrg();
+        return json({ error: "Organisation created but could not be activated" }, 500);
+      }
+      return json({ id: school.id, name, industry, role: "owner" });
     }
 
     // ── Hiring marketplace (hiring_roles / applications / messages / hires) ─

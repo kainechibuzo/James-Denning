@@ -91,13 +91,13 @@ function About() {
 
 export function OrgCreate() {
   const act = useAction();
-  const { go, nav } = useApp();
+  const { go, nav, refreshSession, toast } = useApp();
   const [preset, setPreset] = useState<string>(nav.params.preset ?? "");
   const [done, setDone] = useState<string>();
   const details = nav.route === "org-create-details";
   return (
     <Page eyebrow={`Step ${details ? 2 : 1} of 2`} title="Register an organisation">
-      {done ? <Notice tone="ok" title={`${done} registered`} action={<Button size="sm" onClick={() => go("admin-dashboard")}>Back to overview</Button>}>It is saved. Switching into it needs the server to link your profile.</Notice>
+      {done ? <Notice tone="ok" title={`${done} registered`} action={<Button size="sm" onClick={() => go("jd-chat")}>Open workspace</Button>}>It is saved and selected as your active workspace. Use the workspace menu to switch between your organisations.</Notice>
         : !details ? (
           <>
             <div className="grid gap-3 sm:grid-cols-3">{INDUSTRY_PRESETS.map(([k, l]) => <button key={k} aria-pressed={preset === k} onClick={() => setPreset(k)} className={`rounded-2xl border p-5 text-left font-display text-2xl ${preset === k ? "border-ink bg-sunken" : "border-line bg-surface"}`}>{l}</button>)}</div>
@@ -106,7 +106,11 @@ export function OrgCreate() {
         ) : (
           <Card title="Workspace details" hint={`Preset: ${preset || "general"}`}>
             <Form submitLabel="Create organisation" busy={act.busy} disabled={act.uncertain} fields={[{ name: "name", label: "Organisation name", required: true }, { name: "address", label: "Address" }, { name: "phone", label: "Phone" }]}
-              onSubmit={async (v) => { if (await act.run("orgCreate", { ...v, industry: preset || "general" })) setDone(v.name); }} />
+              onSubmit={async (v) => {
+                if (!(await act.run("orgCreate", { ...v, industry: preset || "general" }))) return;
+                try { await refreshSession(); setDone(v.name); }
+                catch (error) { toast(error instanceof Error ? error.message : "Organisation created, but the workspace list could not be refreshed.", "bad"); }
+              }} />
             {act.uncertain && <Notice tone="warn">Outcome unknown. Reload and check the workspace switcher before trying again.</Notice>}
             <Button variant="ghost" onClick={() => go("org-create")}>Back</Button>
           </Card>

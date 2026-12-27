@@ -1251,6 +1251,13 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         id: payload.id,
       };
     }
+    if (op === "workspaceSwitch") {
+      body = {
+        action: c.action,
+        requestId: newRequestId(),
+        workspaceId: payload.workspaceId ?? payload.id,
+      };
+    }
     if (op === "orgCreate") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),

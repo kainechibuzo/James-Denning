@@ -34,8 +34,13 @@ async function loadSession(): Promise<Session | null> {
   if (profile.id !== u.user.id) throw new Error("Profile identity mismatch.");
   const role = profile.role as Role;
   if (!VALID_ROLES.includes(role)) throw new Error("This account has an unrecognised role.");
-  const { data: org, error: oe } = await sb.from("schools").select("*").eq("id", profile.school_id).single();
-  if (oe || !org || org.id !== profile.school_id) throw new Error("The workspace for this profile could not be loaded.");
+  const { data: workspaceRows, error: workspaceErr } = await sb.rpc("list_my_workspaces");
+  if (workspaceErr) throw new Error("Your workspaces could not be loaded.");
+  const workspaces: Workspace[] = (Array.isArray(workspaceRows) ? workspaceRows : []).map((w: any) => ({
+    id: String(w.id), name: String(w.name ?? "Untitled workspace"), industry: String(w.industry ?? "general"),
+  }));
+  const workspace = workspaces.find((w) => w.id === profile.school_id);
+  if (!workspace) throw new Error("The workspace for this profile could not be loaded.");
   const grants = { userOverrides: {} as Record<string, boolean>, rolePermissions: {} as Record<string, boolean> };
   if (!isFullAccess(role)) {
     // role_permissions is tenant-scoped (school_id, role, page_id, allowed);
@@ -43,15 +48,14 @@ async function loadSession(): Promise<Session | null> {
     // (user_type, user_id, page_id) and RLS already scopes reads to the
     // caller. Permission ids use the "page:<route>" / "action:<name>" form.
     const [rp, up] = await Promise.all([
-      sb.from("role_permissions").select("page_id,allowed").eq("school_id", org.id).eq("role", role),
+      sb.from("role_permissions").select("page_id,allowed").eq("school_id", workspace.id).eq("role", role),
       sb.from("user_permissions").select("page_id,allowed").eq("user_id", u.user.id),
     ]);
     if (rp.error || up.error) throw new Error("Your permissions could not be confirmed, so the workspace was not opened.");
     for (const r of rp.data) grants.rolePermissions[r.page_id] = Boolean(r.allowed);
     for (const r of up.data) grants.userOverrides[r.page_id] = Boolean(r.allowed);
   }
-  const workspace = { id: org.id, name: org.name, industry: org.industry_type ?? "general" };
-  return { preview: false, role, grants, workspace, workspaces: [workspace], user: { id: u.user.id, name: profile.full_name || u.user.email || "Account", email: u.user.email ?? "" } };
+  return { preview: false, role, grants, workspace, workspaces, user: { id: u.user.id, name: profile.full_name || u.user.email || "Account", email: u.user.email ?? "" } };
 }
 
 const routeFromPath = (): RouteId => (location.pathname === "/admin" ? "admin-dashboard" : new URLSearchParams(location.search).get("billing") === "paystack" ? "billing" : "jd-chat");
@@ -110,6 +114,14 @@ export default function App() {
     [session?.preview, session?.workspace.id],
   );
 
+  const refreshSession = useCallback(async () => {
+    if (!session?.preview && CONFIGURED) {
+      const next = await loadSession();
+      if (!next) throw new Error("Your session ended. Sign in again.");
+      setSession(next);
+    }
+  }, [session?.preview]);
+
   const navigate = useCallback((url: string) => { history.pushState({}, "", url); setPath(new URL(url, location.href).pathname); }, []);
   const go = useCallback((route: RouteId, params: Record<string, any> = {}) => {
     const url = route === "admin-dashboard" ? "/admin" : "/";
@@ -118,6 +130,24 @@ export default function App() {
     setNav({ route, params });
     document.querySelector("main")?.scrollTo(0, 0);
   }, []);
+
+  const switchWorkspace = useCallback(async (wid: string) => {
+    if (!session || wid === session.workspace.id) return;
+    if (session.preview) {
+      const w = session.workspaces.find((x) => x.id === wid);
+      if (w) { setSession({ ...session, workspace: w }); go("jd-chat"); }
+      return;
+    }
+    try {
+      await invoke("workspaceSwitch", { workspaceId: wid });
+      const next = await loadSession();
+      if (!next) throw new Error("Your session ended. Sign in again.");
+      setSession(next);
+      go("jd-chat");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not switch workspace.", "bad");
+    }
+  }, [session, invoke, go, toast]);
 
   const signOut = useCallback(async () => {
     if (!session?.preview) await supabase?.auth.signOut();
@@ -168,8 +198,7 @@ export default function App() {
     const allowed = routeAllowed(nav.route, session.role, can);
     view = (
       <AppContext.Provider value={{
-        ...session, invoke, can, nav, go, signOut, toast,
-        switchWorkspace: (wid) => { const w = session.workspaces.find((x) => x.id === wid); if (w) { setSession({ ...session, workspace: w }); go("jd-chat"); } },
+        ...session, invoke, can, nav, go, signOut, toast, switchWorkspace, refreshSession,
         setRole: session.preview ? (r) => { setSession(previewSession(r)); go("jd-chat"); } : undefined,
       }}>
         <Shell allowed={allowed} />
