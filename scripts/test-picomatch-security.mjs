@@ -26,7 +26,7 @@ test('every Vite/glob consumer resolves the reviewed local patch',()=>{
   const lock=JSON.parse(readFileSync(resolve(root,'package-lock.json')));
   const copies=Object.entries(lock.packages).filter(([name])=>name.endsWith('node_modules/picomatch'));
   assert.equal(copies.length,1,'no unpatched nested registry copy');
-  assert.equal(copies[0][1].resolved,'file:vendor/picomatch');
+  assert.equal(copies[0][1].resolved,'file:vendor/picomatch/picomatch-4.0.7-jd.1.tgz');
   const pkg=JSON.parse(readFileSync(resolve(root,'package.json')));
   assert.equal(pkg.overrides.picomatch,'$picomatch');
 });

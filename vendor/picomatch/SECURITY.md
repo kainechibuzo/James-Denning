@@ -15,7 +15,7 @@ This is conservative: dangerous repeated-wildcard extglobs match their literal s
 
 ## Installation and security gates
 
-The root devDependency uses `file:vendor/picomatch`; the `$picomatch` override routes Vite, tinyglobby and fdir to the same reviewed copy. `.npmrc` uses `install-links=true` so npm installs a packed copy consistently, including on clean CI machines. Run `npm ci` after changing this directory; existing `node_modules` contents are not automatically refreshed.
+The root devDependency uses the packed tarball `file:vendor/picomatch/picomatch-4.0.7-jd.1.tgz`; the `$picomatch` override routes Vite, tinyglobby and fdir to the same reviewed copy. The tarball (not a directory link) lets both npm and Bun install it, because Bun fails on a migrated lockfile that points at a directory. `.npmrc` uses `install-links=true` so npm installs a packed copy consistently, including on clean CI machines. Run `npm ci` after changing this directory, and rebuild the tarball with `npm pack` in `vendor/picomatch` (packed to a temporary folder, then moved back into `vendor/picomatch`); existing `node_modules` contents are not automatically refreshed.
 
 **npm audit does not independently assess a local backport.** A zero registry-advisory result must not be presented as upstream remediation. Both CI workflows first run `npm run test:dependency-security`, checking installed file hashes, dependency resolution, bounded child-process advisory payloads and normal glob semantics; then run the unchanged `npm audit --audit-level=high`. No advisory allowlist, `--omit=dev`, `continue-on-error`, registry alias or audit-output filtering is used.
 
