@@ -7,7 +7,8 @@ import { isFullAccess, routeAllowed, VALID_ROLES, type Role, type RouteId } from
 import { Shell } from "./shell/Shell";
 import { AuthScreen, Landing, Consent, ResetPassword } from "./public/Entry";
 import { ApplyPage } from "./public/Apply";
-import { Button, Empty, Modal } from "./ui/kit";
+import { Button, Empty, Field, Modal, Notice } from "./ui/kit";
+import { INDUSTRY_PRESETS } from "./config/catalogues";
 
 const previewInvoke = createPreviewInvoke();
 const PREVIEW_WS: Workspace[] = [{ id: "ws_preview", name: "Harbour Lane Studio", industry: "food", plan: "Sample workspace" }];
@@ -25,7 +26,11 @@ async function loadSession(): Promise<Session | null> {
   const { data: u, error: ue } = await sb.auth.getUser();
   if (ue || !u.user) throw new Error("Your session could not be verified. Sign in again.");
   const { data: profile, error: pe } = await sb.from("profiles").select("*").eq("id", u.user.id).single();
-  if (pe || !profile) throw new Error("No profile is linked to this account.");
+  if (pe || !profile) {
+    const noProfileErr = new Error("No profile is linked to this account.");
+    (noProfileErr as any).missingProfile = { userId: u.user.id, email: u.user.email ?? "" };
+    throw noProfileErr;
+  }
   if (profile.id !== u.user.id) throw new Error("Profile identity mismatch.");
   const role = profile.role as Role;
   if (!VALID_ROLES.includes(role)) throw new Error("This account has an unrecognised role.");
@@ -54,9 +59,10 @@ const routeFromPath = (): RouteId => (location.pathname === "/admin" ? "admin-da
 export default function App() {
   const [path, setPath] = useState(location.pathname);
   const [session, setSession] = useState<Session | null>(null);
-  const [boot, setBoot] = useState<"loading" | "ready" | "error">(CONFIGURED ? "loading" : "ready");
+  const [boot, setBoot] = useState<"loading" | "ready" | "error" | "no-profile">(CONFIGURED ? "loading" : "ready");
   const [bootError, setBootError] = useState("");
   const [authView, setAuthView] = useState<"signin" | "signup" | "reset" | null>(location.pathname === "/admin" ? "signin" : null);
+  const [needsProfile, setNeedsProfile] = useState<{ userId: string; email: string } | null>(null);
   const [recovery, setRecovery] = useState(() => new URLSearchParams(location.hash.slice(1)).get("type") === "recovery");
   const [nav, setNav] = useState<NavState>({ route: routeFromPath(), params: {} });
   const [toasts, setToasts] = useState<{ id: number; message: string; tone: string }[]>([]);
@@ -79,7 +85,17 @@ export default function App() {
     let alive = true;
     const run = () => loadSession()
       .then((s) => { if (alive) { setSession(s); setBoot("ready"); } })
-      .catch((e) => { if (alive) { setSession(null); setBootError(e.message); setBoot("error"); } });
+      .catch((e) => {
+        if (!alive) return;
+        if ((e as any).missingProfile) {
+          setNeedsProfile((e as any).missingProfile);
+          setBoot("no-profile");
+        } else {
+          setSession(null);
+          setBootError(e.message);
+          setBoot("error");
+        }
+      });
     void run();
     const { data } = supabase!.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") { setRecovery(true); return; }
@@ -132,6 +148,7 @@ export default function App() {
   else if (boot === "error") view = (
     <div className="mx-auto max-w-md p-6 pt-24"><Empty icon={AlertTriangle} title="Workspace could not be opened"><p>{bootError}</p><div className="mt-3 flex justify-center gap-2"><Button onClick={() => location.reload()}>Retry</Button><Button variant="dark" onClick={async () => { await supabase?.auth.signOut(); setBoot("ready"); }}>Sign out</Button></div></Empty></div>
   );
+  else if (boot === "no-profile" && needsProfile) view = <FirstTimeSetup userId={needsProfile.userId} email={needsProfile.email} onComplete={() => setBoot("loading")} onSignOut={async () => { await supabase?.auth.signOut(); setBoot("ready"); setNeedsProfile(null); }} />;
   else if (!session) view = authView
     ? <AuthScreen mode={authView} onMode={setAuthView} onBack={() => setAuthView(null)} onPreview={openPreview} />
     : <Landing onAuth={setAuthView} onPreview={CONFIGURED ? undefined : openPreview} />;
@@ -199,5 +216,71 @@ function Inactivity({ exempt, invoke, preview, onExpire }: { exempt: boolean; in
       <p className="text-sm text-muted">For your security you will be signed out in <strong className="font-mono text-ink">{left}s</strong>.</p>
       <div className="flex justify-end gap-2"><Button onClick={onExpire}>Sign out now</Button><Button variant="primary" data-autofocus onClick={() => { last.current = Date.now(); setLeft(null); }}>Stay signed in</Button></div>
     </Modal>
+  );
+}
+
+/** First-run: create a business + profile for a newly confirmed user. */
+function FirstTimeSetup({ userId, email, onComplete, onSignOut }: { userId: string; email: string; onComplete: () => void; onSignOut: () => void }) {
+  const [preset, setPreset] = useState("");
+  const [details, setDetails] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "bad" | "ok"; text: string } | null>(null);
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    const sb = supabase!;
+    const { data: org, error: oe } = await sb.from("schools").insert({ name, industry_type: preset || "general" }).select("id").single();
+    if (oe || !org) {
+      setBusy(false);
+      return setMsg({ tone: "bad", text: oe?.message || "Failed to create workspace." });
+    }
+    const { error: pe } = await sb.from("profiles").insert({ id: userId, school_id: org.id, full_name: name, email, role: "owner" });
+    if (pe) {
+      setBusy(false);
+      return setMsg({ tone: "bad", text: pe.message || "Failed to link your profile." });
+    }
+    setBusy(false);
+    onComplete();
+  };
+
+  return (
+    <div className="grid h-full lg:grid-cols-2">
+      <aside className="hidden flex-col justify-between border-r border-line bg-surface p-10 text-ink lg:flex">
+        <div className="font-display text-2xl italic tracking-tight">JAMES-DENNING</div>
+        <blockquote className="font-display text-5xl leading-tight">A proposal is not an execution.<br /><span className="text-muted">A finished run is not proof.</span></blockquote>
+        <p className="text-sm text-muted">Your account is confirmed. Create your first workspace to begin.</p>
+      </aside>
+      <main className="flex flex-col overflow-y-auto p-6">
+        <Button variant="ghost" size="sm" onClick={onSignOut}>Sign out</Button>
+        <div className="m-auto w-full max-w-sm space-y-4">
+          <h1 className="font-display text-5xl">Create your workspace</h1>
+          {!details ? (
+            <>
+              <p className="text-sm text-muted">Choose a preset for your workspace, or leave it as general.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {INDUSTRY_PRESETS.map(([k, l]) => (
+                  <button key={k} aria-pressed={preset === k} onClick={() => setPreset(k)} className={`rounded-2xl border p-4 text-left font-display text-xl ${preset === k ? "border-ink bg-sunken" : "border-line bg-surface"}`}>{l}</button>
+                ))}
+              </div>
+              <Button variant="primary" disabled={!preset} onClick={() => setDetails(true)}>Continue</Button>
+            </>
+          ) : (
+            <>
+              <form className="space-y-3" onSubmit={submit}>
+                <Field label="Workspace name"><input className="field" required value={name} onChange={(e) => setName(e.target.value)} /></Field>
+                <Field label="Address"><input className="field" value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+                <Field label="Phone"><input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+                {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+                <Button type="submit" variant="primary" busy={busy}>Create workspace</Button>
+              </form>
+              <Button variant="ghost" onClick={() => setDetails(false)}>Back</Button>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
   );
 }
