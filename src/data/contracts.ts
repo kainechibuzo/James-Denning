@@ -73,6 +73,7 @@ export const OPS = {
   mail: a("mail.list", false, "jd-admin"), mailDelete: a("mail.delete", true, "jd-admin"), mailRetry: a("mail.retry", true, "jd-admin"),
   audit: a("audit.list", false, "jd-admin"), permissions: a("permissions.get", false, "jd-admin"), permissionSet: a("permission.set", true, "jd-admin"),
   settings: a("settings.get", false, "jd-admin"), settingsSave: a("settings.save", true, "jd-admin"),
+  workspaceCreate: a("create_workspace", true, "manage-account"),
   orgCreate: a("org.create", true, "jd-admin"), accountSave: a("profile.update", true, "jd-admin"),
   maintenance: a("maintenance.run", true, "jd-admin"),
 } satisfies Record<string, Contract>;

@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 // v12: student/teacher account creation and the legacy backfill are retired (those roles no longer exist).
@@ -39,6 +40,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
     const { action, ...payload } = await req.json();
@@ -172,6 +174,85 @@ Deno.serve(async (req) => {
       }
 
       return json({ school, userId: authUser.user.id, verificationEmailSent: true });
+    }
+
+    // AUTHENTICATED: complete first-run setup for a confirmed account that has no profile yet.
+    if (action === "create_workspace") {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token) return json({ error: "Authentication required" }, 401);
+      const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+      if (authErr || !authData.user) return json({ error: "Invalid session" }, 401);
+      const user = authData.user;
+      if (!user.email_confirmed_at && !user.phone_confirmed_at) {
+        return json({ error: "Confirm your account before creating a workspace." }, 403);
+      }
+
+      const name = String(payload.name ?? "").trim().slice(0, 140);
+      if (name.length < 2) return json({ error: "Workspace name must be at least 2 characters." }, 400);
+      const industries = new Set(["retail", "food", "agency", "software", "logistics", "health", "general"]);
+      const requestedIndustry = String(payload.industry ?? "").trim();
+      const industry = industries.has(requestedIndustry) ? requestedIndustry : "general";
+      const address = String(payload.address ?? "").trim().slice(0, 300) || null;
+      const phone = String(payload.phone ?? "").trim().slice(0, 40) || null;
+
+      const { data: existingProfile, error: existingProfileErr } = await supabaseAdmin
+        .from("profiles").select("id,school_id").eq("id", user.id).maybeSingle();
+      if (existingProfileErr) {
+        console.error("[manage-account] create_workspace profile lookup:", existingProfileErr);
+        return json({ error: "Could not verify the account profile." }, 500);
+      }
+      if (existingProfile) {
+        if (existingProfile.school_id) {
+          const { data: existingSchool, error: existingSchoolErr } = await supabaseAdmin
+            .from("schools").select("id,name,industry_type").eq("id", existingProfile.school_id).maybeSingle();
+          if (!existingSchoolErr && existingSchool) {
+            return json({ id: existingSchool.id, name: existingSchool.name, industry: existingSchool.industry_type ?? "general" });
+          }
+        }
+        return json({ error: "This account already has a profile. Sign out and sign back in." }, 409);
+      }
+
+      const { data: school, error: schoolErr } = await supabaseAdmin.from("schools").insert({
+        name, address, phone, industry_type: industry,
+        admin_name: String(user.user_metadata?.full_name ?? "").trim().slice(0, 120) || name,
+        admin_email: user.email ?? null,
+      }).select("id,name,industry_type").single();
+      if (schoolErr || !school) {
+        console.error("[manage-account] create_workspace school insert:", schoolErr);
+        return json({ error: "Could not create the workspace." }, 500);
+      }
+
+      const removeWorkspace = async (removeProfile: boolean) => {
+        if (removeProfile) {
+          const { error } = await supabaseAdmin.from("profiles").delete().eq("id", user.id);
+          if (error) console.error("[manage-account] create_workspace profile rollback:", error);
+        }
+        const { error } = await supabaseAdmin.from("schools").delete().eq("id", school.id);
+        if (error) console.error("[manage-account] create_workspace workspace rollback:", error);
+      };
+
+      const profileName = String(user.user_metadata?.full_name ?? "").trim().slice(0, 120) || name;
+      const { error: profileErr } = await supabaseAdmin.from("profiles").insert({
+        id: user.id, email: user.email ?? null, full_name: profileName,
+        role: "owner", school_id: school.id,
+      });
+      if (profileErr) {
+        await removeWorkspace(false);
+        console.error("[manage-account] create_workspace profile insert:", profileErr);
+        return json({ error: "Could not link the account to the workspace." }, 500);
+      }
+
+      const { error: settingsErr } = await supabaseAdmin.from("school_settings").upsert([
+        { school_id: school.id, key: "workspace_type", value: "business" },
+        { school_id: school.id, key: "industry", value: industry },
+      ], { onConflict: "school_id,key" });
+      if (settingsErr) {
+        await removeWorkspace(true);
+        console.error("[manage-account] create_workspace settings seed:", settingsErr);
+        return json({ error: "Could not finish workspace setup." }, 500);
+      }
+
+      return json({ id: school.id, name: school.name, industry: school.industry_type ?? industry }, 201);
     }
 
     // ADMIN-ONLY from here down: caller must be a real owner or admin

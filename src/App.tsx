@@ -148,7 +148,18 @@ export default function App() {
   else if (boot === "error") view = (
     <div className="mx-auto max-w-md p-6 pt-24"><Empty icon={AlertTriangle} title="Workspace could not be opened"><p>{bootError}</p><div className="mt-3 flex justify-center gap-2"><Button onClick={() => location.reload()}>Retry</Button><Button variant="dark" onClick={async () => { await supabase?.auth.signOut(); setBoot("ready"); }}>Sign out</Button></div></Empty></div>
   );
-  else if (boot === "no-profile" && needsProfile) view = <FirstTimeSetup userId={needsProfile.userId} email={needsProfile.email} onComplete={() => setBoot("loading")} onSignOut={async () => { await supabase?.auth.signOut(); setBoot("ready"); setNeedsProfile(null); }} />;
+  else if (boot === "no-profile" && needsProfile) view = <FirstTimeSetup invoke={invoke} onComplete={async () => {
+    setBoot("loading");
+    try {
+      setSession(await loadSession());
+      setNeedsProfile(null);
+      setBoot("ready");
+    } catch (e) {
+      setSession(null);
+      setBootError(e instanceof Error ? e.message : "The workspace could not be loaded.");
+      setBoot("error");
+    }
+  }} onSignOut={async () => { await supabase?.auth.signOut(); setBoot("ready"); setNeedsProfile(null); }} />;
   else if (!session) view = authView
     ? <AuthScreen mode={authView} onMode={setAuthView} onBack={() => setAuthView(null)} onPreview={openPreview} />
     : <Landing onAuth={setAuthView} onPreview={CONFIGURED ? undefined : openPreview} />;
@@ -220,7 +231,7 @@ function Inactivity({ exempt, invoke, preview, onExpire }: { exempt: boolean; in
 }
 
 /** First-run: create a business + profile for a newly confirmed user. */
-function FirstTimeSetup({ userId, email, onComplete, onSignOut }: { userId: string; email: string; onComplete: () => void; onSignOut: () => void }) {
+function FirstTimeSetup({ invoke, onComplete, onSignOut }: { invoke: Invoke; onComplete: () => void | Promise<void>; onSignOut: () => void }) {
   const [preset, setPreset] = useState("");
   const [details, setDetails] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -231,19 +242,14 @@ function FirstTimeSetup({ userId, email, onComplete, onSignOut }: { userId: stri
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    const sb = supabase!;
-    const { data: org, error: oe } = await sb.from("schools").insert({ name, industry_type: preset || "general" }).select("id").single();
-    if (oe || !org) {
+    try {
+      await invoke("workspaceCreate", { name, industry: preset || "general", address, phone });
       setBusy(false);
-      return setMsg({ tone: "bad", text: oe?.message || "Failed to create workspace." });
-    }
-    const { error: pe } = await sb.from("profiles").insert({ id: userId, school_id: org.id, full_name: name, email, role: "owner" });
-    if (pe) {
+      await onComplete();
+    } catch (error) {
       setBusy(false);
-      return setMsg({ tone: "bad", text: pe.message || "Failed to link your profile." });
+      setMsg({ tone: "bad", text: error instanceof Error ? error.message : "Failed to create workspace." });
     }
-    setBusy(false);
-    onComplete();
   };
 
   return (

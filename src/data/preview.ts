@@ -372,6 +372,7 @@ export function createPreviewInvoke(): Invoke {
     },
     settings: () => structuredClone(db.settings),
     settingsSave: (p) => { const { request_id: _, ...rest } = p; Object.assign(db.settings, rest); log("settings.update", "settings", Object.keys(rest)); },
+    workspaceCreate: (p) => ({ id: id("ws"), name: p.name, industry: p.industry }),
     orgCreate: (p) => ({ id: id("org"), name: p.name, industry: p.industry }),
     accountSave: () => ({ ok: true }),
     maintenance: (p) => { log(`maintenance.${p.task}`, "system", {}); return { message: "Recorded in the preview only." }; },

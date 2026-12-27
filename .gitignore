@@ -36,3 +36,5 @@ android/.idea/
 *.keystore
 # Keep android/ source in git but ignore build output above
 .claude/settings.local.json
+.vercel
+.env*
