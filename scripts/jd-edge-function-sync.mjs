@@ -48,6 +48,8 @@ function readRemote(functionName,key){
  return exists(path)?readFileSync(path,'utf8'):null;
 }
 const deploy=[],upToDate=[],missing=[],unverified=[];
+// A checkout may store CRLF while the platform keeps LF. Line endings do not change behaviour.
+const normalize=text=>text.replace(/\r\n/g,'\n');
 // These deployed handlers were previously returned only as inlined bundles by
 // the platform source API. Do not redeploy them on a packaging-only mismatch.
 const bundledSourceOnly=new Set(['jd-business-platform','jd-connect-oauth','jd-business-oauth-callback']);
@@ -55,7 +57,7 @@ for(const name of localNames){
  if(!remoteNames.has(name)){deploy.push(name);missing.push(name);continue;}
  const expected=collectExpected(name);
  let different=false;
- for(const [path,content] of expected){const deployed=readRemote(name,path);if(deployed===null||deployed.replaceAll('../_shared/','./_shared/')!==content){different=true;break;}}
+ for(const [path,content] of expected){const deployed=readRemote(name,path);if(deployed===null||normalize(deployed.replaceAll('../_shared/','./_shared/'))!==normalize(content)){different=true;break;}}
  if(different){if(bundledSourceOnly.has(name))unverified.push(name);else deploy.push(name);}else upToDate.push(name);
 }
 const report={target:'thklwiybjuhrjqrrxyid',deploy,missing,upToDate,unverified,remoteOnly:[...remoteNames].filter(n=>!localNames.includes(n)).sort(),note:'Remote-only functions are never deleted. Comparison follows each local entrypoint import graph. Known bundled-source handlers are reported unverified rather than redeployed on packaging-only differences.'};

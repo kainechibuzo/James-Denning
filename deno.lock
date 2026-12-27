@@ -3195,7 +3195,8 @@
         "picomatch": "$picomatch",
         "tar": "^8.0.5",
         "unzipper": "^0.12.5",
-        "ws": "^8.23.1"
+        "ws": "^8.23.1",
+        "node-html-parser": "^9.0.23"
       }
     }
   }
