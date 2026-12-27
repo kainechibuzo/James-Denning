@@ -1,3 +1,10 @@
+export function availableWorkCredits(workCredit: any): number | null {
+  if (!workCredit || typeof workCredit !== "object") return null;
+  const included = Number(workCredit.included_remaining ?? 0);
+  const purchased = Number(workCredit.purchased_available ?? 0);
+  return Number.isFinite(included) && Number.isFinite(purchased) ? included + purchased : null;
+}
+
 export function normalizeBilling(data: any): any {
   const sub = data.subscription ?? {};
   const workCredit = data.work_credit;
@@ -10,9 +17,7 @@ export function normalizeBilling(data: any): any {
     trial: { endsAt: sub.trial_ends_at ?? sub.trialEndsAt ?? null },
     plan: sub.plan ?? sub.plan_key ?? data.plan ?? "",
     status,
-    credits: workCredit && typeof workCredit === "object"
-      ? Number(workCredit.included_remaining ?? 0) + Number(workCredit.purchased_available ?? 0)
-      : data.credits ?? "—",
+    credits: availableWorkCredits(workCredit) ?? data.credits ?? "—",
     checkoutAvailable: data.checkout_enabled ?? data.checkoutAvailable ?? false,
     workCreditCheckoutAvailable: data.work_credit_checkout_available ?? false,
     policy: data.note ?? "",

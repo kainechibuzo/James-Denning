@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { normalizeBilling } from "../src/data/billing-normalization.ts";
+import { availableWorkCredits, normalizeBilling } from "../src/data/billing-normalization.ts";
+
+test("work-credit state sums included and purchased balances without substituting specialist currency credit", () => {
+  assert.equal(availableWorkCredits({ included_remaining: 18, purchased_available: 7 }), 25);
+  assert.equal(availableWorkCredits(null), null);
+});
 
 test("Builder checkout availability is independent of work-credit availability", () => {
   const billing = normalizeBilling({
@@ -65,7 +70,9 @@ test("expired trials do not continue blocking checkout", () => {
 
 test("billing controls use their corresponding server state", async () => {
   const page = await readFile(new URL("../src/features/Billing.tsx", import.meta.url), "utf8");
+  const client = await readFile(new URL("../src/data/client.ts", import.meta.url), "utf8");
   assert.match(page, /!d\.trialStarted/);
   assert.match(page, /d\.workCreditCheckoutAvailable === false/);
   assert.match(page, /d\.checkoutAvailable === false/);
+  assert.match(client, /credits: availableWorkCredits\(hiring\.work_credit\) \?\? hiring\.credits \?\? "—"/);
 });
