@@ -16,6 +16,12 @@ const FEATURES = [
   { icon: Building2, title: "A business you can run", body: "Contacts and custom tables, tasks and schedules, connectors, billing and a full audit trail." },
 ];
 
+const PLANS = [
+  ["1 month", "₦9,900", "20 specialist rounds included"],
+  ["3 months", "₦27,900", "60 specialist rounds included"],
+  ["12 months", "₦99,900", "240 specialist rounds included"],
+] as const;
+
 const STEPS = [
   ["01", "Say the outcome", "Describe what should be true. JD checks your records and drafts a plan."],
   ["02", "Give the signature", "An owner or admin approves the exact action before anything consequential runs."],
@@ -103,6 +109,22 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
               <p className="mt-1 text-sm text-muted">{d}</p>
             </div>
           ))}
+        </section>
+
+        <section className="mt-16">
+          <p className="egg-copy flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted"><span className="h-px w-4 bg-accent" aria-hidden />Pricing</p>
+          <h2 className="egg-type-soft mt-2 max-w-xl font-display text-4xl leading-tight">Prepaid. No card kept. Nothing renews itself.</h2>
+          <p className="egg-copy mt-3 max-w-xl text-muted">Every Builder plan includes 20 specialist rounds per month, billed once in Naira through Paystack. Start with a 3-day trial — no payment taken.</p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {PLANS.map(([period, price, rounds], i) => (
+              <div key={period} className={`egg-card rounded-2xl border p-6 ${i === 1 ? "border-ink bg-surface shadow-[6px_6px_0_var(--ink)]" : "border-line bg-surface"}`}>
+                <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{period}</p>
+                <p className="mt-2 font-display text-5xl">{price}</p>
+                <p className="mt-2 text-sm text-muted">{rounds}</p>
+                <Button className="mt-6 w-full" variant={i === 1 ? "primary" : "ghost"} onClick={() => onAuth("signup")}>Start free trial</Button>
+              </div>
+            ))}
+          </div>
         </section>
 
         <ul className="egg-copy mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
