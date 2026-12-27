@@ -70,6 +70,58 @@ enabled = true
 authorization_url_path = "/oauth/consent"
 allow_dynamic_registration = true
 
+[auth]
+additional_redirect_urls = ["https://rgs-portal-master.vercel.app/**\\https://rgs-portal-master.vercel.app\\https://james-denning-james-projects-57651351.vercel.app\\nhttps://james-denning.com.ng\\nhttps://james-denning.com.ng/**\\nhttps://james-denning-james-projects-57651351.vercel.app/**\\nhttps://*-james-projects-57651351.vercel.app/**\\n"]
+site_url = "https://james-denning.com.ng"
+
+[auth.email]
+enable_confirmations = true
+max_frequency = "1s"
+otp_length = 8
+
+[auth.rate_limit]
+email_sent = 25
+
+[auth.sms]
+enable_confirmations = true
+
+[auth.external.google]
+client_id = "1075302465747-o51eimjnh2kngq19bj0q89u07m1kisea.apps.googleusercontent.com"
+email_optional = true
+enabled = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "Your email address was changed"
+
+[auth.email.notification.identity_linked]
+enabled = true
+subject = "A new sign-in method was linked to your account"
+
+[auth.email.notification.identity_unlinked]
+enabled = true
+subject = "A sign-in method was removed from your account"
+
+[auth.email.notification.mfa_factor_enrolled]
+enabled = true
+subject = "A new verification method was added to your account"
+
+[auth.email.notification.mfa_factor_unenrolled]
+enabled = true
+subject = "A verification method was removed from your account"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Your password was changed"
+
+[auth.email.notification.phone_changed]
+enabled = true
+subject = "Your phone number was changed"
+
 [functions.jd-mcp]
 # OAuth discovery and token verification are handled by @supabase/server.
 verify_jwt = false
@@ -85,3 +137,10 @@ verify_jwt = true
 [functions.jd-paystack-webhook]
 # Public provider callback; request authenticity is enforced with Paystack HMAC signatures.
 verify_jwt = false
+
+[db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[storage.vector]
+enabled = false
