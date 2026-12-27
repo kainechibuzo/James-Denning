@@ -1,5 +1,6 @@
 import { createClient, FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
 import { OPS, type Op } from "./contracts";
+import { normalizeBilling } from "./billing-normalization";
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
 export const SUPABASE_URL = env.VITE_SUPABASE_URL;
@@ -276,27 +277,7 @@ function normalizeLive(op: Op, data: any): any {
       };
     }
     case "billing": {
-      // Real billing.snapshot → UI {trialActive,trial:{endsAt},plan,status,credits,checkoutAvailable,policy,payments:[...]}
-      const sub = data.subscription ?? {};
-      const pay = Array.isArray(data.payments) ? data.payments : [];
-      return {
-        ...data,
-        trialActive: sub.status === "trialing" || sub.trial_active === true,
-        trial: { endsAt: sub.trial_ends_at ?? sub.trialEndsAt ?? null },
-        plan: sub.plan ?? sub.plan_key ?? data.plan ?? "",
-        status: sub.status ?? data.status ?? "",
-        credits: typeof data.credit === "object" && data.credit !== null ? data.credit.available_minor : (data.credit ?? data.credits ?? 0),
-        checkoutAvailable: data.credit_checkout_available ?? data.checkoutAvailable ?? false,
-        policy: data.note ?? "",
-        payments: pay.map((p: any) => ({
-          id: p.id ?? "",
-          ref: p.reference ?? p.ref ?? "",
-          item: p.item ?? "",
-          amount: p.amount != null ? Number(p.amount) / 100 : 0,
-          status: p.status ?? "",
-          createdAt: p.createdAt ?? p.created_at ?? "",
-        })),
-      };
+      return normalizeBilling(data);
     }
     case "cloudGet": {
       // Real cloud.overview → UI normalise tables/usage/optOuts/plan

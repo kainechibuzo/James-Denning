@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { normalizeBilling } from "../src/data/billing-normalization.ts";
+
+test("Builder checkout availability is independent of work-credit availability", () => {
+  const billing = normalizeBilling({
+    checkout_enabled: true,
+    credit_checkout_available: false,
+    work_credit_checkout_available: false,
+  });
+
+  assert.equal(billing.checkoutAvailable, true);
+  assert.equal(billing.workCreditCheckoutAvailable, false);
+});
+
+test("billing snapshot exposes trial state, effective status and payment history fields", () => {
+  const billing = normalizeBilling({
+    subscription: {
+      status: "active",
+      effective_status: "checkout_required",
+      trial_started_at: null,
+    },
+    work_credit: { included_remaining: 18, purchased_available: 2 },
+    credit: { available_minor: 99_000 },
+    payments: [{
+      id: "payment-1",
+      provider_reference: "JDB123",
+      plan_key: "builder_1m",
+      amount_minor: 990_000,
+      status: "succeeded",
+      created_at: "2026-12-27T12:00:00Z",
+    }],
+  });
+
+  assert.equal(billing.trialStarted, false);
+  assert.equal(billing.trial.endsAt, null);
+  assert.equal(billing.status, "checkout_required");
+  assert.equal(billing.credits, 20);
+  assert.deepEqual(billing.payments[0], {
+    id: "payment-1",
+    ref: "JDB123",
+    item: "builder_1m",
+    amount: 9900,
+    status: "succeeded",
+    createdAt: "2026-12-27T12:00:00Z",
+  });
+});
+
+test("expired trials do not continue blocking checkout", () => {
+  const billing = normalizeBilling({
+    checkout_enabled: true,
+    subscription: {
+      status: "trialing",
+      effective_status: "checkout_required",
+      trial_started_at: "2026-12-20T12:00:00Z",
+      trial_ends_at: "2026-12-23T12:00:00Z",
+    },
+  });
+
+  assert.equal(billing.trialActive, false);
+  assert.equal(billing.trialStarted, true);
+  assert.equal(billing.checkoutAvailable, true);
+});
+
+test("billing controls use their corresponding server state", async () => {
+  const page = await readFile(new URL("../src/features/Billing.tsx", import.meta.url), "utf8");
+  assert.match(page, /!d\.trialStarted/);
+  assert.match(page, /d\.workCreditCheckoutAvailable === false/);
+  assert.match(page, /d\.checkoutAvailable === false/);
+});

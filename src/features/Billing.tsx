@@ -45,7 +45,7 @@ export function Billing() {
             <Stat label="Work credits" value={d.credits} sub="1 per delivered specialist round" />
             <Stat label="Rounds delivered" value={usage.data?.rounds ?? "—"} sub={`${cloud.data?.items.length ?? "—"} businesses in workspace`} />
           </div>
-          {!d.trial && <Notice tone="ok" title="3-day free trial" action={<Button size="sm" variant="dark" onClick={() => setTrial(true)}>Start trial</Button>}>Starts only when you choose. Checkout is unavailable while it runs.</Notice>}
+          {!d.trialStarted && <Notice tone="ok" title="3-day free trial" action={<Button size="sm" variant="dark" onClick={() => setTrial(true)}>Start trial</Button>}>Starts only when you choose. Checkout is unavailable while it runs.</Notice>}
           {d.checkoutAvailable === false && <Notice tone="warn">Checkout is currently unavailable from the server.</Notice>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {PLANS.map((p) => (
@@ -58,7 +58,7 @@ export function Billing() {
             ))}
           </div>
           <Card title="Top up work credits" hint="Pacing limits: 2 per hour, 4 per day. Approvals hold one credit; only delivered reports are charged.">
-            <div className="flex flex-wrap gap-2">{PACKS.map((p) => <Button key={p.key} disabled={d.trialActive || d.checkoutAvailable === false || act.busy} onClick={() => buy(p.key)}>{p.rounds} rounds · {naira(p.price)}</Button>)}</div>
+            <div className="flex flex-wrap gap-2">{PACKS.map((p) => <Button key={p.key} disabled={d.trialActive || d.workCreditCheckoutAvailable === false || act.busy} onClick={() => buy(p.key)}>{p.rounds} rounds · {naira(p.price)}</Button>)}</div>
             {d.policy && <p className="mt-3 text-xs text-muted">{d.policy}</p>}
           </Card>
           <h2 className="pt-2 font-display text-2xl">Invoices and payments</h2>
