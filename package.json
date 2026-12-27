@@ -60,6 +60,7 @@
     "test:connector-tokens": "node --experimental-strip-types --test scripts/test-connector-tokens.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-database.mjs",
     "test:billing": "node --experimental-strip-types --test scripts/test-billing-adapter.mjs scripts/test-billing-config.mjs scripts/test-billing-foundation.mjs scripts/test-billing-ui.mjs scripts/test-builder-pricing.mjs scripts/test-builder-checkout.mjs scripts/test-builder-billing-endpoint.mjs scripts/test-specialist-credit-endpoint.mjs scripts/test-work-credit-model.mjs scripts/test-work-credit-endpoint.mjs",
     "test:website-preview": "node --experimental-strip-types --test scripts/test-website-preview.mjs",
+    "test:model-timeout": "node --test scripts/test-jd-model-timeout.mjs",
     "test:billing-layout": "node scripts/test-billing-layout.mjs",
     "test:responses": "node --test scripts/test-response-protocol.mjs scripts/test-conversation-interactions-database.mjs scripts/test-interactive-chat-ui.mjs",
     "test:responses:layout": "node scripts/test-response-engine-layout.mjs",

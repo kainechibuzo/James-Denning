@@ -5,6 +5,10 @@ import {
   createWebsitePreview,
   websiteTurnGuidance,
 } from "../supabase/functions/_shared/jd-website-preview.mjs";
+import {
+  hardenWebsitePreviewHtml,
+  websiteDownloadName,
+} from "../src/utils/website-preview.ts";
 
 test("website requests select the preview flow without hijacking how-to or repair questions", () => {
   for (const prompt of [
@@ -37,6 +41,23 @@ test("website previews are isolated documents with scripts and external loads re
   assert.match(preview.html, /&lt;site&gt;/);
   assert.match(preview.note, /not published/);
   assert.match(createWebsitePreview({ title: "Site", html: "x".repeat(WEBSITE_PREVIEW_HTML_LIMIT + 1) }).error, /characters/);
+});
+
+test("coding-harness edits keep the preview isolated and download a clean filename", () => {
+  const original = createWebsitePreview({
+    title: "Lekki Laundry",
+    html: "<main><h1>Fresh laundry</h1><p>Pickup and delivery for busy professionals and short-let hosts across Lekki and Ajah.</p></main>",
+  }).html;
+  const edited = original.replace("Fresh laundry", "Same-day laundry");
+  const hardened = hardenWebsitePreviewHtml(edited);
+  assert.match(hardened, /Content-Security-Policy/);
+  assert.match(hardened, /script-src 'none'/);
+  assert.match(hardened, /connect-src 'none'/);
+  assert.match(hardened, /Same-day laundry/);
+  assert.equal((hardenWebsitePreviewHtml(edited).match(/http-equiv="Content-Security-Policy"/g) || []).length, 2, "an injected policy also applies if the editable document removes the generated one");
+  assert.match(hardenWebsitePreviewHtml("<main><h1>Bare fragment</h1></main>"), /^<!doctype html><html><head>.*Content-Security-Policy.*<\/head><body><main>/);
+  assert.equal(websiteDownloadName("Lekki Laundry Co!"), "lekki-laundry-co.html");
+  assert.equal(websiteDownloadName("!!!"), "website.html");
 });
 
 test("JD forces the website tool and lists it as a preview capability", async () => {

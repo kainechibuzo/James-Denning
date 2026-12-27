@@ -72,6 +72,7 @@ Optional task-routing secrets can be set in Supabase Edge Function secrets:
 - JD_MODEL_NAME: default model (defaults to google/gemini-3.1-flash-lite, which production uses). A business can override it with its `model` setting.
 - JD_MODEL_FAST_NAME: optional model for short/simple requests.
 - JD_MODEL_REASONING_NAME: optional model for strategy, forecasts, policies and other deep work.
+- JD_MODEL_TIMEOUT_MS: total timeout for one streamed model response (defaults to 120000, capped at 300000). The worker lease is renewed independently while the response streams.
 
 Routing only selects a rung when its secret is explicitly configured; otherwise the configured default is retained. Model IDs must support function calling (and the Responses API, unless they are Gemini models).
 

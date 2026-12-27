@@ -19,7 +19,7 @@ export const JD_CAPABILITIES = Object.freeze([
     "Research, business plans, budgets and forecasts, pricing, marketing copy and posts, emails, proposals, checklists, processes and product or technical designs, written in full in the reply.",
     []),
   entry("website_previews", "Website frontend previews",
-    "Create a self-contained, responsive HTML/CSS website preview in chat that users can view and download. The preview is isolated and is not published, hosted or connected to live services.",
+    "Create a self-contained, responsive HTML/CSS website preview in chat that users can view, live-edit in a small coding harness and download. The preview is isolated and is not published, hosted or connected to live services.",
     ["create_website_preview"]),
   entry("company_builder", "Company builder",
     "Ask for a company (\"make me a million-dollar company\"): JD offers three concrete ideas with the maths to $1M a year; one tap on Build creates the business with its saved decisions, JD Cloud tables, a launch checklist and the launch plan, then offers a Launch Manager to keep working on it.",

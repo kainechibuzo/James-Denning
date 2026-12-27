@@ -849,7 +849,7 @@ const tools: ToolSpec[] = [
   },
   {
     name: "create_website_preview",
-    description: "Create a self-contained, responsive HTML/CSS website frontend preview for the user to view and download in chat. Supply a short title and complete HTML/CSS in html (maximum 32,000 characters). Use the current conversation's product details. Do not include scripts, forms, external resources, or claims of real results. This creates an isolated preview only; it does not publish or host a live website, provision a backend, or connect services.",
+    description: "Create a self-contained, responsive HTML/CSS website frontend preview for the user to view, edit live and download in chat. Supply a short title and complete HTML/CSS in html (maximum 32,000 characters). Use the current conversation's product details. Do not include scripts, forms, external resources, or claims of real results. This creates an isolated preview only; it does not publish or host a live website, provision a backend, or connect services.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
@@ -2426,6 +2426,15 @@ function getOptionalEnv(name: string): string | undefined {
   try { return Deno.env.get(name); } catch { return undefined; }
 }
 
+const DEFAULT_MODEL_TIMEOUT_MS = 120_000;
+const MAX_MODEL_TIMEOUT_MS = 300_000;
+
+function resolveModelTimeoutMs(): number {
+  const configured = Number(getOptionalEnv("JD_MODEL_TIMEOUT_MS"));
+  if (!Number.isFinite(configured) || configured <= 0) return DEFAULT_MODEL_TIMEOUT_MS;
+  return Math.min(MAX_MODEL_TIMEOUT_MS, Math.max(5_000, Math.trunc(configured)));
+}
+
 async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl: string, onTextDelta?: (delta: string) => void, signal?: AbortSignal, maxAttemptsOverride?: number) {
   // One sanitisation pass here protects every request path — fresh turns,
   // continuations, checkpoint resumes and specialist assignments — because
@@ -2470,7 +2479,7 @@ async function callModel(input: Record<string, unknown>, apiKey: string, baseUrl
           stream: true,
           stream_options: { include_usage: true },
         } : { ...input, stream: true }),
-        signal: signal || AbortSignal.timeout(45000),
+        signal: signal || AbortSignal.timeout(resolveModelTimeoutMs()),
       });
     } catch (error) {
       lastNetworkError = error;

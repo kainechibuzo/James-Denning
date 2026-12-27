@@ -2,10 +2,11 @@
 // (each with a Build button), what Build set up, and a JD Cloud plan quote.
 // Built with kit components and Tailwind; no backend-only imports.
 import { useEffect, useMemo, useState } from "react";
-import { Building2, Check, Download, Monitor, Smartphone, Tablet } from "lucide-react";
+import { Building2, Check, Code2, Download, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { Button, Card } from "../../ui/kit";
 import { cn } from "../../utils/cn";
+import { hardenWebsitePreviewHtml, websiteDownloadName } from "../../utils/website-preview";
 import SpotlightCard from "./SpotlightCard";
 import {
   buildLaunchControlPrompt, extractLaunchCards,
@@ -36,12 +37,28 @@ const PREVIEW_VIEWPORTS = [
 function WebsitePreview({ website }: { website: { title: string; html: string } }) {
   const [viewport, setViewport] = useState<(typeof PREVIEW_VIEWPORTS)[number]["id"]>("desktop");
   const [previewReady, setPreviewReady] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [draftHtml, setDraftHtml] = useState(website.html);
+  const [previewHtml, setPreviewHtml] = useState(() => hardenWebsitePreviewHtml(website.html));
   const selectedViewport = PREVIEW_VIEWPORTS.find((item) => item.id === viewport) ?? PREVIEW_VIEWPORTS[0];
+  const isEdited = draftHtml !== website.html;
+  const isUpdating = previewHtml !== hardenWebsitePreviewHtml(draftHtml);
+
+  useEffect(() => {
+    setDraftHtml(website.html);
+    setPreviewHtml(hardenWebsitePreviewHtml(website.html));
+  }, [website.html]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPreviewHtml(hardenWebsitePreviewHtml(draftHtml)), 200);
+    return () => window.clearTimeout(timer);
+  }, [draftHtml]);
+
   const download = () => {
-    const url = URL.createObjectURL(new Blob([website.html], { type: "text/html;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([draftHtml], { type: "text/html;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${website.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "website"}.html`;
+    link.download = websiteDownloadName(website.title);
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   };
@@ -71,16 +88,21 @@ function WebsitePreview({ website }: { website: { title: string; html: string } 
       <header className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-semibold leading-tight">{website.title} · website preview</h3>
-          <p className="mt-1 text-sm text-muted">Preview only. It isn’t published or connected to live services.</p>
+          <p className="mt-1 text-sm text-muted">Live preview only. It isn’t published or connected to live services.</p>
         </div>
-        <Button
-          size="sm"
-          icon={Download}
-          onClick={download}
-          className="transition-transform duration-150 hover:-translate-y-0.5 active:scale-95"
-        >
-          Download HTML
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" icon={Code2} aria-pressed={showCode} onClick={() => setShowCode((open) => !open)}>
+            {showCode ? "Hide code" : "Edit code"}
+          </Button>
+          <Button
+            size="sm"
+            icon={Download}
+            onClick={download}
+            className="transition-transform duration-150 hover:-translate-y-0.5 active:scale-95"
+          >
+            Download HTML
+          </Button>
+        </div>
       </header>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex flex-wrap gap-1 rounded-xl bg-sunken p-1" role="group" aria-label="Preview viewport">
@@ -107,37 +129,65 @@ function WebsitePreview({ website }: { website: { title: string; html: string } 
             </button>
           ))}
         </div>
-        <span key={viewport} className="jd-preview-label-change font-mono text-xs text-muted" aria-live="polite">
-          {selectedViewport.width ? `Up to ${selectedViewport.width}px` : "Responsive width"}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-xs text-muted" aria-live="polite">
+            {isUpdating ? "Updating preview…" : isEdited ? "Live preview · edited" : "Live preview"}
+          </span>
+          <span key={viewport} className="jd-preview-label-change font-mono text-xs text-muted">
+            {selectedViewport.width ? `Up to ${selectedViewport.width}px` : "Responsive width"}
+          </span>
+        </div>
       </div>
-      <div className="overflow-hidden rounded-xl border border-line bg-sunken p-2 sm:p-3">
-        <div
-          className="jd-preview-frame relative mx-auto overflow-hidden rounded-lg border border-line bg-surface transition-[width] duration-[400ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
-          style={{ width: selectedViewport.width ? `min(100%, ${selectedViewport.width}px)` : "100%" }}
-        >
-          <span key={viewport} className="jd-preview-frame-pulse absolute inset-0 z-10 rounded-[inherit]" aria-hidden="true" />
-          <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-3 py-2">
-            <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
-              <span className="size-2 rounded-full bg-bad/70" />
-              <span className="size-2 rounded-full bg-warn/70" />
-              <span className="size-2 rounded-full bg-ok/70" />
+      <div className={cn("grid gap-3", showCode && "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]")}>
+        {showCode && (
+          <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface" aria-label="Website coding harness">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
+              <span className="text-xs font-medium">Coding harness · HTML / CSS</span>
+              <Button size="sm" variant="ghost" icon={RotateCcw} disabled={!isEdited} onClick={() => setDraftHtml(website.html)}>
+                Reset to JD’s code
+              </Button>
             </div>
-            <span className="min-w-0 truncate text-center text-xs text-muted">{website.title}</span>
-            <span key={viewport} className="jd-preview-label-change shrink-0 text-[11px] text-muted">{selectedViewport.label}</span>
+            <textarea
+              aria-label="Website HTML code"
+              value={draftHtml}
+              onChange={(event) => setDraftHtml(event.target.value)}
+              spellCheck={false}
+              className="scroll-thin min-h-[320px] flex-1 resize-y border-0 bg-sunken p-3 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent lg:min-h-[420px]"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-[11px] text-muted">
+              <span>{draftHtml.length.toLocaleString("en-GB")} characters</span>
+              <span>Edits update the live preview. Scripts, forms and external loads stay blocked.</span>
+            </div>
+          </section>
+        )}
+        <div className="min-w-0 overflow-hidden rounded-xl border border-line bg-sunken p-2 sm:p-3">
+          <div
+            className="jd-preview-frame relative mx-auto overflow-hidden rounded-lg border border-line bg-surface transition-[width] duration-[400ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+            style={{ width: selectedViewport.width ? `min(100%, ${selectedViewport.width}px)` : "100%" }}
+          >
+            <span key={viewport} className="jd-preview-frame-pulse absolute inset-0 z-10 rounded-[inherit]" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-3 py-2">
+              <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+                <span className="size-2 rounded-full bg-bad/70" />
+                <span className="size-2 rounded-full bg-warn/70" />
+                <span className="size-2 rounded-full bg-ok/70" />
+              </div>
+              <span className="min-w-0 truncate text-center text-xs text-muted">{website.title}</span>
+              <span key={viewport} className="jd-preview-label-change shrink-0 text-[11px] text-muted">{selectedViewport.label}</span>
+            </div>
+            <iframe
+              title={`${website.title} website preview`}
+              srcDoc={previewHtml}
+              sandbox=""
+              referrerPolicy="no-referrer"
+              loading="lazy"
+              onLoad={() => setPreviewReady(true)}
+              className={cn(
+                "block h-[min(72vh,720px)] w-full bg-white",
+                previewReady && "jd-preview-iframe-ready",
+              )}
+            />
           </div>
-          <iframe
-            title={`${website.title} website preview`}
-            srcDoc={website.html}
-            sandbox=""
-            referrerPolicy="no-referrer"
-            loading="lazy"
-            onLoad={() => setPreviewReady(true)}
-            className={cn(
-              "block h-[min(72vh,720px)] w-full bg-white",
-              previewReady && "jd-preview-iframe-ready",
-            )}
-          />
         </div>
       </div>
     </SpotlightCard>
