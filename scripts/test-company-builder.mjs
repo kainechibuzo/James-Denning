@@ -167,7 +167,7 @@ test('JD knows every capability it has, and each names tools that really exist',
   const {JD_AGENT_TOOL_NAMES} = await import('../supabase/functions/_shared/jd-agent-runtime.ts');
   for (const name of ['search_the_web', 'suggest_business_ideas', 'launch_business', 'create_business_cloud_table', 'quote_jd_cloud_plan']) assert.ok(JD_AGENT_TOOL_NAMES.includes(name), name);
   for (const item of JD_CAPABILITIES) for (const tool of item.tools) assert.ok(JD_AGENT_TOOL_NAMES.includes(tool), `${item.id} names ${tool}`);
-  assert.deepEqual(JD_CAPABILITIES.map((item) => item.id), ['deliverables', 'company_builder', 'businesses', 'memory', 'jd_cloud', 'web_search', 'specialists', 'hires', 'outreach', 'documents', 'tasks', 'records', 'connections', 'structure']);
+  assert.deepEqual(JD_CAPABILITIES.map((item) => item.id), ['deliverables', 'website_previews', 'company_builder', 'businesses', 'memory', 'jd_cloud', 'web_search', 'specialists', 'hires', 'outreach', 'documents', 'tasks', 'records', 'connections', 'structure']);
   const withSearch = capabilitiesInstruction({search: true});
   assert.match(withSearch, /Growth \(₦5,000\/month: 20 tables · 10,000 rows\)/);
   assert.match(withSearch, /Scale \(₦15,000\/month: 50 tables · 100,000 rows\)/);
@@ -308,7 +308,7 @@ test('ideas create nothing, JD Cloud plan quotes come from the database, and tab
   assert.match(table.error, /Free plan limit of 5 tables/, "the database's limit is passed on plainly");
 
   const names = (overrides) => getJdMcpToolDefinitions({...ctx, ...overrides}).map((tool) => tool.name);
-  assert.ok(['suggest_business_ideas', 'launch_business', 'quote_jd_cloud_plan', 'create_business_cloud_table'].every((name) => names({}).includes(name)));
+  assert.ok(['suggest_business_ideas', 'launch_business', 'quote_jd_cloud_plan', 'create_business_cloud_table', 'create_website_preview'].every((name) => names({}).includes(name)));
   assert.equal(names({}).includes('search_the_web'), false, 'no search key, no search tool');
   assert.equal(names({webSearch: {key: 'serp_' + 'k'.repeat(40), perRun: 3, businessDaily: 20, platformDaily: 60}}).includes('search_the_web'), true);
   assert.equal(names({role: 'staff'}).includes('launch_business'), false, 'staff cannot set businesses up');

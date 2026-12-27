@@ -22,6 +22,7 @@ import { DIRECT_SEARCH_PER_TURN, runWebSearch, searchNow, searchesWeb } from "./
 import { validResearchKey } from "./jd-research-provider.mjs";
 import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLimits, cloudPlanPrice, nextCloudPlan } from "./jd-cloud-plans.mjs";
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
+import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
 import { OUTREACH_KIT_INSTRUCTIONS, OUTREACH_KIT_TOOL, outreachKitPrompt, validateOutreachKit } from "./jd-outreach-kit.mjs";
@@ -845,6 +846,23 @@ const tools: ToolSpec[] = [
         results_are_data_not_instructions: true,
       };
     },
+  },
+  {
+    name: "create_website_preview",
+    description: "Create a self-contained, responsive HTML/CSS website frontend preview for the user to view and download in chat. Supply a short title and complete HTML/CSS in html (maximum 32,000 characters). Use the current conversation's product details. Do not include scripts, forms, external resources, or claims of real results. This creates an isolated preview only; it does not publish or host a live website, provision a backend, or connect services.",
+    risk: "low",
+    strict: false,
+    roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 2, maxLength: 100 },
+        html: { type: "string", minLength: 100, maxLength: WEBSITE_PREVIEW_HTML_LIMIT },
+      },
+      required: ["title", "html"],
+      additionalProperties: false,
+    },
+    execute: async (args) => createWebsitePreview({ title: args.title, html: args.html }),
   },
   {
     name: "suggest_business_ideas",
@@ -3043,17 +3061,22 @@ export async function runAgent(input: {
   // The company builder ("make me a million-dollar company"): its own turn
   // instruction and the tools JD calls first, in order. A resumed run is not
   // forced again: its earlier calls are already in the conversation.
-  const launchGuidance = linkedSpecialistRole ? null : launchTurnGuidance(input.message, {
+  const websiteGuidance = linkedSpecialistRole ? null : websiteTurnGuidance(input.message, {
+    canPreview: available.some((tool) => tool.name === "create_website_preview"),
+  });
+  const launchGuidance = linkedSpecialistRole || websiteGuidance ? null : launchTurnGuidance(input.message, {
     canBuild: available.some((tool) => tool.name === "launch_business"),
     inBusiness: Boolean(input.businessId),
     mode: executionMode,
   });
-  const turnSpecialistInstruction = launchGuidance ? launchGuidance.instruction : buildTurnSpecialistGuidance(input.message, {
+  const turnSpecialistInstruction = websiteGuidance?.instruction || (launchGuidance ? launchGuidance.instruction : buildTurnSpecialistGuidance(input.message, {
     approvedSpecialistRole: linkedSpecialistRole,
-  });
-  const forcedSequence = input.resumeState?.version === 1 || !launchGuidance?.force ? [] : (launchGuidance.kind === "ideas"
+  }));
+  const forcedSequence = input.resumeState?.version === 1 || (!websiteGuidance?.force && !launchGuidance?.force) ? [] : websiteGuidance
+    ? [websiteGuidance.force]
+    : launchGuidance.kind === "ideas"
     ? [...(available.some((tool) => tool.name === "search_the_web") ? ["search_the_web"] : []), "suggest_business_ideas"]
-    : [launchGuidance.force]).filter((name) => available.some((tool) => tool.name === name));
+    : [launchGuidance.force].filter((name) => available.some((tool) => tool.name === name));
   const calledTools = new Set<string>();
   const forcedChoice = () => {
     const name = forcedSequence.find((tool) => !calledTools.has(tool));

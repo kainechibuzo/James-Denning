@@ -2,7 +2,7 @@
 // (each with a Build button), what Build set up, and a JD Cloud plan quote.
 // Built with kit components and Tailwind; no backend-only imports.
 import { useEffect, useMemo, useState } from "react";
-import { Building2, Check } from "lucide-react";
+import { Building2, Check, Download } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { Button, Card } from "../../ui/kit";
 import { cn } from "../../utils/cn";
@@ -25,6 +25,33 @@ type LaunchCardsProps = {
 };
 
 const str = (v: unknown, max = 200) => (typeof v === "string" || typeof v === "number" ? String(v).slice(0, max) : "");
+
+function WebsitePreview({ website }: { website: { title: string; html: string } }) {
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([website.html], { type: "text/html;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${website.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "website"}.html`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  return (
+    <Card title={`${website.title} · website preview`} actions={
+      <Button size="sm" icon={Download} onClick={download}>Download HTML</Button>
+    }>
+      <p className="mt-1 text-sm text-muted">Preview only. It isn’t published or connected to live services.</p>
+      <iframe
+        title={`${website.title} website preview`}
+        srcDoc={website.html}
+        sandbox=""
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        className="mt-3 h-[min(72vh,720px)] w-full rounded-xl border border-line bg-white"
+      />
+    </Card>
+  );
+}
 
 /** Three ideas, each with a Build button that sets it up. */
 function IdeaCards({ cards, canBuild, onBuild, building }: {
@@ -273,10 +300,11 @@ export function LaunchCards({ events, role, onBuild, onOpenBusiness, onOpenSpeci
 
   const canBuild = BUILD_ROLES.includes(role) && Boolean(onBuild);
 
-  if (!cards.ideas && !cards.launch && !cards.quote) return null;
+  if (!cards.ideas && !cards.launch && !cards.quote && !cards.website) return null;
 
   return (
-    <div className="space-y-3" aria-label="Launch cards">
+    <div className="space-y-3" aria-label="JD results">
+      {cards.website && <WebsitePreview website={cards.website} />}
       {cards.ideas && <IdeaCards cards={cards.ideas} canBuild={canBuild} onBuild={(text, idea) => { void onBuild?.(text, idea); }} building={building} />}
       {cards.launch && <LaunchSummary launch={cards.launch} onOpenBusiness={onOpenBusiness} />}
       {cards.launch?.manager && <LaunchManagerOffer launch={cards.launch} role={role} onOpenSpecialists={onOpenSpecialists} />}

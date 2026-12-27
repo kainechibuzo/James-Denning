@@ -6,7 +6,7 @@ import { CLOUD_PLANS } from "../../config/catalogues";
 
 export const LAUNCH_CONTROL_PREFIX = "[JD BUILD BUSINESS]";
 export const IDEA_COUNT = 3;
-export const LAUNCH_CARD_TOOLS: string[] = ["suggest_business_ideas", "launch_business", "quote_jd_cloud_plan"];
+export const LAUNCH_CARD_TOOLS: string[] = ["suggest_business_ideas", "launch_business", "quote_jd_cloud_plan", "create_website_preview"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -124,6 +124,13 @@ const cleanCloudQuote = (quote: any): any => {
   return quote;
 };
 
+const cleanWebsite = (result: any): { title: string; html: string } | null => {
+  const title = squash(result?.title, 100);
+  const html = typeof result?.html === "string" ? result.html : "";
+  if (result?.created !== true || result?.type !== "website_preview" || !title || html.length < 100 || html.length > 40000) return null;
+  return { title, html };
+};
+
 const parseEvent = (event: any): any => {
   try {
     const payload = typeof event?.toolOutput === "string" ? JSON.parse(event.toolOutput) : event?.toolOutput;
@@ -137,11 +144,12 @@ export type LaunchCardsData = {
   ideas: LaunchCardIdeas | null;
   launch: LaunchCardLaunch | null;
   quote: any | null;
+  website: { title: string; html: string } | null;
 };
 
 /** The cards a reply's tool events carry: ideas, the launch, a cloud quote. */
 export const extractLaunchCards = (events: any[] = []): LaunchCardsData => {
-  const cards: LaunchCardsData = { ideas: null, launch: null, quote: null };
+  const cards: LaunchCardsData = { ideas: null, launch: null, quote: null, website: null };
   for (const event of events) {
     if (!LAUNCH_CARD_TOOLS.includes(event?.name) || event?.status !== "completed") continue;
     const result = parseEvent(event);
@@ -153,6 +161,8 @@ export const extractLaunchCards = (events: any[] = []): LaunchCardsData => {
       cards.launch = cleanLaunch(result) || cards.launch;
     } else if (event.name === "quote_jd_cloud_plan") {
       cards.quote = cleanCloudQuote(result.quote) || cards.quote;
+    } else if (event.name === "create_website_preview") {
+      cards.website = cleanWebsite(result) || cards.website;
     }
   }
   return cards;
