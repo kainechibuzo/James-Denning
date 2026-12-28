@@ -595,15 +595,19 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (!supabase) throw new UnavailableError("Supabase is not configured.");
     if (c.fn === "db") throw new UnavailableError(`“${c.action}” has not been mapped to a database method yet.`);
     if (c.fn !== "public-careers" && c.fn !== "manage-account" && !workspaceId) throw new UnavailableError("No active workspace.");
+    // A stable request id survives retries of the same intent so the server can
+    // de-duplicate (e.g. duplicate hire approvals). It is taken from payload
+    // request_id/requestId set by useActionWith, with a fresh UUID fallback.
+    const requestId = requestIdFrom(payload);
     // Request-shape alignment for ops whose real contract differs from the
     // preview contract (see contracts.ts — entries still marked "assumed").
-    // Every write gets a UUID requestId injected; request metadata is stripped
+    // Every write gets the stable requestId injected; request metadata is stripped
     // from flat-payload writes (settings.save, notifications.save) so it never
     // reaches the server or leaks into non-UUID identifiers.
     let body: Payload = { ...payload, action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}) };
     let invokeFn = c.fn;
     if (c.write) {
-      body = writeBody(c.fn, c.action, workspaceId, payload);
+      body = writeBody(c.fn, c.action, workspaceId, payload, requestId);
     }
     if (op === "historyList") {
       const { scope, scopeId, cursor, includeArchived, ...rest } = payload;
@@ -662,6 +666,38 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         name: payload.name ?? providerId, confirm: true,
       };
     }
+    if (op === "connectorTokenSetup") {
+      // servers.token_setup: reports whether secure token storage is ready for a provider preset.
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        providerId: payload.providerId,
+      };
+    }
+    if (op === "connectorTokenConnect") {
+      // servers.token_connect: paste a bearer token for a hosted token preset.
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        providerId: payload.providerId, bearerToken: payload.token ?? payload.bearerToken, confirm: true,
+      };
+    }
+    if (op === "connectorAgent200Connect") {
+      // servers.agent200_connect: connect the managed Agent200 MCP gateway.
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        confirm: true,
+      };
+    }
+    if (op === "connectorOAuthProviders") {
+      // jd-connect-oauth "providers": lists configured OAuth providers.
+      body = { action: c.action };
+    }
+    if (op === "connectorOAuthStart") {
+      // jd-connect-oauth "start": begins provider sign-in and returns an authorization_url.
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        providerId: payload.providerId, sharing: payload.sharing ?? "personal", confirm: true,
+      };
+    }
     if (op === "taskAssignExplicit") {
       // Explicit assignment: operations.task.assign {taskId, assigneeId}
       body = {
@@ -696,7 +732,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
           dueAt: rest.due ?? rest.dueAt,
           priority: rest.priority,
         },
-        idempotencyId: rest.idempotencyId ?? newRequestId(),
+        idempotencyId: rest.idempotencyId ?? requestId,
       };
       if (rest.autoAssign) {
         // Fall through handled by UI calling taskAssign after create
@@ -767,7 +803,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
         hireId: payload.id ?? payload.hireId,
         confirm: true,
-        requestId: newRequestId(),
+        requestId: requestId,
         ...(command === "add_work" ? { work: payload.item ?? payload.work } : {}),
       };
     }
@@ -782,7 +818,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
         confirm: true,
-        requestId: newRequestId(),
+        requestId: requestId,
         specialist: payload.specialist ?? payload.role,
         brief: payload.brief ?? "",
         cadence: payload.cadence ?? "once",
@@ -826,7 +862,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
         agentId: payload.id ?? payload.agentId,
         confirm: true,
-        requestId: newRequestId(),
+        requestId: requestId,
         expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
         note: payload.note ?? "",
         ...(payload.evaluationId ? { evaluationId: payload.evaluationId } : {}),
@@ -836,7 +872,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "workforceBudget") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         employeeId: payload.id ?? payload.employeeId,
         expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
         budgetMicros: payload.budgetMicros ?? Math.round(Number(payload.budget ?? 0) * 1e6),
@@ -855,12 +891,12 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         body = {
           action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
           assignmentId: payload.id ?? payload.assignmentId,
-          requestId: newRequestId(),
+          requestId: requestId,
         };
       } else {
         body = {
           action: realAction, ...(workspaceId ? { school_id: workspaceId } : {}),
-          requestId: newRequestId(),
+          requestId: requestId,
           targetId: payload.id ?? payload.targetId,
           targetKind: payload.targetKind ?? "employee",
           operation: command,
@@ -871,7 +907,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
         assignmentId: payload.id ?? payload.assignmentId,
-        requestId: newRequestId(),
+        requestId: requestId,
       };
     }
     if (op === "connectorRevoke") {
@@ -906,14 +942,14 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       if (packKeys.includes(key ?? planKey ?? packKey ?? "")) {
         body = {
           action: "billing.work_credit.checkout", ...(workspaceId ? { school_id: workspaceId } : {}),
-          requestId: newRequestId(),
+          requestId: requestId,
           packKey: key ?? planKey ?? packKey,
         };
         invokeFn = "jd-billing";
       } else {
         body = {
           action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-          requestId: newRequestId(),
+          requestId: requestId,
           planKey: key ?? planKey,
         };
       }
@@ -928,27 +964,27 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "trial") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
       };
     }
     if (op === "notificationsSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         ...stripWriteMeta(payload),
       };
     }
     if (op === "settingsSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         ...stripWriteMeta(payload),
       };
     }
     if (op === "bizCreate") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         name: payload.name,
         industry: payload.industry,
         description: payload.summary ?? payload.description,
@@ -957,7 +993,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "bizUpdate") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.id ?? payload.businessId,
         ...(payload.summary !== undefined ? { description: payload.summary } : {}),
         ...(payload.name !== undefined ? { name: payload.name } : {}),
@@ -967,7 +1003,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "projCreate") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         name: payload.name,
         businessId: payload.businessId,
         description: payload.summary ?? payload.description,
@@ -976,7 +1012,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "projUpdate") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         projectId: payload.id ?? payload.projectId,
         patch: { ...payload.patch },
       };
@@ -988,7 +1024,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "memSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.businessId,
         content: payload.fact ?? payload.content,
       };
@@ -996,7 +1032,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "memForget") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         memoryId: payload.id ?? payload.memoryId,
         businessId: payload.businessId,
       };
@@ -1004,7 +1040,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "bizSettings") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.businessId,
         settings: payload.settings,
       };
@@ -1012,7 +1048,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "cloudTableSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.businessId,
         tableId: payload.tableId,
         name: payload.name,
@@ -1023,7 +1059,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "rowsSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.businessId,
         tableId: payload.tableId,
         rows: payload.rows,
@@ -1034,7 +1070,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "rowsDelete") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.businessId,
         tableId: payload.tableId,
         ids: payload.ids,
@@ -1044,7 +1080,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "optOut") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.businessId,
         addresses: Array.isArray(payload.addresses) ? payload.addresses : [payload.email],
         remove: payload.remove ?? !payload.optedOut,
@@ -1055,7 +1091,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "cloudQuote") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         businessId: payload.businessId,
         plan: payload.plan,
         source: payload.source ?? "cloud",
@@ -1072,7 +1108,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // skills.import.create {confirm,requestId,filename}
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         filename: payload.filename,
       };
@@ -1081,7 +1117,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // skills.import.complete {confirm,requestId,importId}
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         importId: payload.importId,
       };
@@ -1090,7 +1126,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // skills.decide {skillId,expectedVersion,decision,note,requestId,confirm}
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         skillId: payload.id ?? payload.skillId,
         expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
@@ -1102,7 +1138,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // skills.publish/lifecycle {skillId,expectedVersion,note,requestId,confirm,lifecycleAction}
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         skillId: payload.id ?? payload.skillId,
         expectedVersion: Number.isInteger(payload.expectedVersion) ? payload.expectedVersion : 0,
@@ -1114,7 +1150,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // discovery.start {confirm,requestId,idea} - drop role/mode/ceiling
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         idea: payload.idea ?? payload.goal,
       };
@@ -1123,7 +1159,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // discovery.decide {confirm,requestId,sessionId,decision,note}
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         sessionId: payload.sessionId,
         decision: payload.approve === false ? "decline" : "approve",
@@ -1134,7 +1170,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // discovery.proceed {confirm,requestId,sessionId}
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         sessionId: payload.sessionId,
       };
@@ -1143,7 +1179,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // chat.attachment.prepare {fileName,mimeType,byteSize}
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         fileName: payload.filename ?? payload.fileName,
         mimeType: payload.mime ?? payload.mimeType,
         byteSize: payload.size ?? payload.byteSize,
@@ -1153,7 +1189,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // chat.attachment.confirm {action,path} - not attachmentId
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         path: payload.path,
       };
     }
@@ -1162,8 +1198,8 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       const { request_id, text, mode, style, attachments, answerTo, scope, scopeId, ...rest } = payload;
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
-        idempotencyKey: newRequestId(),
+        requestId: requestId,
+        idempotencyKey: requestId,
         message: text ?? "",
         executionMode: mode,
         responseStyle: style,
@@ -1192,14 +1228,14 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "roleSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         ...payload,
       };
     }
     if (op === "roleDelete") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         id: payload.id,
       };
     }
@@ -1208,7 +1244,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       const stageMap: Record<string, string> = { screening: "reviewing", interview: "negotiating", offer: "negotiating" };
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         id: payload.id,
         status: stageMap[payload.status] ?? payload.status,
       };
@@ -1216,7 +1252,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "appMessage") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         id: payload.id ?? payload.applicationId,
         text: payload.text ?? payload.body,
       };
@@ -1224,7 +1260,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "hireConvert") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         applicationId: payload.applicationId,
         metric: payload.metric,
         unit: payload.unit,
@@ -1238,7 +1274,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "quotaEntry") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         id: payload.id,
         value: payload.value,
         note: payload.note,
@@ -1247,21 +1283,21 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "hireEnd") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         id: payload.id,
       };
     }
     if (op === "workspaceSwitch") {
       body = {
         action: c.action,
-        requestId: newRequestId(),
+        requestId: requestId,
         workspaceId: payload.workspaceId ?? payload.id,
       };
     }
     if (op === "orgCreate") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         name: payload.name,
         address: payload.address,
         phone: payload.phone,
@@ -1271,7 +1307,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "accountSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         name: payload.name,
         phone: payload.phone,
       };
@@ -1280,14 +1316,14 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // Only expire_approvals is supported
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         task: "expire_approvals",
       };
     }
     if (op === "permissionSet") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         role: payload.role,
         ...(payload.reset !== undefined ? { reset: payload.reset } : { key: payload.key, value: payload.value }),
       };
@@ -1295,14 +1331,14 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "inboxRead") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         ...(payload.id ? { id: payload.id } : {}),
       };
     }
     if (op === "mailDelete") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         ...(Array.isArray(payload.ids) ? { ids: payload.ids }
           : payload.olderThanDays !== undefined ? { olderThanDays: payload.olderThanDays }
           : { ids: [payload.id] }),
@@ -1333,21 +1369,21 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "mailRetry") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         batch: payload.batch,
       };
     }
     if (op === "notificationsTest") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         digest: payload.digest === true,
       };
     }
     if (op === "proposalApprove") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         proposalId: payload.proposalId,
       };
@@ -1355,7 +1391,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "proposalDecline") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         confirm: true,
         proposalId: payload.proposalId,
       };
@@ -1363,7 +1399,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "convRename") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         conversationId: payload.id ?? payload.conversationId,
         title: payload.title,
       };
@@ -1371,7 +1407,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "convArchive") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         conversationId: payload.id ?? payload.conversationId,
         archive: true,
       };
@@ -1379,7 +1415,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "convDelete") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         conversationId: payload.id ?? payload.conversationId,
         delete: true,
       };
@@ -1387,7 +1423,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     if (op === "branch") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
-        requestId: newRequestId(),
+        requestId: requestId,
         conversationId: payload.id ?? payload.conversationId,
         ...(payload.messageId ? { messageId: payload.messageId } : {}),
       };
@@ -1434,15 +1470,25 @@ export function liveInvoke(workspaceId: string | null): Invoke {
 
 export const newRequestId = () => crypto.randomUUID();
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Resolve a stable request id from the payload, validating it as a UUID and
+ *  falling back to a fresh id when missing or malformed. Retries of the same
+ *  intent (via useActionWith) carry payload.request_id so the server can
+ *  de-duplicate identical writes such as repeated hire approvals. */
+export function requestIdFrom(payload: Payload): string {
+  const raw = payload?.request_id ?? payload?.requestId;
+  return typeof raw === "string" && UUID_RE.test(raw) ? raw : newRequestId();
+}
+
 /** Strip request metadata that the server must never persist. */
 const stripWriteMeta = (p: Payload): Payload => {
   const { request_id, requestId, school_id, action, ...rest } = p;
   return rest;
 };
 
-/** Build a write body: inject UUID requestId, school_id, action; strip meta. */
-const writeBody = (_fn: string, action: string, workspaceId: string | null, payload: Payload): Payload => {
-  const requestId = newRequestId();
+/** Build a write body: inject stable requestId, school_id, action; strip meta. */
+const writeBody = (_fn: string, action: string, workspaceId: string | null, payload: Payload, requestId: string): Payload => {
   const clean = stripWriteMeta(payload);
   return {
     action,

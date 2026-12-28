@@ -50,6 +50,11 @@ export const OPS = {
   discoveryStart: b("discovery.start", true), discoveryDecide: b("discovery.decide", true), discoveryProceed: b("discovery.proceed", true),
   // Connectors
   connectors: b("servers.list", false, "jd-connect"), connectorConnect: a("servers.public_connect", true, "jd-connect"),
+  connectorTokenSetup: a("servers.token_setup", false, "jd-connect"),
+  connectorTokenConnect: a("servers.token_connect", true, "jd-connect"),
+  connectorAgent200Connect: a("servers.agent200_connect", true, "jd-connect"),
+  connectorOAuthProviders: a("providers", false, "jd-connect-oauth"),
+  connectorOAuthStart: a("start", true, "jd-connect-oauth"),
   connectorGrant: b("grants.set", true, "jd-connect"), connectorRevoke: b("grants.revoke", true, "jd-connect"), connectorDisconnect: b("servers.disconnect", true, "jd-connect"),
   approvals: b("approvals.list", false, "jd-connect"), approvalDecide: b("approvals.resolve", true, "jd-connect"),
   // JD Cloud

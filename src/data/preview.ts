@@ -309,6 +309,16 @@ export function createPreviewInvoke(): Invoke {
 
     connectors: () => ({ items: db.connectors }),
     connectorConnect: (p) => { const c = find(db.connectors, p.id); if (c.setup === "Not yet available") throw new UnavailableError("This connector is not available yet."); throw new UnavailableError(`The preview cannot reach ${c.name}, so it is not marked connected.`); },
+    connectorTokenSetup: (p) => ({ ready: true, providerId: p.providerId }),
+    connectorTokenConnect: (p) => ({ server: { id: p.providerId, name: p.providerId, status: "connected" }, tools: [], notice: "Token saved securely and tools discovered." }),
+    connectorAgent200Connect: () => ({ server: { id: "agent200", name: "Agent200", status: "connected" }, tools: [], notice: "Agent200 connected. Enable services and tools in the Agent200 dashboard." }),
+    connectorOAuthProviders: () => ({ providers: [
+      { id: "github", name: "GitHub", configured: false, scopes: [] },
+      { id: "notion", name: "Notion", configured: false, scopes: [] },
+      { id: "slack", name: "Slack", configured: false, scopes: [] },
+      { id: "linear", name: "Linear", configured: false, scopes: [] },
+    ] }),
+    connectorOAuthStart: () => ({ authorization_url: "about:blank", authorization_origin: "about:blank" }),
     connectorGrant: (p) => { const c = find(db.connectors, p.id); c.grant = p.level; c.expires = p.expires ?? ""; log("connector.grant", "connector", { provider: c.name, level: p.level }); },
     connectorDisconnect: (p) => { const c = find(db.connectors, p.id); c.status = "not_connected"; c.grant = "read_only"; log("connector.disconnect", "connector", { provider: c.name }); },
     approvals: () => ({ items: db.approvals }),
