@@ -85,4 +85,6 @@ test("billing controls use their corresponding server state", async () => {
   assert.match(page, /d\.checkoutAvailable === false/);
   assert.match(client, /credits: availableWorkCredits\(hiring\.work_credit\) \?\? hiring\.credits \?\? "—"/);
   assert.match(client, /reason: hireReason\(h\)/);
+  assert.match(client, /role: h\.role \?\? h\.specialist \?\? h\.specialist_role \?\? ""/);
+  assert.match(client, /delivered: h\.delivered \?\? h\.reports_done \?\? h\.rounds_dispatched/);
 });
