@@ -968,6 +968,12 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         requestId: requestId,
       };
     }
+    if (op === "trialCancel") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        requestId: requestId,
+      };
+    }
     if (op === "notificationsSave") {
       body = {
         action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),

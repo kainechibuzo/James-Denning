@@ -26,7 +26,10 @@ Each calendar month of a paid plan includes 20 specialist rounds (one credit per
 - Trial: **3 days**, started once by a workspace owner/admin. Starting the trial
   does not take a payment. Plans can still be bought during a trial and start
   when the trial ends, so no gifted trial time is lost. Work-credit top-ups are
-  available during the trial too.
+  available during the trial too. A running trial can be cancelled early by an
+  owner/admin, which returns the workspace to checkout_required so a paid plan
+  starts at the verified payment time instead of after the trial; already-granted
+  trial credits remain usable for the rest of the trial window.
   The trial includes the same 20 specialist rounds as one Builder month for the
   trial window (`jd_work_credit_grant_trial`); no paid allowance is created
   until a plan is paid for.

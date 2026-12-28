@@ -173,6 +173,18 @@ Deno.serve(async (req: Request) => {
     return send({ trial: data });
   }
 
+  if (body.action === "billing.trial.cancel") {
+    if (!isUuid(body.requestId)) return send({ error: "A UUID requestId is required" }, 400);
+    const { data, error } = await db.rpc("jd_billing_cancel_trial", {
+      p_school_id: profile.school_id,
+      p_actor_id: authData.user.id,
+    });
+    if (error) {
+      return send({ error: error.message || "Could not cancel the trial", code: error.code || "billing_trial_cancel_failed" }, 409);
+    }
+    return send({ cancelled: data?.cancelled ?? false, reason: data?.reason });
+  }
+
   if (body.action === "billing.snapshot") {
     const { data: subscription, error: subscriptionError } = await db
       .from("jd_billing_subscriptions")

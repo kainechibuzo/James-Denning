@@ -350,6 +350,7 @@ export function createPreviewInvoke(): Invoke {
     checkout: (p) => { need([...PLANS, ...PACKS].find((x) => x.key === p.key), "Unknown plan."); throw new UnavailableError("Payments are not available in the design preview. No charge was made."); },
     verify: () => { throw new UnavailableError("Payment verification needs the live billing service."); },
     trial: () => { if (db.billing.trial) throw new Error("The trial has already been used."); db.billing.trial = { endsAt: ahead(3 * 24 * 60) }; db.billing.status = "active"; log("billing.trial.start", "billing", {}); },
+    trialCancel: () => { if (!db.billing.trial) throw new Error("No trial is running."); db.billing.trial = null; db.billing.status = "none"; log("billing.trial.cancel", "billing", {}); return { cancelled: true }; },
 
     hiring: () => ({ roles: db.roles, applications: db.applications, hires: db.hires, enabled: db.settings.modules.hiring }),
     roleSave: (p) => { const slug = String(p.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); if (p.id) Object.assign(find(db.roles, p.id), p); else db.roles.push({ ...(p as any), id: id("jr"), slug, published: false }); log("hiring.role.save", "role", { title: p.title }); },

@@ -64,7 +64,7 @@ export const OPS = {
   outreach: b("outreach.kit.get"), outreachSend: b("outreach.email.send", true),
   // Billing
   billing: b("billing.snapshot", false, "jd-billing"), checkout: b("billing.checkout.create", true, "jd-billing"),
-  verify: b("billing.checkout.verify", true, "jd-billing"), trial: b("billing.trial.start", true, "jd-billing"),
+  verify: b("billing.checkout.verify", true, "jd-billing"), trial: b("billing.trial.start", true, "jd-billing"), trialCancel: b("billing.trial.cancel", true, "jd-billing"),
   workCreditCheckout: b("billing.work_credit.checkout", true, "jd-billing"),
   // Recruitment (jd-admin marketplace over hiring_roles/applications/hires)
   hiring: a("hiring.pipeline.get", false, "jd-admin"), roleSave: a("hiring.role.save", true, "jd-admin"), roleDelete: a("hiring.role.delete", true, "jd-admin"),
