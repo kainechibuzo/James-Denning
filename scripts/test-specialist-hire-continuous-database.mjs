@@ -14,6 +14,7 @@ const read = (path) => readFileSync(path, 'utf8');
 const HIRES = 'supabase/migrations/20261206200000_jd_specialist_hires.sql';
 const FEED = 'supabase/migrations/20261207230000_jd_specialist_run_feed.sql';
 const MIGRATION = 'supabase/migrations/20261208090000_jd_specialist_hire_continuous.sql';
+const RETRY_TIMED_OUT = 'supabase/migrations/20261228190000_jd_specialist_hire_retry_timed_out_part.sql';
 const ROLLBACK = 'supabase/migration_rollbacks/20261208090000_jd_specialist_hire_continuous.rollback.sql';
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const owner = id(1), admin = id(2), manager = id(3), outsider = id(4), tenant = id(10), otherTenant = id(11);
@@ -88,6 +89,7 @@ async function initialise() {
   await db.exec(read(HIRES));
   await db.exec(read(FEED));
   await db.exec(read(MIGRATION));
+  await db.exec(read(RETRY_TIMED_OUT));
 
   await db.query('insert into schools values ($1), ($2)', [tenant, otherTenant]);
   for (const [who, school, role] of [[owner, tenant, 'owner'], [admin, tenant, 'admin'], [manager, tenant, 'manager'], [outsider, otherTenant, 'owner']]) {
@@ -296,6 +298,23 @@ test('a failed part runs again; three failed rounds in a row still pause the hir
   const again = await dispatch(receipt.hire_id);
   assert.deepEqual([again.outcome, again.part_number], ['dispatched', 1]);
   await finishRound(again.run_id);
+});
+
+test('a timed-out part runs again instead of being marked done', async () => {
+  const receipt = await hire();
+  for (const part of [1, 2, 3]) assert.equal((await runRound(receipt.hire_id)).part_number, part);
+  // Round 2 ended at the specialist deadline with no report; round 3 still completed.
+  await db.query("update jd_specialist_run_proposals set status = 'timed_out', outcome = 'timed_out', actual_seconds = 0 where id = (select proposal_id from jd_specialist_hire_rounds where hire_id = $1 and round_number = 2)", [receipt.hire_id]);
+  const listed = (await rpc('jd_specialist_hire_list', [owner])).hires.find((h) => h.hire_id === receipt.hire_id);
+  assert.equal(listed.progress.parts_done, 1, 'a completed part after the timed-out one does not skip it');
+  await due(receipt.hire_id);
+  const retried = await dispatch(receipt.hire_id);
+  assert.deepEqual([retried.outcome, retried.kind, retried.part_number, retried.round_number], ['dispatched', 'part', 2, 4]);
+  assert.match(await taskOf(retried), /1\) Screens and routes \(done\); 2\) Key user flows \(this round\); 3\) Component inventory/);
+  await finishRound(retried.run_id);
+  await due(receipt.hire_id);
+  const review = await dispatch(receipt.hire_id);
+  assert.deepEqual([review.kind, review.part_number], ['review', 3], 'the retried part closes the gap and the plan moves on');
 });
 
 test('after the last part one review pulls the parts together, then it waits on standby', async () => {
