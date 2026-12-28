@@ -20,6 +20,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261213140000_jd_work_credit_rate_limit.sql",
   "supabase/migrations/20261228180000_jd_work_credit_trial_allowance.sql",
   "supabase/migrations/20261228200000_jd_billing_trial_deferred_start.sql",
+  "supabase/migrations/20261228210000_jd_billing_cancel_trial.sql",
 ];
 
 async function run(fn) {
@@ -235,6 +236,62 @@ test("a plan bought during a trial starts when the trial ends and its credits do
   assert.equal(new Date(allowances[0].period_end).toISOString(), ends.toISOString());
   assert.ok(allowances[1].payment_id, "paid allowances are tied to the payment");
   assert.equal(new Date(allowances[1].period_start).toISOString(), ends.toISOString());
+});
+
+test("cancelling a running trial ends it and a plan bought after starts immediately", async () => {
+  const school = id(70);
+  const started = new Date(Date.now() - 60_000);
+  const ends = new Date(Date.now() + 2 * 86_400_000);
+  await db.query("insert into schools values ($1)", [school]);
+  await run(() => db.query(
+    `insert into public.jd_billing_subscriptions
+       (school_id,provider,plan_key,status,currency,amount_minor,trial_started_at,trial_ends_at)
+     values ($1,'paystack','platform_monthly_v1','trialing','USD',1900,$2,$3)`,
+    [school, started, ends],
+  ));
+  const cancelled = (await one(
+    `select public.jd_billing_cancel_trial($1::uuid,$2::uuid) as result`,
+    [school, owner],
+  )).result;
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.reason, "trial_ended_early");
+  const sub = (await one("select status,trial_ends_at from public.jd_billing_subscriptions where school_id=$1", [school]));
+  assert.equal(sub.status, "checkout_required");
+  assert.equal(sub.trial_ends_at, null);
+
+  await run(() => db.query(
+    `insert into public.jd_billing_payments
+       (school_id,provider,provider_reference,request_id,amount_minor,currency,status,plan_key,period_months,purpose)
+     values ($1,'paystack','JDCTPLAN',$2,9990000,'NGN','pending','builder_12m',12,'plan')`,
+    [school, req()],
+  ));
+  const paidAt = new Date();
+  const result = (await one(
+    `select public.jd_billing_finalize_payment($1::uuid,$2::text,$3::bigint,$4::text,$5::timestamptz,$6::text,$7::uuid,$8::uuid) as result`,
+    [school, "JDCTPLAN", 9990000, "NGN", paidAt.toISOString(), null, owner, null],
+  )).result;
+  assert.equal(result.verified, true);
+  assert.equal(new Date(result.period_start).toISOString(), paidAt.toISOString(), "plan starts at payment time after trial cancelled");
+  const expectedEnd = new Date(paidAt);
+  expectedEnd.setUTCMonth(expectedEnd.getUTCMonth() + 12);
+  assert.equal(new Date(result.period_end).toISOString(), expectedEnd.toISOString());
+});
+
+test("cancelling when there is no active trial does nothing", async () => {
+  const school = id(71);
+  await db.query("insert into schools values ($1)", [school]);
+  await run(() => db.query(
+    `insert into public.jd_billing_subscriptions
+       (school_id,provider,plan_key,status,currency,amount_minor)
+     values ($1,'paystack','platform_monthly_v1','checkout_required','USD',1900)`,
+    [school],
+  ));
+  const cancelled = (await one(
+    `select public.jd_billing_cancel_trial($1::uuid,$2::uuid) as result`,
+    [school, owner],
+  )).result;
+  assert.equal(cancelled.cancelled, false);
+  assert.equal(cancelled.reason, "no_active_trial");
 });
 
 test("the charging-on migration turns work-credit charging on and leaves it on", async () => {

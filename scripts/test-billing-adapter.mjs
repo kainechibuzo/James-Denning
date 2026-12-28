@@ -84,6 +84,8 @@ test("billing controls use their corresponding server state", async () => {
   assert.doesNotMatch(page, /disabled=\{d\.trialActive/);
   assert.match(page, /d\.workCreditCheckoutAvailable === false/);
   assert.match(page, /d\.checkoutAvailable === false/);
+  assert.match(page, /variant="danger".*>Cancel trial</);
+  assert.match(page, /title="Cancel the free trial\?"/);
   assert.match(client, /credits: availableWorkCredits\(hiring\.work_credit\) \?\? hiring\.credits \?\? "—"/);
   assert.match(client, /reason: hireReason\(h\)/);
   assert.match(client, /role: h\.role \?\? h\.specialist \?\? h\.specialist_role \?\? ""/);

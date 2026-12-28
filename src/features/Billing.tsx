@@ -11,6 +11,7 @@ export function Billing() {
   const usage = useQuery("usage");
   const { go } = useApp();
   const [trial, setTrial] = useState(false);
+  const [cancelTrial, setCancelTrial] = useState(false);
   const [verify, setVerify] = useState<{ state: "checking" | "done" | "error"; text: string }>();
   const verified = useRef(false);
   const reference = new URLSearchParams(location.search).get("billing") === "paystack" ? new URLSearchParams(location.search).get("reference") : null;
@@ -47,7 +48,12 @@ export function Billing() {
             <Stat label="Rounds delivered" value={usage.data?.rounds ?? "—"} sub={`${cloud.data?.items.length ?? "—"} businesses in workspace`} />
           </div>
           {!d.trialStarted && <Notice tone="ok" title="3-day free trial" action={<Button size="sm" variant="dark" onClick={() => setTrial(true)}>Start trial</Button>}>Starts only when you choose. Plans bought during the trial begin when it ends.</Notice>}
-          {d.trialActive && <Notice tone="info">You are on the trial until {when(d.trial.endsAt)}. Work-credit top-ups are available now; a plan you buy now starts when the trial ends.</Notice>}
+          {d.trialActive && (
+            <>
+              <Notice tone="info">You are on the trial until {when(d.trial.endsAt)}. Work-credit top-ups are available now; a plan you buy now starts when the trial ends.</Notice>
+              <Button size="sm" variant="danger" onClick={() => setCancelTrial(true)}>Cancel trial</Button>
+            </>
+          )}
           {d.checkoutAvailable === false && <Notice tone="warn">Checkout is currently unavailable from the server.</Notice>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {PLANS.map((p) => (
@@ -72,6 +78,7 @@ export function Billing() {
         </>
       )}</Load>
       {trial && <Confirm title="Start the 3-day trial?" confirmLabel="Start now" busy={act.busy} body="It can be used once." onClose={() => setTrial(false)} onConfirm={async () => { if (await act.run("trial", {}, "Trial started")) void q.reload(); setTrial(false); }} />}
+      {cancelTrial && <Confirm title="Cancel the free trial?" confirmLabel="Cancel now" busy={act.busy} body="Your trial ends now. Work credits already granted remain usable, and any plan you buy starts immediately." onClose={() => setCancelTrial(false)} onConfirm={async () => { if (await act.run("trialCancel", {}, "Trial cancelled")) void q.reload(); setCancelTrial(false); }} />}
     </Page>
   );
 }
