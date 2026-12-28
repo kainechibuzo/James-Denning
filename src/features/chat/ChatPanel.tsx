@@ -9,6 +9,9 @@ import { cn } from "../../utils/cn";
 import { Blocks, VisualWorkspace } from "./Blocks";
 import { RichText } from "./RichText";
 import { LaunchCards } from "./LaunchCards";
+import { CodeEditorHint } from "./CodeStudio";
+import { hideRawHtml, saveLatestWebsite } from "../../utils/website-preview";
+import { splitRecommendations } from "./suggestions";
 import { describeControlPrompt, isBuildButtonMessage, LAUNCH_CARD_TOOLS } from "./launch-cards";
 
 const TERMINAL = ["completed", "partially_completed", "failed", "cancelled"];
@@ -40,37 +43,43 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   const unknown = job.status === "unknown";
   const kind = failed ? "failed" : unknown ? "warn" : active ? "active" : "idle";
   const activity = job.activity ?? [];
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    setSeconds(0);
+    const timer = setInterval(() => setSeconds((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
   return (
-    <div className="jd-job-card" data-kind={kind} role="status" aria-label={`JD run: ${humanise(job.status)}`}>
+    <div className="jd-job-card" data-kind={kind} data-job={jobId} role="status" aria-label={active ? "JD is thinking" : `JD: ${humanise(job.status)}`}>
       {active && <span className="jd-job-progress" aria-hidden="true" />}
       <div className="flex flex-wrap items-center gap-2">
-        <Status value={job.status} />
-        <span className="rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-muted" title={`Run ID ${jobId}`}>
-          {jobId.slice(0, 12)}
-        </span>
-        {active && <span className="hidden text-xs text-muted sm:inline">Working in the background</span>}
+        {active ? (
+          <span className="inline-flex items-center gap-2 text-sm font-medium">
+            <span className="flex gap-1" aria-hidden="true">
+              {[0, 1, 2].map((i) => <span key={i} className="jd-job-dot-pulse size-1.5 rounded-full bg-ink/70" style={{ animationDelay: `${i * 160}ms` }} />)}
+            </span>
+            Thinking
+            {seconds >= 2 && <span className="text-xs font-normal text-muted">{seconds}s</span>}
+          </span>
+        ) : <Status value={job.status} />}
         {active && <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={onStop}>Stop</Button>}
         {unknown && <Button size="sm" className="ml-auto" onClick={onCheckAgain}>Check again</Button>}
       </div>
       {active && (
-        <div className="mt-3 space-y-2.5">
-          {activity.length > 0 && (
+        <div className="mt-2.5 space-y-1">
+          {activity.length > 0 ? (
             <ul className="space-y-1 text-xs text-muted">
               {activity.map((line, index) => (
                 <li key={`${index}-${line}`} className="flex items-start gap-2">
-                  <span
-                    className={cn("mt-1.5 size-1.5 shrink-0 rounded-full bg-accent", index === activity.length - 1 && "jd-job-dot-pulse")}
-                    aria-hidden="true"
-                  />
+                  <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full bg-accent", index === activity.length - 1 && "jd-job-dot-pulse")} aria-hidden="true" />
                   <span className="min-w-0 break-words">{line}</span>
                 </li>
               ))}
             </ul>
+          ) : (
+            <p className="text-xs text-muted">Reading your request and planning the answer…</p>
           )}
-          <div className="space-y-1.5" aria-hidden="true">
-            <div className="jd-job-skeleton h-2.5 w-4/5 rounded-full" />
-            <div className="jd-job-skeleton h-2.5 w-3/5 rounded-full" />
-          </div>
         </div>
       )}
       {failed && (
@@ -89,8 +98,8 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   );
 }
 
-export function ChatPanel({ conversationId, onConversation, scope = "workspace", scopeId, suggestions, initialPrompt }:
-  { conversationId?: string; onConversation: (id: string) => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string }) {
+export function ChatPanel({ conversationId, onConversation, scope = "workspace", scopeId, suggestions, initialPrompt, initialWebsiteEditor, initialMode, onOpenCodeEditor }:
+  { conversationId?: string; onConversation: (id: string) => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string; initialWebsiteEditor?: { title: string; html: string }; initialMode?: "ask" | "plan" | "execute"; onOpenCodeEditor?: () => void }) {
   const { invoke, preview, go, role } = useApp();
   const act = useAction();
   const [messages, setMessages] = useState<any[]>([]);
@@ -99,7 +108,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   const [queue, setQueue] = useState<Outgoing[]>([]);
   const [paused, setPaused] = useState(false);
   const [draft, setDraft] = useState(initialPrompt ?? "");
-  const [mode, setMode] = useState("ask");
+  const [mode, setMode] = useState<"ask" | "plan" | "execute">(initialMode === "ask" || initialMode === "plan" ? initialMode : "execute");
   const [style, setStyle] = useState("balanced");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [stopping, setStopping] = useState<string>();
@@ -250,6 +259,9 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
     if (isNew) onConversation(r.conversationId);
   }, [act, mode, style, scope, scopeId, load, onConversation]);
 
+  const enqueue = (text: string, extra: Partial<Outgoing> = {}) =>
+    setQueue((q) => [...q, { requestId: newRequestId(), text, attachments: [], ...extra }]);
+
   // Queue: one at a time unless sent alongside. A failed item stays at the head, never auto-replayed.
   useEffect(() => {
     const next = queue[0];
@@ -257,11 +269,18 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   }, [queue, paused, sendError, act.uncertain, act.busy, active.length, dispatch]);
 
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [messages.length, activeKey, queue.length]);
+
+  // A prompt sent from the code editor goes to JD straight away.
+  const editorSent = useRef(false);
+  useEffect(() => {
+    if (editorSent.current || !initialPrompt || !initialWebsiteEditor) return;
+    editorSent.current = true;
+    enqueue(initialPrompt, { executionMode: "execute", websiteEditor: initialWebsiteEditor });
+    setDraft("");
+  }, [initialPrompt, initialWebsiteEditor]);
   const liveTextLength = Object.values(jobs).reduce((total, job) => total + (job.streamedText?.length ?? 0), 0);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [liveTextLength]);
 
-  const enqueue = (text: string, extra: Partial<Outgoing> = {}) =>
-    setQueue((q) => [...q, { requestId: newRequestId(), text, attachments: [], ...extra }]);
 
   const send = (alongside = false) => {
     const text = draft.trim();
@@ -332,6 +351,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
               <div className="mx-auto mt-6 flex max-w-xl flex-wrap justify-center gap-2">
                 {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => <Button key={s} onClick={() => enqueue(s)}>{s}</Button>)}
               </div>
+              {onOpenCodeEditor && <CodeEditorHint onOpen={onOpenCodeEditor} />}
             </div>
           )}
           {messages.map((m, i) => {
@@ -359,7 +379,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
             const messageStatus = messageJobStatus(m);
             // The history envelope may include an empty synthetic row for an
             // active job; the live job card below carries its status/Stop UI.
-            if (jobId && !m.text && m.content_json?.streaming !== true && ACTIVE.includes(messageStatus ?? "")) return null;
+            if (jobId && !m.text && !(m.content_json?.blocks?.length) && (m.content_json?.streaming === true || ACTIVE.includes(messageStatus ?? ""))) return null;
             const streaming = m.content_json?.streaming === true && !TERMINAL.includes(messageStatus ?? "");
             const partial = streaming ? visibleStreamText(liveJob ? liveJob.streamedText : m.text) : "";
             const status = liveActive ? liveJob!.status : (messageStatus && (liveActive || streaming) ? messageStatus : m.status);
@@ -375,18 +395,39 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
                 </header>
                 {streaming ? (
                   <>
-                    {partial && <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{partial}</div>}
+                    {partial && <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{hideRawHtml(partial)}</div>}
                     <p className="text-xs text-muted">JD is still writing…</p>
                   </>
                 ) : (
                   <>
-                    {m.text && <RichText text={m.text} />}
+                    {m.text && (() => {
+                      const rec = splitRecommendations(m.text);
+                      return (
+                        <>
+                          {rec.body && <RichText text={rec.body} />}
+                          {rec.steps.length > 0 && (
+                            <div className="pt-0.5">
+                              <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">Suggested next steps</p>
+                              <div className="flex flex-wrap gap-2">
+                                {rec.steps.map((step) => (
+                                  <button key={step} type="button" onClick={() => enqueue(step, { executionMode: "execute" })}
+                                    className="rounded-full border border-line bg-surface px-3 py-1.5 text-left text-sm text-ink transition hover:border-ink hover:bg-sunken">
+                                    {step}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                     <Blocks blocks={m.content_json?.blocks} onAnswer={onAnswer} answered={answered} busy={active.length > 0} />
                     <VisualWorkspace data={m.content_json?.visual_workspace ?? m.content_json?.ui} />
                     {(() => {
                       const savedEvents = m.content_json?.toolEvents || [];
                       const mergedEvents = jobId && recovered[jobId] ? mergeToolEvents(savedEvents, recovered[jobId]) : savedEvents;
-                      return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onEditWebsite={(title, instruction, html) => enqueue(`Update the website code: ${instruction}`, { executionMode: "execute", websiteEditor: { title, html } })} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
+                      return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onEditWebsite={(title, instruction, html) => enqueue(`Update the website code: ${instruction}`, { executionMode: "execute", websiteEditor: { title, html } })}
+                      onWebsiteResult={(title, html) => saveLatestWebsite({ title, html })} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
                     })()}
                     <div className="flex gap-1">
                       <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />
@@ -411,7 +452,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
                       <Status value={j.status} />
                       <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
                     </header>
-                    <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{partial}</div>
+                    <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{hideRawHtml(partial)}</div>
                     <p className="text-xs text-muted">JD is still writing…</p>
                   </article>
                 );
@@ -463,7 +504,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
             <IconButton icon={AtSign} label="Mention a tool" onClick={() => setDraft((d) => `${d}${d && !d.endsWith(" ") ? " " : ""}@`)} />
             {Speech && <IconButton icon={listening ? MicOff : Mic} label={listening ? "Stop dictation" : "Dictate"} className={listening ? "bg-bad-soft text-bad" : ""} onClick={dictate} />}
             <div role="radiogroup" aria-label="Execution mode" className="ml-1 flex rounded-full bg-sunken p-0.5 text-xs">
-              {["ask", "plan", "execute"].map((m) => <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("rounded-full px-2.5 py-1 capitalize", mode === m ? "bg-surface font-semibold shadow-sm" : "text-muted")}>{m}</button>)}
+              {["ask", "plan", "execute"].map((m) => <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m as "ask" | "plan" | "execute")} className={cn("rounded-full px-2.5 py-1 capitalize", mode === m ? "bg-surface font-semibold shadow-sm" : "text-muted")}>{m}</button>)}
             </div>
             <Select aria-label="Response style" title="Response style" value={style} onChange={setStyle} variant="plain" triggerClassName="h-8 gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-muted transition hover:border-ink/20 hover:bg-sunken hover:text-ink" options={[{ value: "concise", label: "Concise" }, { value: "balanced", label: "Balanced" }, { value: "detailed", label: "Detailed" }]} />
             <div className="ml-auto flex items-center gap-1">

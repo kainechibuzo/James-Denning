@@ -13,13 +13,13 @@ export function websiteTurnGuidance(message, { canPreview = true, editing = fals
   if (editing) return {
     kind: "website",
     force: "create_website_preview",
-    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website editor update). WEBSITE EDITOR UPDATE. The user supplied the current website HTML in the JD WEBSITE EDITOR block. Apply only the requested change, preserve the rest of the markup, styles, text and structure, and return the complete updated HTML document with create_website_preview using the same title. Do not ask questions.",
+    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website editor update). WEBSITE EDITOR UPDATE. The user supplied the current website HTML in the JD WEBSITE EDITOR block. Apply only the requested change, preserve the rest of the markup, styles, text and structure, and return the complete updated HTML document with create_website_preview using the same title. Put the HTML only in the create_website_preview tool call. Never write, quote, dump or describe HTML or CSS code in the chat reply; reply with one short sentence about what changed. Do not ask questions.",
   };
   if (WEBSITE_HOW_TO_REQUEST.test(text) || !WEBSITE_CREATE_REQUEST.test(text)) return null;
   return {
     kind: "website",
     force: "create_website_preview",
-    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website preview, no specialist). WEBSITE PREVIEW. Use the product or brand described in the current conversation, including a recommendation already made. Create a polished, responsive, self-contained HTML/CSS frontend preview with create_website_preview now. If the request lacks product details, make reasonable assumptions and label them; do not invent customer testimonials, performance statistics, guarantees, or real integrations. The preview is not published, has no backend, and must not claim to be live. Do not ask questions.",
+    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website preview, no specialist). WEBSITE PREVIEW. Use the product or brand described in the current conversation, including a recommendation already made. Create a polished, responsive, self-contained HTML/CSS frontend preview with create_website_preview now. If the request lacks product details, make reasonable assumptions and label them; do not invent customer testimonials, performance statistics, guarantees, or real integrations. The preview is not published, has no backend, and must not claim to be live. Put the HTML only in the create_website_preview tool call. Never write, quote, dump or describe HTML or CSS code in the chat reply; reply with one short sentence about the page. Do not ask questions.",
   };
 }
 
@@ -70,4 +70,45 @@ export function createWebsitePreview({ title, html } = {}) {
     published: false,
     note: "Preview only; not published or connected to live services.",
   };
+}
+
+/**
+ * Recover a website preview when the model answers a website request with the
+ * complete HTML as chat text instead of calling create_website_preview.
+ * Returns the same result shape as the tool, or null when the text does not
+ * hold a usable, complete HTML document. Scripts, forms and external loads are
+ * still stripped by createWebsitePreview.
+ */
+export function websitePreviewFromReply(message, text) {
+  const body = String(text || "");
+  if (!body) return null;
+  const request = String(message || "");
+  const askedForWebsite = /^Update the website code:/i.test(request) || Boolean(websiteTurnGuidance(request, { canPreview: true }));
+  if (!askedForWebsite) return null;
+  const fenced = body.match(/```(?:html|htm)?\s*\n([\s\S]*?)```/i);
+  let source = (fenced ? fenced[1] : body).trim();
+  if (!fenced) {
+    const start = source.search(/<!doctype\s+html|<html[\s>]/i);
+    if (start < 0) return null;
+    const end = source.toLowerCase().lastIndexOf("</html>");
+    source = (end > start ? source.slice(start, end + 7) : source.slice(start)).trim();
+  }
+  if (!/<(?:html|body|main|section|div|header|h1)\b/i.test(source)) return null;
+  if (source.length > WEBSITE_PREVIEW_HTML_LIMIT) return null;
+  const titleMatch = source.match(/<title[^>]*>([^<]{2,100})<\/title>/i);
+  const title = (titleMatch?.[1] || "Website").replace(/\s+/g, " ").trim().slice(0, 100);
+  const preview = createWebsitePreview({ title, html: source });
+  return preview?.created === true ? preview : null;
+}
+
+/** Remove raw HTML code or documents from chat text. JD must never show HTML in chat. */
+export function stripWebsiteHtmlFromReply(text) {
+  const body = String(text || "");
+  const withoutFences = body
+    .replace(/```(?:html|htm)?\s*\n[\s\S]*?```/gi, "")
+    .replace(/```(?:html|htm)?\s*\n[\s\S]*?<\/html>\s*```/gi, "");
+  const withoutRaw = withoutFences
+    .replace(/<!doctype\s+html[\s\S]*?<\/html>/gi, "")
+    .replace(/<html[\s>][\s\S]*?<\/html>/gi, "");
+  return withoutRaw.replace(/\n{3,}/g, "\n\n").replace(/:\s*$/, ".").trim();
 }

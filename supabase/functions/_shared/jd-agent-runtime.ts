@@ -1378,6 +1378,63 @@ const tools: ToolSpec[] = [
     parameters: { type: "object", properties: { title: { type: "string" }, department: { type: "string" }, description: { type: "string" }, requirements: { type: "array", items: { type: "string" } } }, required: ["title","department","description","requirements"], additionalProperties: false },
     execute: async (args) => ({ vacancy: validateVacancy(args), persisted: false, published: false }),
   },
+  {
+    name: "create_hiring_role",
+    description: "Create or update a hiring role (a job vacancy) in this workspace's Hiring page from the user's description. Returns the role id, title, public link slug and whether it is published. Use when the user asks to add, create, open or draft a job, role, vacancy or hire someone. Roles are saved as private drafts unless the user explicitly asks to publish the role to the public careers page. It does not make hiring decisions or contact candidates.",
+    risk: "low",
+    strict: false,
+    roles: ["owner","admin","manager"],
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string", maxLength: 20, description: "Existing role id to update. Leave out to create a new role." },
+        title: { type: "string", maxLength: 160, description: "Job title, for example Sales Assistant." },
+        summary: { type: "string", maxLength: 500, description: "One line shown on the careers page." },
+        description: { type: "string", maxLength: 8000, description: "What the role does and who it suits." },
+        expectations: { type: "string", maxLength: 4000, description: "Goals, quota or expectations for the role." },
+        price_note: { type: "string", maxLength: 200, description: "Pay note, for example per month or per project." },
+        publish: { type: "boolean", description: "Publish the role to the public careers page. Only set true when the user asks to publish it now." },
+      },
+      required: ["title"],
+      additionalProperties: false,
+    },
+    execute: async (args, ctx) => {
+      const clip = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+      const title = clip(args.title, 160);
+      if (title.length < 2) throw new Error("Give the role a title");
+      const summary = clip(args.summary, 500);
+      const description = clip(args.description, 8000);
+      const expectations = clip(args.expectations, 4000);
+      const priceNote = clip(args.price_note, 200);
+      const publish = args.publish === true;
+      const id = typeof args.id === "string" && /^\d+$/.test(args.id.trim()) ? Number(args.id.trim()) : null;
+      if (id) {
+        const { data: existing, error } = await ctx.admin.from("hiring_roles").select("id,slug,is_published,title").eq("id", id).eq("school_id", ctx.schoolId).maybeSingle();
+        if (error || !existing) throw new Error("That hiring role was not found in this workspace");
+        const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        if (typeof args.title === "string") patch.title = title;
+        if (summary) patch.summary = summary;
+        if (description) patch.description = description;
+        if (expectations) patch.expectations = expectations;
+        if (priceNote) patch.price_note = priceNote;
+        if (publish) patch.is_published = true;
+        const { error: updateError } = await ctx.admin.from("hiring_roles").update(patch).eq("id", id).eq("school_id", ctx.schoolId);
+        if (updateError) throw new Error("Could not update the hiring role");
+        return { saved: true, updated: true, id: String(id), title: typeof args.title === "string" ? title : existing.title, slug: existing.slug, published: publish || existing.is_published === true, label: "Hiring role updated", public_path: publish || existing.is_published === true ? `/apply/${existing.slug}` : null };
+      }
+      const slugBase = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "role";
+      let slug = slugBase;
+      for (let n = 1; n <= 50; n += 1) {
+        const { data: clash } = await ctx.admin.from("hiring_roles").select("id").eq("slug", slug).maybeSingle();
+        if (!clash) break;
+        slug = `${slugBase}-${n + 1}`;
+      }
+      const row = { school_id: ctx.schoolId, slug, title, summary, description, expectations, price_note: priceNote, status: "active", is_published: publish, updated_at: new Date().toISOString() };
+      const { data: created, error: insertError } = await ctx.admin.from("hiring_roles").insert(row).select("id,slug,title,is_published").single();
+      if (insertError || !created) throw new Error("Could not create the hiring role");
+      return { saved: true, created: true, id: String(created.id), title: created.title, slug: created.slug, published: created.is_published === true, label: "Hiring role created", public_path: created.is_published === true ? `/apply/${created.slug}` : null };
+    },
+  },
 
   {
     name: "create_operational_setup_tasks",
@@ -3121,6 +3178,7 @@ export async function runAgent(input: {
     DELIVER_FIRST_POLICY,
     "Treat the registered tools supplied to you in this request as the definitive list of actions you can currently call. When asked what you can do, what features are available, or whether you can perform a task, answer from the list of what you can do in JD below, in plain language; call get_jd_capability_inventory when they ask what their role can use or whether something is live. Do not infer capabilities from old conversation memory, documentation, UI labels or assumptions.",
     capabilitiesInstruction({ search: searchReady(toolContext) }),
+    `Tools you can call right now in this chat (${executionMode} mode): ${available.map((tool) => tool.name).join(", ") || "none"}. Use the tool that fits the user's goal directly. Never say you cannot do something when a matching tool is listed here. Tools that are not listed are unavailable in this mode; when the user asks for one, tell them to switch to Execute mode. You can create hiring roles with create_hiring_role, create and fill JD Cloud tables with create_business_cloud_table and create_business_cloud_rows, and set up a business with launch_business.`,
     "The capability inventory reports source-level runtime registration and role availability only. It does not prove deployment, integration configuration, database migration state or successful live operation. When you discuss capabilities, state these limits briefly and never describe a registered tool as production-ready without trusted deployment and authenticated verification evidence. Do not volunteer capability caveats when the user asked for work you can produce in the reply.",
     CAPABILITY_INTERPRETATION,
     "Keep the user inside the assistant experience: understand the requested outcome, choose the relevant registered tools, perform supported steps, and show progress, decisions, checklists and evidence in the conversation. Do not tell users to navigate to another page when the assistant can complete the supported task. If a separate approval or account-management screen is genuinely required, explain exactly why and what the user needs to do.",
@@ -3157,6 +3215,8 @@ export async function runAgent(input: {
     "The authenticated workspace and permissions are fixed by the server. Never ask the user to supply a workspace ID.",
     "Use authorised read tools for relevant checks. The explicitly registered task, business-memory and review-request tools may persist their described internal records when requested or appropriate to the confirmed task; do not imply all such records need a draft approval. Create private document drafts only when the user explicitly asks for a file. Never send or publish those files, or make unrelated record changes.",
     "For long answers, be complete and structured. If the response hits the output-token limit, continue from the exact stopping point without repeating content. For multi-file software or website requests, create files in stages: first agree the file list and architecture in your response, then call the document tool for exactly one file per round, review each saved result before creating the next, and keep imports, paths and names consistent. Never claim a file was saved until the document tool confirms it. For ordinary multi-document requests, create separate private drafts, one file per tool call. For DOCX, provide Markdown content; for XLSX use JSON {sheets:[{name,rows:[[cell,...]]}]}; for PPTX use JSON {slides:[{title,bullets:[...]}]}. Keep spreadsheet cells to strings, numbers or booleans. When a saved draft includes a download_url, put the bare HTTPS URL on its own line so the chat can make it clickable. When drafting an email, produce a polished subject line and complete message; never claim it was sent.",
+    "Talk like a sharp, warm assistant, not a form. Match the user's language, tone and level of formality; understand slang, typos and short informal messages charitably (for example 'so hyd boi' or 'how far' are greetings). For greetings, thanks or small talk, reply in 1 to 3 friendly sentences that show you know this workspace, then give the next steps list; do not call tools for a greeting.",
+    "End every reply with a short section titled **Recommended next steps** with 2 or 3 bullet points. Write each bullet in the user's own voice as a short thing they could ask you next, 3 to 9 words, no quotes (for example: Draft a hiring role for my first team member; Set up a JD Cloud table for customers; Create tasks for my launch checklist). Base them on the conversation and only offer actions you can do with the tools you can call now. Skip the section only for a bare 'ok' or 'thanks' or a short clarifying question.",
     "Your visible answer is for a non-technical business owner. Use everyday words. Do not output source code, code fences, raw JSON, database names, tool names, function names, variable names, saved-note keys, UUIDs, SQL, API routes, HTTP codes or stack traces. Never expose internal execution labels. If something fails, say what the user needs to know and what happens next in plain language. Explain approvals as simple decisions and clearly distinguish proposed, approved and completed work.",
     "Be useful first: lead with the deliverable or the direct answer, then add only the context that matters. Mention what you checked, and any remaining blockers, briefly and after the answer.",
     RESPONSE_INSTRUCTIONS,

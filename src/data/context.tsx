@@ -23,6 +23,7 @@ type Ctx = Session & {
   signOut: () => void;
   switchWorkspace: (id: string) => Promise<void> | void;
   refreshSession: () => Promise<void>;
+  updateUserName?: (name: string) => void;
   setRole?: (r: Role) => void;
   toast: (message: string, tone?: "ok" | "bad" | "info") => void;
 };

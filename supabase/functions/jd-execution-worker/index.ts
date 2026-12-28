@@ -9,6 +9,8 @@ import { getJdSecret } from "../_shared/jd-secrets.ts";
 import { selectJdModel } from "../_shared/jd-agent-routing.ts";
 import { webSearchSettings } from "../_shared/jd-agent-web-search.mjs";
 import { LAUNCH_CARD_TOOLS } from "../_shared/jd-launch-control.mjs";
+import { stripWebsiteHtmlFromReply, websitePreviewFromReply } from "../_shared/jd-website-preview.mjs";
+import { smartConversationTitle, withRecommendations } from "../_shared/jd-recommendations.mjs";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -391,6 +393,32 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     const finalStatus = result.status === "partially_completed" || hadToolFailure || recoveredIncomplete ? "partially_completed" : "completed";
     // Visual workspace is derived from persisted tenant-scoped records only.
     const decoded = decodeResponse(result.text, { allowOperational: false });
+    // If the model wrote the website HTML in the chat text instead of calling
+    // create_website_preview, recover it so the live editor and preview still show.
+    if (!events.some((event: any) => event.name === "create_website_preview" && event.status === "completed")) {
+      const recoveredPreview = websitePreviewFromReply(run.request_text, decoded.content || "");
+      if (recoveredPreview) {
+        events.push({ name: "create_website_preview", status: "completed", risk: "low", toolOutput: JSON.stringify({ ok: true, result: recoveredPreview }) });
+      }
+    }
+    // JD must never paste raw HTML into the chat reply, even without a preview.
+    decoded.content = stripWebsiteHtmlFromReply(decoded.content || "");
+    // Every reply ends with "Recommended next steps" (the model writes its own; this is the fallback).
+    decoded.content = withRecommendations(decoded.content, {
+      events,
+      mode: ["ask", "plan", "execute"].includes(run.result_json?.execution_mode) ? run.result_json.execution_mode : "execute",
+    });
+    // Friendly sidebar title for casual openers ("Casual greeting"), never overriding a rename.
+    if (run.conversation_id) {
+      try {
+        const raw = String(run.request_text || "").replace(/\s+/g, " ").trim();
+        const { data: convo } = await admin.from("jd_conversations").select("id,title").eq("id", run.conversation_id).eq("school_id", schoolId).maybeSingle();
+        if (convo && String(convo.title || "") === raw.slice(0, 72)) {
+          const title = smartConversationTitle(raw);
+          if (title && title !== convo.title) await admin.from("jd_conversations").update({ title }).eq("id", run.conversation_id).eq("school_id", schoolId);
+        }
+      } catch { /* the title is cosmetic; never fail a reply for it */ }
+    }
     const requestedComponents = decoded.response?.context?.components || [];
     const asksForRecords = /\b(show|list|review|summari[sz]e|status|progress|overview|check|which|workload|my|our|current|recorded|saved|assigned|open|blocked|completed)\b|how many/i.test(run.request_text);
     const wantsTasks = requestedComponents.includes("tasks") || asksForRecords && /\b(tasks?|checklist|launch[ -]readiness)\b/i.test(run.request_text) || events.some((e: any) => e.name === "create_operational_setup_tasks" && e.status === "completed");

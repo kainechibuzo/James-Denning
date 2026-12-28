@@ -38,7 +38,8 @@ const MANAGER_ROLES = ["owner","admin","manager"] as const;
 const ADMIN_ROLES = ["owner","admin"] as const;
 const ASSIGNEE_ROLES = ["owner","admin","manager","staff","finance","hr","contractor"] as const;
 const hasRole = (roles: readonly string[], role: unknown) => roles.includes(String(role));
-const highImpact = [/\b(pay|payment|transfer|refund|purchase|withdraw|charge)\b/i,/\b(send|email|message|notify|publish|announce)\b/i,/\b(delete|remove|erase|purge|terminate)\b/i,/\b(permission|role|access|invite|disable account)\b/i,/\b(sign|submit|file|approve contract|legal)\b/i];
+// "Pay is 80,000 naira" or "hiring role for a chef" describe a draft record, not a payment or an access change.
+const highImpact = [/\b(pay(?!\s*(?:is|rate|range|note|[:₦$£]|\d))|payment|transfer|refund|purchase|withdraw|charge)\b/i,/\b(send|email|message|notify|publish|announce)\b/i,/\b(delete|remove|erase|purge|terminate)\b/i,/\b(permission|access|invite|disable account)\b/i,/\b(?:assign|grant|revoke|change|set|update|remove|escalate)\b[^.]{0,30}\brole\b/i,/\b(sign|submit|file|approve contract|legal)\b/i];
 // A Build tap from the company builder only sets things up inside JD, so its
 // exact message (an idea's own words may say "pay" or "message") is routine.
 const needsApproval = (text:string) => !isBuildButtonMessage(text) && highImpact.some((p)=>p.test(text));

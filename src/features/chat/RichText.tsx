@@ -12,6 +12,7 @@ import xml from "highlight.js/lib/languages/xml";
 import css from "highlight.js/lib/languages/css";
 import { Copy } from "lucide-react";
 import { IconButton } from "../../ui/kit";
+import { hideRawHtml } from "../../utils/website-preview";
 
 Object.entries({ javascript, typescript, python, sql, json, bash, xml, css }).forEach(([k, v]) => hljs.registerLanguage(k, v));
 
@@ -98,9 +99,10 @@ function Block({ lines }: { lines: string[] }) {
 }
 
 export function RichText({ text }: { text: string }) {
+  const shown = hideRawHtml(text);
   return (
     <div className="space-y-2 text-[15px] leading-relaxed">
-      {text.split(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$)/g).map((chunk, i) => {
+      {shown.split(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$)/g).map((chunk, i) => {
         if (chunk.startsWith("```")) { const [first, ...rest] = chunk.slice(3, -3).split("\n"); return <Code key={i} lang={first.trim()} code={rest.join("\n").replace(/\n$/, "")} />; }
         if (chunk.startsWith("$$")) return math(chunk.slice(2, -2), true, i);
         return chunk.split(/\n{2,}/).filter((p) => p.trim()).map((para, j) => {

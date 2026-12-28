@@ -146,6 +146,7 @@ function seed() {
     permissions: Object.fromEntries(["owner", "manager"].map((r) => [r, Object.fromEntries(PERMISSIONS.map(([k]) => [k, ROLE_DEFAULTS[r].includes(k)]))])) as Record<string, Record<string, boolean>>,
     permissionLog: [] as { at: string; text: string }[],
     settings: { orgName: "Harbour Lane Studio", industry: "food", address: "", phone: "", motto: "", logo: "", modules: { hiring: true, cloud: true, business_platform: true }, autonomy: "approve_consequential", inactivity: 5 },
+    account: { name: "Ada Okafor" },
   };
 }
 
@@ -297,7 +298,17 @@ export function createPreviewInvoke(): Invoke {
     intelligence: () => ({ findings: [{ title: "One blocked finance task is holding the pilot reconciliation", basis: "Task queue" }, { title: "Outreach plan is waiting on its daily cap", basis: "Specialist runs" }] }),
     capabilities: () => ({ items: [{ name: "Task management", status: "active" }, { name: "Recurring schedules", status: "active" }, { name: "Workflow execution", status: "blocked", note: "Disabled by policy" }] }),
     platform: (p) => ({ items: db.records[p.module] ?? [] }),
-    platformCreate: (p) => { (db.records[p.module] ??= []).unshift({ id: id("rec"), name: p.name, detail: p.detail, status: "saved" }); },
+    platformCreate: (p) => {
+      const record: Record<string, any> = p.record && typeof p.record === "object" && !Array.isArray(p.record) ? p.record : {};
+      const clean = Object.fromEntries(Object.entries(record).filter(([, v]) => v !== "" && v !== undefined && v !== null));
+      const nameKey = ["name", "title", "category", "description"].find((k) => clean[k]);
+      const name = String((nameKey ? clean[nameKey] : p.name) || "Record");
+      const others = Object.entries(clean).filter(([k]) => k !== nameKey).slice(0, 3)
+        .map(([, v]) => (typeof v === "number" ? `₦${v.toLocaleString("en-NG")}` : String(v)));
+      const detail = p.detail ?? others.join(" · ");
+      (db.records[p.module] ??= []).unshift({ id: id("rec"), name, detail, status: "saved", fields: clean } as any);
+      log("platform.create", "record", { module: p.module, name });
+    },
 
     skills: () => ({ items: db.skills, discovery: db.discovery }),
     skillUpload: () => ({ uploadUrl: null }),
@@ -388,7 +399,7 @@ export function createPreviewInvoke(): Invoke {
     workspaceCreate: (p) => ({ id: id("ws"), name: p.name, industry: p.industry }),
     workspaceSwitch: (p) => ({ id: p.workspaceId, name: "Harbour Lane Studio", industry: "food" }),
     orgCreate: (p) => ({ id: id("org"), name: p.name, industry: p.industry }),
-    accountSave: () => ({ ok: true }),
+    accountSave: (p) => { if (typeof p.name === "string" && p.name.trim()) db.account.name = p.name.trim(); return { ok: true, name: db.account.name }; },
     maintenance: (p) => { log(`maintenance.${p.task}`, "system", {}); return { message: "Recorded in the preview only." }; },
 
     platformRevenue: (p) => ({

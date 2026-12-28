@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Download, Plus, RefreshCw } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
-import { DEPARTMENTS, PRIORITIES, SPECIALISTS, roleName } from "../config/catalogues";
+import { DEPARTMENTS, PRIORITIES, SPECIALISTS } from "../config/catalogues";
 import { Button, Card, Confirm, Field, Form, Load, Modal, Notice, Page, Stat, Status, Table, Tabs, UncertainBanner, download, humanise, naira, when, type FieldSpec } from "../ui/kit";
 import { Select } from "../ui/Select";
 import { cn } from "../utils/cn";
@@ -556,17 +556,42 @@ function Capabilities() {
   return <Load q={q}>{(d: any) => <Table head={["Capability", "State", "Note"]} rows={d.items.map((c: any) => ({ key: c.name, cells: [c.name, <Status key="s" value={c.status} />, c.note ?? ""] }))} />}</Load>;
 }
 
+type TeamFlags = { backend: boolean; authentication: boolean; multiTenant: boolean; payments: boolean; research: boolean };
+
 function AgentStudio() {
   const act = useAction();
-  const [def, set] = useState({ name: "Support desk team", purpose: "Answer customer questions and escalate refunds.", agents: ["business_advisor", "quality_assurance"], brief: "Project-specific brief" });
+  const q = useQuery("foundation");
+  const [def, set] = useState({
+    name: "Support desk team",
+    brief: "Answer customer questions and escalate refunds.",
+    kind: "saas" as "saas" | "website" | "internal-tool",
+    backend: true,
+    authentication: true,
+    multiTenant: false,
+    payments: false,
+    research: false,
+    preferredRoute: "repository" as "native" | "repository" | "scaffolder",
+  });
+  const toggle = (key: keyof TeamFlags) => set((d) => {
+    const next = { ...d, [key]: !d[key] };
+    if (key === "backend" && !next.backend) next.authentication = false;
+    if (key === "authentication" && !next.authentication) next.multiTenant = false;
+    if ((key === "authentication" || key === "multiTenant" || key === "payments") && next[key]) next.backend = true;
+    return next;
+  });
+  const project = { name: def.name.trim(), brief: def.brief.trim(), kind: def.kind, backend: def.backend, authentication: def.authentication, multiTenant: def.multiTenant, payments: def.payments, research: def.research, preferredRoute: def.preferredRoute, agentNotes: {} };
+  const valid = project.name.length >= 2 && project.brief.length >= 12 && project.brief.length <= 3000;
+  const flags: [keyof TeamFlags, string][] = [["backend", "Backend"], ["authentication", "Sign-in"], ["multiTenant", "Multi-tenant"], ["payments", "Payments"], ["research", "Research"]];
   return (
     <Card title="Agent team design studio" hint="Design stage only. Saving creates a version for review; nothing is activated.">
       <div className="space-y-3">
         <Field label="Definition name"><input className="field" value={def.name} onChange={(e) => set({ ...def, name: e.target.value })} /></Field>
-        <Field label="Purpose"><textarea className="field" rows={2} value={def.purpose} onChange={(e) => set({ ...def, purpose: e.target.value })} /></Field>
-        <fieldset><legend className="mb-1 text-sm font-medium">Team</legend><div className="flex flex-wrap gap-2">{SPECIALISTS.map(([id]) => { const on = def.agents.includes(id); return <Button key={id} size="sm" aria-pressed={on} variant={on ? "dark" : "secondary"} onClick={() => set({ ...def, agents: on ? def.agents.filter((a) => a !== id) : [...def.agents, id] })}>{roleName(id)}</Button>; })}</div></fieldset>
-        <Field label="Project-specific brief"><textarea className="field" rows={4} value={def.brief} onChange={(e) => set({ ...def, brief: e.target.value })} /></Field>
-        <div className="flex gap-2"><Button icon={Download} onClick={() => download("agent-definition.json", JSON.stringify(def, null, 2), "application/json")}>Export JSON</Button><Button variant="primary" busy={act.busy} disabled={!def.name || !def.agents.length} onClick={() => act.run("foundationSave", { kind: "SaaS team definition", content: JSON.stringify(def) }, "Version saved for review")}>Save version</Button></div>
+        <Field label="Project brief"><textarea className="field" rows={4} value={def.brief} onChange={(e) => set({ ...def, brief: e.target.value })} /><span className="mt-1 block text-xs text-muted">JD builds the team from these choices. Use at least 12 characters.</span></Field>
+        <fieldset><legend className="mb-1 text-sm font-medium">Project kind</legend><div className="flex flex-wrap gap-2">{([["saas", "SaaS"], ["website", "Website"], ["internal-tool", "Internal tool"]] as const).map(([id, label]) => <Button key={id} size="sm" aria-pressed={def.kind === id} variant={def.kind === id ? "dark" : "secondary"} onClick={() => set({ ...def, kind: id })}>{label}</Button>)}</div></fieldset>
+        <fieldset><legend className="mb-1 text-sm font-medium">What the project needs</legend><div className="flex flex-wrap gap-2">{flags.map(([key, label]) => { const locked = (key !== "backend" && key !== "research" && !def.backend) || (key === "multiTenant" && !def.authentication); return <Button key={key} size="sm" aria-pressed={def[key]} disabled={locked} variant={def[key] ? "dark" : "secondary"} onClick={() => toggle(key)}>{label}</Button>; })}</div><p className="mt-1 text-xs text-muted">Sign-in, tenants and payments need a backend. Tenants need sign-in.</p></fieldset>
+        <Field label="Development route"><Select aria-label="Development route" value={def.preferredRoute} onChange={(v) => set({ ...def, preferredRoute: v as typeof def.preferredRoute })} options={[{ value: "native", label: "Native isolated coding" }, { value: "repository", label: "Repository-based development" }, { value: "scaffolder", label: "External scaffolding integration" }]} /></Field>
+        {!valid && <p className="text-xs text-muted">Add a definition name and a project brief of at least 12 characters to save.</p>}
+        <div className="flex gap-2"><Button icon={Download} onClick={() => download("agent-definition.json", JSON.stringify(project, null, 2), "application/json")}>Export JSON</Button><Button variant="primary" busy={act.busy} disabled={!valid} onClick={async () => { const r = await act.run("foundationSave", { kind: "saas", expectedVersion: 0, project }, "Team design saved for review"); if (r?.receipt) void q.reload(); }}>Save version</Button></div>
       </div>
     </Card>
   );
@@ -575,20 +600,40 @@ function AgentStudio() {
 function Foundation() {
   const q = useQuery("foundation");
   const act = useAction();
-  const [content, setContent] = useState("");
+  const [dna, setDna] = useState({ name: "", industry: "general", description: "", customers: "", geography: "", goals: "", constraints: "" });
+  const toList = (text: string) => text.split(/\n|,/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
+  const valid = dna.name.trim().length >= 2 && dna.description.trim().length >= 12 && dna.customers.trim().length >= 3 && dna.geography.trim().length >= 2;
   return (
     <>
       <Card title="Business DNA" hint="Preview, save a version, or restore an old one as a new draft. No automatic activation.">
-        <textarea className="field" rows={5} aria-label="Business DNA" placeholder="Customers, promise, constraints, what you will never do…" value={content} onChange={(e) => setContent(e.target.value)} />
-        <Button variant="primary" className="mt-2" busy={act.busy} disabled={!content.trim()} onClick={async () => { if (await act.run("foundationSave", { kind: "Business DNA", content }, "Version saved")) { setContent(""); void q.reload(); } }}>Save version</Button>
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Business name"><input className="field" value={dna.name} onChange={(e) => setDna({ ...dna, name: e.target.value })} /></Field>
+            <Field label="Industry"><Select aria-label="Industry" value={dna.industry} onChange={(v) => setDna({ ...dna, industry: v })} options={[{ value: "general", label: "General" }, { value: "retail", label: "Retail" }, { value: "logistics", label: "Logistics" }, { value: "education", label: "Education" }, { value: "services", label: "Services" }, { value: "software", label: "Software" }]} /></Field>
+          </div>
+          <Field label="Description"><textarea className="field" rows={3} value={dna.description} onChange={(e) => setDna({ ...dna, description: e.target.value })} placeholder="What the business does. At least 12 characters." /></Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Customers"><input className="field" value={dna.customers} onChange={(e) => setDna({ ...dna, customers: e.target.value })} placeholder="Who you serve" /></Field>
+            <Field label="Geography"><input className="field" value={dna.geography} onChange={(e) => setDna({ ...dna, geography: e.target.value })} placeholder="Where you operate" /></Field>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Goals (one per line)"><textarea className="field" rows={3} value={dna.goals} onChange={(e) => setDna({ ...dna, goals: e.target.value })} /></Field>
+            <Field label="Constraints (one per line)"><textarea className="field" rows={3} value={dna.constraints} onChange={(e) => setDna({ ...dna, constraints: e.target.value })} /></Field>
+          </div>
+          <Button variant="primary" busy={act.busy} disabled={!valid} onClick={async () => {
+            const payload = { name: dna.name.trim(), industry: dna.industry, description: dna.description.trim(), customers: dna.customers.trim(), geography: dna.geography.trim(), goals: toList(dna.goals), constraints: toList(dna.constraints) };
+            const r = await act.run("foundationSave", { kind: "business", expectedVersion: 0, dna: payload }, "Business DNA saved for review");
+            if (r?.receipt) { setDna({ name: "", industry: "general", description: "", customers: "", geography: "", goals: "", constraints: "" }); void q.reload(); }
+          }}>Save version</Button>
+        </div>
       </Card>
       <Load q={q}>{(d: any) => (
-        <>
-          <Table empty="No saved versions" head={["Kind", "Version", "State", "Saved"]} rows={d.versions.map((v: any) => ({ key: v.id, cells: [v.kind, `v${v.version}`, <Status key="s" value={v.status} />, when(v.createdAt)], detail: <><p className="whitespace-pre-wrap text-sm">{v.content}</p><Button size="sm" className="mt-2" onClick={() => setContent(v.content)}>Restore as new draft</Button></> }))} />
-          <Card title="Workforce catalogue"><p className="text-sm text-muted">{d.departments.join(" · ")}</p><ul className="mt-2 grid gap-1 text-sm sm:grid-cols-3">{SPECIALISTS.map(([id, n]) => <li key={id}>{n}</li>)}</ul></Card>
-          <Card title="Billing policy"><p className="text-sm text-muted">Platform subscription and employee usage are separate ledgers. Employee active time is shadow-recorded and not payable.</p></Card>
-        </>
+        <Card title="Saved foundation documents" hint="Saved versions wait for review. Nothing is activated.">
+          <Table empty="No saved versions" head={["Kind", "Title", "Version", "Saved"]} rows={(d.items ?? []).map((v: any) => ({ key: v.id, cells: [v.kind === "business" ? "Business DNA" : v.kind === "saas_agent_team_design" ? "Agent team design" : v.kind, v.title, `v${v.currentVersion}`, when(v.createdAt)] }))} />
+        </Card>
       )}</Load>
+      <Card title="Workforce catalogue"><ul className="grid gap-1 text-sm sm:grid-cols-3">{SPECIALISTS.map(([id, n]) => <li key={id}>{n}</li>)}</ul></Card>
+      <Card title="Billing policy"><p className="text-sm text-muted">Platform subscription and employee usage are separate ledgers. Employee active time is shadow-recorded and not payable.</p></Card>
     </>
   );
 }

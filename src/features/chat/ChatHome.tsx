@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, Gauge, History, PanelRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, Code2, Gauge, History, PanelRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
 import { Button, Confirm, Form, IconButton, Load, Modal, Status, Tabs, when } from "../../ui/kit";
 import { cn } from "../../utils/cn";
 import { ChatPanel } from "./ChatPanel";
+import { CodeStudioPanel, useWebsiteDraft, type CodeStudioProps } from "./CodeStudio";
 
-export function ConversationList({ current, onPick, scope, scopeId, bump }: { current?: string; onPick: (id?: string) => void; scope?: string; scopeId?: string; bump?: unknown }) {
+export function ConversationList({ current, onPick, scope, scopeId, bump, onOpenCodeEditor }: { current?: string; onPick: (id?: string) => void; scope?: string; scopeId?: string; bump?: unknown; onOpenCodeEditor?: () => void }) {
   const { invoke } = useApp();
   const act = useAction();
   const [items, setItems] = useState<any[]>([]);
@@ -39,6 +40,17 @@ export function ConversationList({ current, onPick, scope, scopeId, bump }: { cu
         {error && <li className="p-3 text-xs text-bad">{error}</li>}
         {!error && !items.length && <li className="p-3 text-xs text-muted">No conversations yet.</li>}
         {cursor != null && <li><Button size="sm" variant="ghost" className="w-full" onClick={() => load(cursor)}>Load older</Button></li>}
+        {onOpenCodeEditor && (
+          <li className="mt-3 border-t border-line pt-2">
+            <button type="button" onClick={onOpenCodeEditor} className="flex w-full items-start gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-sunken/60">
+              <Code2 size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden />
+              <span className="min-w-0">
+                <span className="block font-medium">Code editor</span>
+                <span className="block text-[11px] text-muted">Edit your website code and preview it live.</span>
+              </span>
+            </button>
+          </li>
+        )}
       </ul>
       {edit?.kind === "rename" && (
         <Modal title="Rename" onClose={() => setEdit(undefined)}>
@@ -55,24 +67,39 @@ export function ConversationList({ current, onPick, scope, scopeId, bump }: { cu
 }
 
 export function ChatHome() {
-  const { nav } = useApp();
+  const { nav, go, toast } = useApp();
   const [current, setCurrent] = useState<string | undefined>(nav.params.conversationId);
   const [panelKey, setPanelKey] = useState(0);
   const [history, setHistory] = useState(false);
   const [tools, setTools] = useState(false);
+  const [codeEditor, setCodeEditor] = useState(false);
+  const [draft, setDraft] = useWebsiteDraft();
   const pick = (id?: string) => { setCurrent(id); setPanelKey((k) => k + 1); setHistory(false); };
+  // Ask JD from the editor: open a fresh chat and send the code to JD.
+  const onAskJd = useCallback((title: string, instruction: string, html: string) => {
+    setCodeEditor(false);
+    setCurrent(undefined);
+    setPanelKey((k) => k + 1);
+    go("jd-chat", { prompt: `Update the website code: ${instruction}`, websiteEditor: { title, html }, executionMode: "execute" });
+    toast(`Sent to JD: ${instruction.slice(0, 80)}`, "info");
+  }, [go, toast]);
+  const studio: CodeStudioProps = { draft, onDraft: setDraft, onAskJd };
   return (
     <div className="flex h-full min-h-0">
-      <aside className="hidden w-60 shrink-0 border-r border-line xl:block"><ConversationList current={current} onPick={pick} /></aside>
+      <aside className="hidden w-60 shrink-0 border-r border-line xl:block"><ConversationList current={current} onPick={pick} onOpenCodeEditor={() => setCodeEditor(true)} /></aside>
       <div className="relative min-w-0 flex-1">
         <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-between px-2">
           <Button size="sm" icon={History} className="pointer-events-auto xl:invisible" onClick={() => setHistory(true)}>History</Button>
-          <Button size="sm" icon={PanelRight} className="pointer-events-auto" onClick={() => setTools(true)}>Tools</Button>
+          <div className="pointer-events-auto flex gap-1">
+            <Button size="sm" icon={Code2} onClick={() => setCodeEditor(true)}>Code</Button>
+            <Button size="sm" icon={PanelRight} onClick={() => setTools(true)}>Tools</Button>
+          </div>
         </div>
-        <div className="h-full pt-10"><ChatPanel key={panelKey} conversationId={current} onConversation={setCurrent} initialPrompt={nav.params.prompt} /></div>
+        <div className="h-full pt-10"><ChatPanel key={panelKey} conversationId={current} onConversation={setCurrent} initialPrompt={nav.params.prompt} initialWebsiteEditor={nav.params.websiteEditor} initialMode={nav.params.executionMode} onOpenCodeEditor={() => setCodeEditor(true)} /></div>
       </div>
-      {history && <Modal title="History" drawer onClose={() => setHistory(false)}><div className="h-[75vh]"><ConversationList current={current} onPick={pick} /></div></Modal>}
+      {history && <Modal title="History" drawer onClose={() => setHistory(false)}><div className="h-[75vh]"><ConversationList current={current} onPick={pick} onOpenCodeEditor={() => { setHistory(false); setCodeEditor(true); }} /></div></Modal>}
       {tools && <Tools onClose={() => setTools(false)} />}
+      {codeEditor && <CodeStudioPanel {...studio} onClose={() => setCodeEditor(false)} />}
     </div>
   );
 }

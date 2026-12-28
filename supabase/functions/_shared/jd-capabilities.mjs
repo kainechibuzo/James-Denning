@@ -44,6 +44,10 @@ export const JD_CAPABILITIES = Object.freeze([
   entry("hires", "Hired specialists",
     "Owners can hire a specialist to keep working once, on a schedule or continuously through a plan, with caps per round, per day and an end date. The Launch Manager is one of these. Hires are managed on the Specialists page.",
     [], "The owner approves the caps before any work starts.", "₦500 a report (each round or plan part), up to the reports a day and in total that the owner approved."),
+  entry("hiring_roles", "Hiring roles (vacancies)",
+    "Create and update job roles from a short description: title, summary, description, expectations and pay note. A role stays a private draft until it is published, then it shows on the public careers page (/apply/<slug>) where people can apply. Drafting a role is not a hiring decision.",
+    ["create_hiring_role", "get_hiring_pipeline"],
+    "A role is only published when the owner asks for it."),
   entry("outreach", "Outreach",
     "The Outreach & Distribution Agent finds prospects from live search and drafts emails, follow-ups and posts. Emails go out from the business's own connected email service (Resend) after the owner approves each batch; one-tap share links cover WhatsApp, LinkedIn, X, Facebook and Telegram. Anyone who opts out stays opted out.",
     ["get_business_cloud_data", "create_business_cloud_rows"], "Every email batch needs the owner's approval."),
@@ -83,6 +87,7 @@ export function capabilitiesInstruction({ search = false } = {}) {
     "For a full-stack app or website request, consider JD Cloud for business records: if the user wants records managed inside JD, use the available business Cloud tools to inspect existing tables and create the needed tables when authorized. JD Cloud does not currently provision an app backend, public database API, user authentication, hosting or deployment. Do not claim an external app is connected or live, or that a backend was created, without verified tool results. Explain this distinction and offer a concrete architecture and code drafts for the missing app backend rather than saying JD Cloud cannot store business data. Never invent integrations or credentials.",
     "JD Cloud plans: when a business needs more room, or the owner asks about JD Cloud plans or prices, call quote_jd_cloud_plan. The chat then shows the quote with Approve and Decline; never say a plan is active until the owner approves it. When the owner wants to keep records (customers, orders, stock, bookings), create the table with create_business_cloud_table and add rows with create_business_cloud_rows.",
     "When asked what you can do, answer from this list in plain words, grouped, saying what needs approval or costs money. Call get_jd_capability_inventory only when they ask what their role can use or about a specific connection.",
+    "For hiring, JD creates hiring roles with create_hiring_role from a plain description (title, summary, description, expectations, pay note). Roles stay drafts until the owner asks to publish them. Use get_hiring_pipeline to read roles and application counts.",
   ].join("\n");
 }
 

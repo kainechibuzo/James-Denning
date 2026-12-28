@@ -40,58 +40,55 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
     "The run finished. That alone proves nothing outside.",
     "Evidence confirms the outcome in the real world.",
   ];
+  const eyebrow = "flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted";
   return (
-    <div className="egg-stage h-full overflow-y-auto">
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-5 sm:px-5">
-        <Mark className="egg-copy" />
-        <div className="flex shrink-0 gap-2">
-          <Button variant="ghost" size="sm" className="hidden text-ink sm:inline-flex" onClick={() => onAuth("signin")}>Sign in</Button>
-          <Button variant="dark" size="sm" onClick={() => onAuth("signup")}>Create account</Button>
+    <div className="h-full overflow-y-auto bg-bg text-ink">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:px-8">
+          <Mark />
+          <div className="flex shrink-0 gap-2">
+            <Button variant="ghost" size="sm" className="hidden text-ink sm:inline-flex" onClick={() => onAuth("signin")}>Sign in</Button>
+            <Button variant="dark" size="sm" onClick={() => onAuth("signup")}>Create account</Button>
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-5 pb-16">
-        <section className="relative isolate py-10 lg:py-16">
+      <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-8">
+        <section className="py-10 lg:py-16">
           <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
             <div className="rise">
-              <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-[11px] uppercase tracking-[.18em] text-muted">
-                <span className="size-1.5 rounded-full bg-accent" aria-hidden />
-                Idea-to-business platform
-              </span>
-              <h1 className="egg-type mt-5 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]">Say the outcome.<br /><em className="text-accent">Approve</em> the moves.</h1>
-              <p className="egg-copy mt-6 max-w-lg text-lg text-muted">JD is your AI operations assistant. It reads your workspace, plans the work, briefs specialist agents and stops for your signature before anything that matters.</p>
+              <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Idea-to-business platform</p>
+              <h1 className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]">Say the outcome.<br /><em className="text-accent">Approve</em> the moves.</h1>
+              <p className="mt-6 max-w-lg text-lg text-muted">JD is your AI operations assistant. It reads your workspace, plans the work, briefs specialist agents and stops for your signature before anything that matters.</p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
                 {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
               </div>
             </div>
-            <div className="relative">
-              <div aria-hidden className="absolute -right-3 -top-3 h-full w-full rounded-3xl border border-line bg-sunken" />
-              <div className="relative rounded-3xl border border-line bg-surface p-6 shadow-[8px_8px_0_var(--ink)]">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-muted">How every action is tracked</p>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
-                    <span className="size-1.5 animate-pulse rounded-full bg-ok" aria-hidden />Live state
-                  </span>
-                </div>
-                <p className="my-6 min-h-24 font-display text-3xl leading-tight">{captions[stage]}</p>
-                <StateRail stage={stages[stage]} />
-                <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-bg p-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sunken text-ink"><ShieldCheck size={17} /></span>
-                  <p className="text-sm text-muted"><strong className="font-medium text-ink">Nothing runs without a signature.</strong> Every step is written to the audit trail.</p>
-                </div>
+            <div className="rounded-3xl border border-line bg-surface p-6">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-muted">How every action is tracked</p>
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <span className="size-1.5 animate-pulse rounded-full bg-ok" aria-hidden />Live state
+                </span>
+              </div>
+              <p className="my-6 min-h-24 font-display text-3xl leading-tight">{captions[stage]}</p>
+              <StateRail stage={stages[stage]} />
+              <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-bg p-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sunken text-ink"><ShieldCheck size={17} /></span>
+                <p className="text-sm text-muted"><strong className="font-medium text-ink">Nothing runs without a signature.</strong> Every step is written to the audit trail.</p>
               </div>
             </div>
           </div>
         </section>
 
         <section className="mt-4">
-          <p className="egg-copy flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted"><span className="h-px w-4 bg-accent" aria-hidden />What you get</p>
-          <h2 className="egg-type-soft mt-2 max-w-xl font-display text-4xl leading-tight">Everything a small team needs to operate.</h2>
+          <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />What you get</p>
+          <h2 className="mt-2 max-w-xl font-display text-4xl leading-tight">Everything a small team needs to operate.</h2>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {FEATURES.map((f) => {
               const Icon = f.icon;
               return (
-                <div key={f.title} className="egg-card rounded-2xl border border-line bg-surface p-6 transition hover:-translate-y-0.5">
+                <div key={f.title} className="rounded-2xl border border-line bg-surface p-6 transition hover:-translate-y-0.5 hover:border-ink">
                   <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><Icon size={18} aria-hidden /></span>
                   <h3 className="mt-4 font-display text-2xl">{f.title}</h3>
                   <p className="mt-2 text-sm text-muted">{f.body}</p>
@@ -101,7 +98,7 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
           </div>
         </section>
 
-        <section className="egg-card mt-12 grid gap-8 rounded-3xl border border-line bg-surface p-6 sm:grid-cols-3 sm:p-8">
+        <section className="mt-12 grid gap-8 rounded-2xl border border-line bg-surface p-6 sm:grid-cols-3 sm:p-8">
           {STEPS.map(([n, t, d]) => (
             <div key={n}>
               <span className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{n}</span>
@@ -112,12 +109,12 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
         </section>
 
         <section className="mt-16">
-          <p className="egg-copy flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted"><span className="h-px w-4 bg-accent" aria-hidden />Pricing</p>
-          <h2 className="egg-type-soft mt-2 max-w-xl font-display text-4xl leading-tight">Prepaid. No card kept. Nothing renews itself.</h2>
-          <p className="egg-copy mt-3 max-w-xl text-muted">Every Builder plan includes 20 specialist rounds per month, billed once in Naira through Paystack. Start with a 3-day trial — no payment taken.</p>
+          <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Pricing</p>
+          <h2 className="mt-2 max-w-xl font-display text-4xl leading-tight">Prepaid. No card kept. Nothing renews itself.</h2>
+          <p className="mt-3 max-w-xl text-muted">Every Builder plan includes 20 specialist rounds per month, billed once in Naira through Paystack. Start with a 3-day trial — no payment taken.</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {PLANS.map(([period, price, rounds], i) => (
-              <div key={period} className={`egg-card rounded-2xl border p-6 ${i === 1 ? "border-ink bg-surface shadow-[6px_6px_0_var(--ink)]" : "border-line bg-surface"}`}>
+              <div key={period} className={`rounded-2xl border bg-surface p-6 ${i === 1 ? "border-ink shadow-[6px_6px_0_var(--ink)]" : "border-line"}`}>
                 <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{period}</p>
                 <p className="mt-2 font-display text-5xl">{price}</p>
                 <p className="mt-2 text-sm text-muted">{rounds}</p>
@@ -127,14 +124,14 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
           </div>
         </section>
 
-        <ul className="egg-copy mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
           {["Human approval for consequential actions", "Tenant-isolated data", "Read-only connectors by default", "3-day trial, started when you choose"].map((x) => (
             <li key={x} className="flex items-center gap-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-ok-soft text-ok"><Check size={12} aria-hidden /></span>{x}</li>
           ))}
         </ul>
       </main>
-      <footer className="border-t border-line">
-        <div className="egg-copy mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-muted">
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-muted sm:px-8">
           <Mark className="text-sm" />
           <p>Idea to business, operated by JD.</p>
         </div>
@@ -154,17 +151,27 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
   });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    if (mode === "reset") {
-      const { error } = await supabase!.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+    const unavailable = "Sign-in is unavailable because Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, then rebuild.";
+    if (!supabase) { setBusy(false); setMsg({ tone: "bad", text: unavailable }); return; }
+    try {
+      if (mode === "reset") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+        setBusy(false);
+        setMsg(error
+          ? { tone: "bad", text: error.message }
+          : { tone: "ok", text: "If that address has an account, a password reset link is on its way. Check your inbox and spam folder." });
+        return;
+      }
+      const { data, error } = mode === "signin"
+        ? await supabase.auth.signInWithPassword({ email, password })
+        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
+      await settle(data, error);
+    } catch (err) {
       setBusy(false);
-      setMsg(error
-        ? { tone: "bad", text: error.message }
-        : { tone: "ok", text: "If that address has an account, a password reset link is on its way. Check your inbox and spam folder." });
-      return;
+      setMsg({ tone: "bad", text: err instanceof Error ? err.message : unavailable });
     }
-    const { data, error } = mode === "signin"
-      ? await supabase!.auth.signInWithPassword({ email, password })
-      : await supabase!.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
+  };
+  const settle = async (data: any, error: any) => {
     if (error) setMsg({ tone: "bad", text: error.message });
     else if (!data.session) setMsg({
       tone: "ok",
@@ -175,8 +182,13 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
     setBusy(false);
   };
   const google = async () => {
-    const { error } = await supabase!.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname + location.search } });
-    if (error) setMsg({ tone: "bad", text: error.message });
+    if (!supabase) return setMsg({ tone: "bad", text: "Google sign-in is unavailable because Supabase is not configured." });
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname + location.search } });
+      if (error) setMsg({ tone: "bad", text: error.message });
+    } catch (err) {
+      setMsg({ tone: "bad", text: err instanceof Error ? err.message : "Google sign-in failed." });
+    }
   };
   return (
     <div className="grid h-full lg:grid-cols-2">
@@ -226,11 +238,17 @@ export function ResetPassword({ onDone, onBack }: { onDone: () => void; onBack: 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirm) return setMsg({ tone: "bad", text: "The passwords do not match." });
+    if (!supabase) return setMsg({ tone: "bad", text: "Password recovery is unavailable because Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, then rebuild." });
     setBusy(true); setMsg(null);
-    const { error } = await supabase!.auth.updateUser({ password });
-    setBusy(false);
-    if (error) setMsg({ tone: "bad", text: error.message });
-    else { setMsg({ tone: "ok", text: "Password updated. Opening your workspace…" }); onDone(); }
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      setBusy(false);
+      if (error) setMsg({ tone: "bad", text: error.message });
+      else { setMsg({ tone: "ok", text: "Password updated. Opening your workspace…" }); onDone(); }
+    } catch (err) {
+      setBusy(false);
+      setMsg({ tone: "bad", text: err instanceof Error ? err.message : "The password could not be updated. Try again." });
+    }
   };
   return (
     <div className="grid h-full place-items-center overflow-y-auto p-6">

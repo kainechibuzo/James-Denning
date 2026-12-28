@@ -21,6 +21,7 @@ type LaunchCardsProps = {
   role: string;
   onBuild?: (text: string, idea: Record<string, string>) => void;
   onEditWebsite?: (title: string, instruction: string, html: string) => void;
+  onWebsiteResult?: (title: string, html: string) => void;
   onOpenBusiness?: (businessId: string) => void;
   onOpenSpecialists?: () => void;
   onLaunched?: (businessId: string) => void;
@@ -35,7 +36,7 @@ const PREVIEW_VIEWPORTS = [
   { id: "mobile", label: "Mobile", width: 390, icon: Smartphone },
 ] as const;
 
-function CodeEditor({ value, onChange, ariaLabel }: { value: string; onChange: (value: string) => void; ariaLabel: string }) {
+export function CodeEditor({ value, onChange, ariaLabel }: { value: string; onChange: (value: string) => void; ariaLabel: string }) {
   const gutterRef = useRef<HTMLDivElement>(null);
   const lineCount = useMemo(() => value.split("\n").length, [value]);
   const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1).join("\n"), [lineCount]);
@@ -66,7 +67,9 @@ function CodeEditor({ value, onChange, ariaLabel }: { value: string; onChange: (
   );
 }
 
-function WebsitePreview({ website, onAskJd }: { website: { title: string; html: string }; onAskJd?: (instruction: string, html: string) => void }) {
+export type WebsiteEditorProps = { website: { title: string; html: string }; onAskJd?: (instruction: string, html: string) => void; onCodeChange?: (title: string, html: string) => void; heading?: string };
+
+export function WebsitePreview({ website, onAskJd, onCodeChange, heading }: WebsiteEditorProps) {
   const [viewport, setViewport] = useState<(typeof PREVIEW_VIEWPORTS)[number]["id"]>("desktop");
   const [previewReady, setPreviewReady] = useState(false);
   const [showCode, setShowCode] = useState(true);
@@ -81,6 +84,10 @@ function WebsitePreview({ website, onAskJd }: { website: { title: string; html: 
     setDraftHtml(website.html);
     setPreviewHtml(hardenWebsitePreviewHtml(website.html));
   }, [website.html]);
+
+  useEffect(() => {
+    onCodeChange?.(website.title, draftHtml);
+  }, [draftHtml, website.title, onCodeChange]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setPreviewHtml(hardenWebsitePreviewHtml(draftHtml)), 200);
@@ -127,7 +134,7 @@ function WebsitePreview({ website, onAskJd }: { website: { title: string; html: 
     >
       <header className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-semibold leading-tight">{website.title} · website preview</h3>
+          <h3 className="font-semibold leading-tight">{heading ?? `${website.title} · website preview`}</h3>
           <p className="mt-1 text-sm text-muted">Live preview only. It isn’t published or connected to live services.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -475,7 +482,7 @@ function CloudPlanQuote({ quote, onDecided }: { quote: any; onDecided?: (receipt
   );
 }
 
-export function LaunchCards({ events, role, onBuild, onEditWebsite, onOpenBusiness, onOpenSpecialists, onLaunched, building = [] }: LaunchCardsProps) {
+export function LaunchCards({ events, role, onBuild, onEditWebsite, onWebsiteResult, onOpenBusiness, onOpenSpecialists, onLaunched, building = [] }: LaunchCardsProps) {
   const cards = useMemo(() => extractLaunchCards(events), [events]);
   const [dismissedQuote, setDismissedQuote] = useState(false);
   const launchedId = cards.launch?.business?.id || "";
@@ -483,6 +490,12 @@ export function LaunchCards({ events, role, onBuild, onEditWebsite, onOpenBusine
   useEffect(() => {
     if (launchedId) onLaunched?.(launchedId);
   }, [launchedId, onLaunched]);
+
+  const resultWebsiteHtml = cards.website?.html;
+  const resultWebsiteTitle = cards.website?.title;
+  useEffect(() => {
+    if (resultWebsiteHtml && resultWebsiteTitle) onWebsiteResult?.(resultWebsiteTitle, resultWebsiteHtml);
+  }, [resultWebsiteHtml, resultWebsiteTitle, onWebsiteResult]);
 
   const canBuild = BUILD_ROLES.includes(role) && Boolean(onBuild);
 

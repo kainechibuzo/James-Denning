@@ -174,7 +174,7 @@ function Account({ onClose }: { onClose: () => void }) {
         <dt className="text-muted">Workspace</dt><dd>{app.workspace.name}</dd>
       </dl>
       <Form fields={[{ name: "name", label: "Display name", required: true, initial: app.user.name }]} busy={act.busy} disabled={act.uncertain}
-        onSubmit={async (v) => { if (await act.run("accountSave", v, "Profile saved")) onClose(); }} />
+        onSubmit={async (v) => { if (await act.run("accountSave", v, "Profile saved")) { app.updateUserName?.(String(v.name ?? "")); onClose(); } }} />
       <Button variant="danger" icon={LogOut} onClick={app.signOut}>Sign out</Button>
     </Modal>
   );

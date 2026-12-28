@@ -199,6 +199,7 @@ export default function App() {
     view = (
       <AppContext.Provider value={{
         ...session, invoke, can, nav, go, signOut, toast, switchWorkspace, refreshSession,
+        updateUserName: session.preview ? (name: string) => { if (name.trim()) setSession({ ...session, user: { ...session.user, name: name.trim() } }); } : undefined,
         setRole: session.preview ? (r) => { setSession(previewSession(r)); go("jd-chat"); } : undefined,
       }}>
         <Shell allowed={allowed} />
