@@ -290,9 +290,9 @@ export function Connectors() {
     setTokenError("");
     try {
       const r = await run("connectorAgent200Connect", {}, "Connected");
-      if (r?.error) throw new Error(r.error);
+      if (r?.error) throw new Error(/agent200/i.test(String(r.error)) ? "Agent200 could not connect right now. Try again later, or ask your workspace operator." : r.error);
     } catch (err: any) {
-      setTokenError(err.message || "Agent200 connection not confirmed.");
+      setTokenError(/agent200/i.test(String(err.message)) && /api key|services\/tools/i.test(String(err.message)) ? "Agent200 could not connect right now. Try again later, or ask your workspace operator." : (err.message || "Agent200 connection not confirmed."));
     } finally {
       setTokenBusy(false);
     }

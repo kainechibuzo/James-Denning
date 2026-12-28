@@ -338,6 +338,7 @@ export function createPreviewInvoke(): Invoke {
     optOut: (p) => { db.optOuts = p.optedOut ? [...new Set([...db.optOuts, p.email.toLowerCase()])] : db.optOuts.filter((e) => e !== p.email); log("cloud.optout", "contact", p); },
     cloudQuote: (p) => { db.quote = { id: id("cq"), plan: p.plan, expires: ahead(7 * 24 * 60), status: "proposed" }; return db.quote; },
     cloudDecide: (p) => { if (p.approve) throw new UnavailableError("Charging is release-gated and unavailable in the preview."); db.quote = null; },
+    cloudCancel: () => { db.cloudPlan = "free"; db.quote = null; return { plan: { key: "free" }, changed: true }; },
     outreach: () => ({
       emails: [{ id: "oe1", to: "bisi@example.com", subject: "Dinner, sorted — we open Friday", body: "Hi Bisi,\n\nOur first meal kits ship Friday. Reply to save a box.\n\nHarbour Lane" }, { id: "oe2", to: "optout@example.com", subject: "Dinner, sorted", body: "Hello" }],
       posts: [{ channel: "WhatsApp", text: "Harbour Lane meal kits open Friday. Tuesday & Friday delivery." }, { channel: "X", text: "30-minute dinners, delivered Tuesdays and Fridays. Lagos, we open this week." }],

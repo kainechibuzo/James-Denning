@@ -68,6 +68,11 @@ function normalizeLive(op: Op, data: any): any {
       // Real actions are cloud.plan.approve / cloud.plan.decline / cloud.plan.cancel.
       return data;
     }
+    case "cloudTableSave": {
+      // Real cloud.table.save: { table: {...} }; the screen reads r.id.
+      const table = data.table && typeof data.table === "object" ? data.table : null;
+      return table ? { ...data, ...table, id: table.id } : data;
+    }
     case "projList": {
       // Real: { projects: [{id,name,description,status,pinned,metadata_json,business_id,updated_at}] }
       const rows = Array.isArray(data.projects) ? data.projects : data.items;
@@ -281,17 +286,25 @@ function normalizeLive(op: Op, data: any): any {
       return normalizeBilling(data);
     }
     case "cloudGet": {
-      // Real cloud.overview → UI normalise tables/usage/optOuts/plan
+      // Real cloud.overview → UI normalise tables/usage/optOuts/plan/quote
       const tables = Array.isArray(data.tables) ? data.tables : [];
       const usage = data.usage ?? {};
+      const plan = typeof data.plan === "string" ? data.plan : (data.plan?.key ?? "free");
+      const q = data.quote && typeof data.quote === "object" ? data.quote : null;
       return {
         ...data,
         business: data.business ?? { id: "", name: "" },
         tables: tables.map((t: any) => ({
           id: t.id,
           name: t.name,
+          systemKey: t.systemKey ?? t.system_key ?? null,
           count: t.row_count ?? t.count ?? 0,
-          columns: Array.isArray(t.columns) ? t.columns.map(camelizeRow) : [],
+          columns: Array.isArray(t.columns) ? t.columns.map((c: any) => ({
+            ...camelizeRow(c),
+            name: c.name ?? c.key,
+            label: c.label ?? c.name ?? c.key,
+            options: Array.isArray(c.options) ? c.options : undefined,
+          })) : [],
         })),
         usage: {
           rows: usage.rows ?? 0,
@@ -301,7 +314,15 @@ function normalizeLive(op: Op, data: any): any {
           ...(usage.searches24h !== undefined || usage.searches_24h !== undefined ? { searches24h: usage.searches24h ?? usage.searches_24h } : {}),
         },
         optOuts: Array.isArray(data.optOuts) ? data.optOuts : (Array.isArray(data.opt_outs) ? data.opt_outs : []),
-        plan: data.plan ?? {},
+        plan,
+        quote: q ? {
+          ...q,
+          id: q.id ?? q.quote_id,
+          plan: q.plan ?? q.plan_key,
+          planName: q.planName ?? q.plan_name,
+          expires: q.expires ?? q.expires_at,
+          amountMinor: q.amountMinor ?? q.amount_minor,
+        } : null,
       };
     }
     case "rowsList": {
@@ -309,7 +330,8 @@ function normalizeLive(op: Op, data: any): any {
       const rows = Array.isArray(data.rows) ? data.rows : [];
       return {
         ...data,
-        rows: rows.map((r: any) => (r && r.data && typeof r.data === "object" ? { ...camelizeRow(r.data), id: r.id } : r)),
+        // Keep row keys exactly as the table's column keys (snake_case).
+        rows: rows.map((r: any) => (r && r.data && typeof r.data === "object" ? { ...r.data, id: r.id } : r)),
         total: data.total ?? 0,
       };
     }
@@ -624,6 +646,10 @@ export function liveInvoke(workspaceId: string | null): Invoke {
       // Real actions are cloud.plan.approve / cloud.plan.decline / cloud.plan.cancel.
       const decision = payload.approve === false ? "cloud.plan.decline" : "cloud.plan.approve";
       body = { ...body, action: decision };
+    }
+    if (op === "cloudCancel") {
+      // cloud.plan.cancel { businessId, confirm: true }
+      body = { action: "cloud.plan.cancel", ...(workspaceId ? { school_id: workspaceId } : {}), businessId: payload.businessId, confirm: true };
     }
     if (op === "connectorGrant") {
       // Real grants.set expects { serverId, accessLevel, expiresAt }.
@@ -1060,7 +1086,17 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         tableId: payload.tableId,
         name: payload.name,
         description: payload.description,
-        columns: payload.columns,
+        // The database wants { key, label, type } with types select/checkbox.
+        columns: Array.isArray(payload.columns) ? payload.columns.map((c: any) => {
+          const key = String(c.key ?? c.name ?? "").trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+/, "").slice(0, 40) || "column";
+          const type = c.type === "boolean" ? "checkbox" : c.type === "choice" ? (Array.isArray(c.options) && c.options.length ? "select" : "text") : c.type;
+          return {
+            key,
+            label: String(c.label ?? c.name ?? key).replace(/_/g, " ").trim().slice(0, 60) || key,
+            type,
+            ...(type === "select" ? { options: c.options } : {}),
+          };
+        }) : payload.columns,
       };
     }
     if (op === "rowsSave") {
@@ -1458,14 +1494,28 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     const { data, error } = await supabase.functions.invoke(invokeFn, { body });
     if (error) {
       if (error instanceof FunctionsFetchError) {
-        if (c.write) throw new UncertainError("The network dropped before the server answered. The action may have run.");
+        if (c.write) throw new UncertainError("The connection dropped before the server answered. The action may have run. Refresh and check before trying again.");
         throw new Error("Could not reach the server. Check your connection and retry.");
       }
       if (error instanceof FunctionsHttpError) {
         const body = await error.context.json().catch(() => null);
-        const msg = body?.error || body?.message || `${c.fn} returned ${error.context.status}`;
+        const serverError = body && typeof body === "object"
+          ? (typeof body.error === "string" ? body.error : typeof body.message === "string" ? body.message : "")
+          : "";
+        const code = body && typeof body === "object" && typeof body.code === "string" ? body.code : "";
+        const friendly: Record<string, string> = {
+          billing_checkout_pending_other: "You have another checkout still open. Finish it from the Paystack page, or wait 30 minutes for it to expire, then try again.",
+          billing_checkout_in_progress: "A checkout is still starting. Wait a moment and try again.",
+          billing_trial_active: "Your free trial is still active. Choose Cancel trial before you buy a plan.",
+          billing_checkout_still_pending: "Paystack still shows your previous checkout as open. Finish it there, or try again in a few minutes.",
+        };
+        const msg = friendly[code] || serverError || `${c.fn} returned ${error.context.status}`;
         if (error.context.status === 404) throw new UnavailableError(msg);
-        if (c.write && error.context.status >= 502) throw new UncertainError(msg);
+        // A clear error answer from the server means the outcome is known. Mark it
+        // uncertain only when the server failed without saying what happened.
+        if (c.write && error.context.status >= 500 && !serverError) {
+          throw new UncertainError("The server did not confirm whether that change was saved. Refresh and check before trying again.");
+        }
         throw new Error(msg);
       }
       throw new Error(error.message);

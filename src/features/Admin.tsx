@@ -128,8 +128,27 @@ export function Permissions() {
   );
 }
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "permission.reset": "Permissions reset",
+  "permission.grant": "Permission granted",
+  "permission.revoke": "Permission revoked",
+  "permission.role_perm": "Default permission changed",
+  "settings.save": "Settings saved",
+  "maintenance.expire_approvals": "Old approvals expired",
+};
+const auditActionLabel = (action: string) => AUDIT_ACTION_LABELS[action] ?? humanise(String(action ?? "").replace(/[.:]+/g, " "));
+const auditEntityLabel = (entity: string) => String(entity ?? "").split(" · ").map((part) => {
+  if (part.startsWith("page:")) return `Page: ${humanise(part.slice(5))}`;
+  if (part.startsWith("action:")) return `Action: ${humanise(part.slice(7))}`;
+  const i = part.indexOf(":");
+  if (i > 0) return `${humanise(part.slice(0, i))}: ${humanise(part.slice(i + 1))}`;
+  return humanise(part);
+}).join(" · ");
+
 export function AuditLog() {
   const q = useQuery("audit");
+  const { user } = useApp();
+  const actorLabel = (actor: string) => !actor || actor === "system" ? "JD" : actor === user?.id ? (user.name || user.email || "You") : "Workspace admin";
   const [f, set] = useState({ search: "", action: "", entity: "", actor: "", from: "", to: "" });
   const [page, setPage] = useState(0);
   const change = (p: object) => { set({ ...f, ...p }); setPage(0); };
@@ -137,11 +156,14 @@ export function AuditLog() {
     <Page eyebrow="Evidence" title="Audit trail" wide>
       <Load q={q}>{(d: any) => {
         const items = d.items.filter((a: any) =>
-          (!f.search || JSON.stringify(a).toLowerCase().includes(f.search.toLowerCase())) && (!f.action || a.action === f.action) && (!f.entity || a.entity === f.entity) && (!f.actor || a.actor === f.actor) &&
+          (!f.search || [a.action, auditActionLabel(a.action), a.entity, auditEntityLabel(a.entity), actorLabel(a.actor), a.actor, a.at].join(" ").toLowerCase().includes(f.search.toLowerCase())) && (!f.action || a.action === f.action) && (!f.entity || a.entity === f.entity) && (!f.actor || a.actor === f.actor) &&
           (!f.from || a.at.slice(0, 10) >= f.from) && (!f.to || a.at.slice(0, 10) <= f.to));
-        const select = (k: "action" | "entity" | "actor", label: string) => (
-          <Select className="w-40" aria-label={label} value={f[k]} onChange={(value) => change({ [k]: value })} options={[{ value: "", label: `${label}: all` }, ...[...new Set<string>(d.items.map((a: any) => a[k]))].map((v) => ({ value: v, label: v }))]} />
-        );
+        const select = (k: "action" | "entity" | "actor", label: string) => {
+          const valueLabel = (v: string) => k === "action" ? auditActionLabel(v) : k === "entity" ? auditEntityLabel(v) : actorLabel(v);
+          return (
+            <Select className="w-40" aria-label={label} value={f[k]} onChange={(value) => change({ [k]: value })} options={[{ value: "", label: `${label}: all` }, ...[...new Set<string>(d.items.map((a: any) => a[k]))].map((v) => ({ value: v, label: valueLabel(v) }))]} />
+          );
+        };
         return (
           <>
             <div className="flex flex-wrap gap-2">
@@ -149,10 +171,10 @@ export function AuditLog() {
               {select("action", "Action")}{select("entity", "Entity")}{select("actor", "Actor")}
               <input type="date" className="field w-40" aria-label="From date" value={f.from} onChange={(e) => change({ from: e.target.value })} />
               <input type="date" className="field w-40" aria-label="To date" value={f.to} onChange={(e) => change({ to: e.target.value })} />
-              <Button icon={Download} onClick={() => download("audit.csv", toCsv([["at", "actor", "action", "entity", "old", "new"], ...items.map((a: any) => [a.at, a.actor, a.action, a.entity, JSON.stringify(a.old), JSON.stringify(a.new)])]), "text/csv")}>Export CSV</Button>
+              <Button icon={Download} onClick={() => download("audit.csv", toCsv([["at", "actor", "action", "entity", "old", "new"], ...items.map((a: any) => [a.at, actorLabel(a.actor), auditActionLabel(a.action), auditEntityLabel(a.entity), JSON.stringify(a.old), JSON.stringify(a.new)])]), "text/csv")}>Export CSV</Button>
             </div>
             {items.length ? <Table head={["Action", "Entity", "Actor", "When"]} rows={items.slice(page * 50, page * 50 + 50).map((a: any) => ({
-              key: a.id, cells: [<span key="a" className="font-mono text-xs">{a.action}</span>, a.entity, a.actor, when(a.at)],
+              key: a.id, cells: [auditActionLabel(a.action), auditEntityLabel(a.entity), actorLabel(a.actor), when(a.at)],
               detail: <div className="grid gap-2 sm:grid-cols-2">{[["Before", a.old], ["After", a.new]].map(([l, v]) => <div key={l as string}><p className="text-xs font-semibold">{l as string}</p><pre className="overflow-x-auto rounded-lg bg-surface p-2 font-mono text-xs">{JSON.stringify(v, null, 2)}</pre></div>)}</div>,
             }))} /> : <Empty title="No matching entries" />}
             <div className="flex items-center justify-between text-xs text-muted"><span>{items.length} entries</span><span className="flex gap-2"><Button size="sm" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button><Button size="sm" disabled={(page + 1) * 50 >= items.length} onClick={() => setPage(page + 1)}>Next</Button></span></div>

@@ -7,10 +7,10 @@ import { Select } from "../../ui/Select";
 import { parseCsv } from "../../utils/csv";
 import { cn } from "../../utils/cn";
 
-const fieldFor = (c: { name: string; type: string }, initial: any): FieldSpec => ({
-  name: c.name, label: humanise(c.name), initial: initial ?? (c.type === "boolean" ? false : ""),
-  type: c.type === "boolean" ? "checkbox" : c.type === "long_text" ? "textarea" : c.type === "number" || c.type === "date" || c.type === "email" ? (c.type as any) : c.name === "status" || c.name === "lawful_basis" ? "select" : "text",
-  options: c.name === "status" ? ["lead", "customer", "inactive"] : c.name === "lawful_basis" ? ["consent", "contract", "legitimate_interest"] : undefined,
+const fieldFor = (c: { name: string; type: string; options?: string[] }, initial: any): FieldSpec => ({
+  name: c.name, label: humanise(c.name), initial: initial ?? (c.type === "boolean" || c.type === "checkbox" ? false : ""),
+  type: c.type === "boolean" || c.type === "checkbox" ? "checkbox" : c.type === "long_text" ? "textarea" : c.type === "number" || c.type === "date" || c.type === "email" ? (c.type as any) : c.type === "select" || c.type === "choice" ? "select" : c.name === "status" || c.name === "lawful_basis" ? "select" : "text",
+  options: Array.isArray(c.options) && c.options.length ? c.options : c.name === "status" ? ["new", "contacted", "customer", "opted_out"] : c.name === "lawful_basis" ? ["consent", "contract", "legitimate_interest"] : undefined,
 });
 
 export function Cloud({ businessId, businessName }: { businessId: string; businessName: string }) {
@@ -52,7 +52,7 @@ export function Cloud({ businessId, businessName }: { businessId: string; busine
             <div className="grid gap-3 sm:grid-cols-3">
               <Meter label="Tables" used={d.tables.length} max={plan.tables} />
               <Meter label="Rows" used={totalRows} max={plan.rows} />
-              <p className="font-mono text-xs text-muted">Client rows {d.tables.find((t: any) => t.id === "contacts")?.count ?? 0}<br />Emails (30d) {d.usage?.emails30d ?? "—"} · Searches (24h) {d.usage?.searches24h ?? "—"} · Opt-outs {(d.optOuts ?? []).length}</p>
+              <p className="font-mono text-xs text-muted">Client rows {d.tables.find((t: any) => t.systemKey === "contacts" || t.id === "contacts")?.count ?? 0}<br />Emails (30d) {d.usage?.emails30d ?? "—"} · Searches (24h) {d.usage?.searches24h ?? "—"} · Opt-outs {(d.optOuts ?? []).length}</p>
             </div>
           </Card>
           <div className="flex flex-wrap items-center gap-2">
@@ -98,7 +98,7 @@ export function Cloud({ businessId, businessName }: { businessId: string; busine
               {CLOUD_PLANS.map((p) => (
                 <div key={p.key} className={cn("rounded-xl border p-3 text-sm", p.key === d.plan ? "border-ink" : "border-line")}>
                   <p className="font-display text-2xl">{p.name}</p><p className="text-muted">{p.tables} tables · {p.rows.toLocaleString()} rows</p>
-                  {p.key === d.plan ? <p className="mt-2 text-xs font-semibold">Current</p> : <Button size="sm" className="mt-2" disabled={!boss || (p.key === "free" && (totalRows > p.rows || d.tables.length > p.tables))} onClick={async () => { if (await act.run("cloudQuote", { businessId, plan: p.key }, "Quote requested")) void q.reload(); }}>{p.key === "free" ? "Switch to Free" : "Request quote"}</Button>}
+                  {p.key === d.plan ? <p className="mt-2 text-xs font-semibold">Current</p> : <Button size="sm" className="mt-2" disabled={!boss || (p.key === "free" && (totalRows > p.rows || d.tables.length > p.tables))} onClick={async () => { if (p.key === "free" ? await act.run("cloudCancel", { businessId }, "Switched to Free plan") : await act.run("cloudQuote", { businessId, plan: p.key }, "Quote requested")) void q.reload(); }}>{p.key === "free" ? "Switch to Free" : "Request quote"}</Button>}
                 </div>
               ))}
             </div>

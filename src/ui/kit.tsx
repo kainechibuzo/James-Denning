@@ -171,8 +171,8 @@ export function Load<T>({ q, children }: { q: { data?: T; error?: Error; loading
 export function UncertainBanner({ show, onReadBack }: { show: boolean; onReadBack: () => void }) {
   if (!show) return null;
   return (
-    <Notice tone="warn" title="Outcome unknown" action={<Button size="sm" icon={RefreshCw} onClick={onReadBack}>Refresh and check</Button>}>
-      The last change may have reached the server. Further changes are paused until you read the current state back.
+    <Notice tone="warn" title="We couldn't confirm that change" action={<Button size="sm" icon={RefreshCw} onClick={onReadBack}>Refresh and check</Button>}>
+      The change may or may not have been saved. Refresh to check before you try again.
     </Notice>
   );
 }

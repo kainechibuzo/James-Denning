@@ -11,6 +11,8 @@ const httpUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
 
 export function Outreach({ businessId }: { businessId: string }) {
   const q = useQuery("outreach", { businessId });
+  const cloud = useQuery("cloudGet", { businessId });
+  const contactsTable = cloud.data?.tables?.find((t: any) => t.systemKey === "contacts" || t.id === "contacts")?.id ?? "contacts";
   const act = useAction();
   const { toast, go, role } = useApp();
   const [sending, setSending] = useState<any>();
@@ -51,7 +53,7 @@ export function Outreach({ businessId }: { businessId: string }) {
         <Card title="Prospects" hint="Public sources only. Check lawful basis before contacting anyone."
           actions={<Button size="sm" icon={UserPlus} disabled={!picked.length} busy={act.busy} onClick={async () => {
             const rows = d.prospects.filter((p: any) => picked.includes(p.name)).map((p: any) => ({ name: p.name, source: p.source, notes: p.note, status: "lead", lawful_basis: "legitimate_interest" }));
-            if (await act.run("rowsSave", { businessId, tableId: "contacts", rows }, "Saved to Contacts")) { setSaved([...saved, ...picked]); setPicked([]); }
+            if (await act.run("rowsSave", { businessId, tableId: contactsTable, rows }, "Saved to Contacts")) { setSaved([...saved, ...picked]); setPicked([]); }
           }}>Save selected to Contacts</Button>}>
           {d.prospects.map((p: any) => (
             <label key={p.name} className="flex items-center gap-3 py-2 text-sm">

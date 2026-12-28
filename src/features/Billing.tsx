@@ -70,7 +70,7 @@ export function Billing() {
             {d.policy && <p className="mt-3 text-xs text-muted">{d.policy}</p>}
           </Card>
           <h2 className="pt-2 font-display text-2xl">Invoices and payments</h2>
-          <Table empty="No payments" head={["Reference", "Item", "Amount", "State", "Date"]} rows={d.payments.map((p: any) => ({ key: p.id, cells: [<span key="r" className="font-mono text-xs">{p.ref}</span>, p.item, naira(p.amount), <Status key="s" value={p.status} />, when(p.createdAt)] }))} />
+          <Table empty="No payments" head={["Reference", "Item", "Amount", "State", "Date"]} rows={d.payments.map((p: any) => ({ key: p.id, cells: [<span key="r" className="font-mono text-xs">{p.ref}</span>, p.item, naira(p.amount), <span key="s" className="flex flex-col gap-0.5"><Status value={p.status} />{p.status === "pending" && p.expiresAt && <span className="text-xs text-muted">Open until {when(p.expiresAt)}</span>}</span>, when(p.createdAt)] }))} />
           <div className="grid gap-3 md:grid-cols-2">
             <Card title="Employee usage (shadow ledger)" hint="Active-time basis. Not payable, and never part of your platform subscription."><p className="font-display text-4xl">{usage.data?.shadowMinutes ?? "—"} <span className="text-lg text-muted">minutes</span></p></Card>
             <Card title="JD Cloud plans" hint="Quoted and approved per business."><Button onClick={() => go("businesses")}>Open businesses</Button></Card>

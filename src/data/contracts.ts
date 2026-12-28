@@ -60,7 +60,7 @@ export const OPS = {
   // JD Cloud
   cloudGet: b("cloud.overview"), cloudTableSave: b("cloud.table.save", true), rowsList: b("cloud.rows.list"),
   rowsSave: b("cloud.rows.save", true), rowsDelete: b("cloud.rows.delete", true), optOut: b("cloud.optout", true),
-  cloudQuote: a("cloud.plan.quote", true), cloudDecide: b("cloud.plan.decide", true),
+  cloudQuote: a("cloud.plan.quote", true), cloudDecide: b("cloud.plan.decide", true), cloudCancel: b("cloud.plan.cancel", true),
   outreach: b("outreach.kit.get"), outreachSend: b("outreach.email.send", true),
   // Billing
   billing: b("billing.snapshot", false, "jd-billing"), checkout: b("billing.checkout.create", true, "jd-billing"),
