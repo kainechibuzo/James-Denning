@@ -156,13 +156,21 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   }), [LAUNCH_CARD_TOOLS]);
 
   const mergeToolEvents = useCallback((existing: any[], recovered: any[]): any[] => {
-    const byName = new Map(existing.map((e: any) => [e.name, e]));
+    const merged = existing.map((e: any) => ({ ...e }));
+    const byName = new Map(merged.map((e: any) => [e.name, e]));
     for (const r of recovered) {
       const cur = byName.get(r.name);
-      if (cur && !cur.toolOutput && r.toolOutput) cur.toolOutput = r.toolOutput;
+      if (!cur) {
+        const entry = { ...r };
+        merged.push(entry);
+        byName.set(entry.name, entry);
+        continue;
+      }
+      if (cur.status !== "completed" && r.status === "completed") cur.status = "completed";
+      if (!cur.toolOutput && r.toolOutput) cur.toolOutput = r.toolOutput;
       if (r.error) cur.error = r.error;
     }
-    return existing;
+    return merged;
   }, []);
 
   // Recover missing launch-card payloads from finished jobs (best effort).

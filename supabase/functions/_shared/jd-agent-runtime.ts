@@ -3081,12 +3081,19 @@ export async function runAgent(input: {
   const turnSpecialistInstruction = websiteGuidance?.instruction || (launchGuidance ? launchGuidance.instruction : buildTurnSpecialistGuidance(input.message, {
     approvedSpecialistRole: linkedSpecialistRole,
   }));
-  const forcedSequence = input.resumeState?.version === 1 || (!websiteGuidance?.force && !launchGuidance?.force) ? [] : websiteGuidance
+  const forcedSequence = !websiteGuidance?.force && !launchGuidance?.force ? [] : websiteGuidance
     ? [websiteGuidance.force]
     : launchGuidance.kind === "ideas"
     ? [...(available.some((tool) => tool.name === "search_the_web") ? ["search_the_web"] : []), "suggest_business_ideas"]
     : [launchGuidance.force].filter((name) => available.some((tool) => tool.name === name));
-  const calledTools = new Set<string>();
+  // A worker always passes a checkpoint state (even for a fresh job), so the
+  // restored transcript decides which forced calls already ran. Gating the
+  // whole sequence on resumeState silently disabled it for every worker job.
+  const calledTools = new Set<string>(
+    (input.resumeState?.version === 1 ? input.resumeState.conversationInput : [])
+      .filter((item: any) => item?.type === "function_call" && typeof item?.name === "string")
+      .map((item: any) => String(item.name)),
+  );
   const forcedChoice = () => {
     const name = forcedSequence.find((tool) => !calledTools.has(tool));
     return name ? { type: "function", name } : null;
@@ -3168,7 +3175,7 @@ export async function runAgent(input: {
   const completedCalls = new Set<string>(restored?.completedCalls || []);
   let continuationText = restored?.continuationText || "";
   let continuationCount = Number(restored?.continuationCount || 0);
-  let retriedForced = false;
+  const forcedRetries = new Map<string, number>();
   if (continuationText) input.onTextDelta?.(continuationText);
   const persistCheckpoint = async () => {
     await input.onUsagePhase?.("external_wait");
@@ -3249,19 +3256,31 @@ export async function runAgent(input: {
     }
     if (!calls.length) {
       const text = responseOutputText(response);
-      if (!text && response.status !== "incomplete") throw new Error("The model response contained no readable assistant message");
       // The runtime forced a tool (for example suggest_business_ideas after a
-      // failed search_the_web) but the model returned text instead of calling
-      // it. Nudge once with the forced choice re-applied so the required step
-      // is not silently skipped.
+      // failed search_the_web) but the model returned no call (text or
+      // empty). Nudge once with the forced choice re-applied so the required
+      // card payload is not silently skipped; if still ignored, mark that
+      // tool done and force the next tool in the sequence.
       const forced = forcedChoice();
-      if (forced && !retriedForced) {
-        retriedForced = true;
-        conversationInput.push({ role: "user", content: "The previous reply did not make the required tool call. Make that tool call now, or explain plainly why it cannot run and what happens next." });
-        await persistCheckpoint();
-        response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: forced, parallel_tool_calls: true, store: false });
-        continue;
+      const forcedName = forced?.name || "";
+      if (forced && forcedName) {
+        const attempts = forcedRetries.get(forcedName) || 0;
+        if (attempts < 1) {
+          forcedRetries.set(forcedName, attempts + 1);
+          conversationInput.push({ role: "user", content: `The previous reply did not make the required tool call (${forcedName}). Make that tool call now, or explain plainly why it cannot run and what happens next.` });
+          await persistCheckpoint();
+          response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: forced, parallel_tool_calls: true, store: false });
+          continue;
+        }
+        calledTools.add(forcedName);
+        const nextForced = forcedChoice();
+        if (nextForced) {
+          await persistCheckpoint();
+          response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: nextForced, parallel_tool_calls: true, store: false });
+          continue;
+        }
       }
+      if (!text && response.status !== "incomplete") throw new Error("The model response contained no readable assistant message");
       if (shouldContinueResponse(response, continuationCount)) {
         continuationText = [continuationText, text].filter(Boolean).join("\n\n");
         continuationCount += 1;

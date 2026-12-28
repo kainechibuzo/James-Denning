@@ -1,4 +1,4 @@
-import { addUsage, emptyUsage, isRetryableStatus, normaliseUsage, retryDelayMs, resolveFollowupModel, JD_AGENT_TOOL_NAMES, buildLaunchChecklistBatchKey, isTrustedGithubReadTool, runJdMcpToolWithAudit, summariseToolEvidence, runAgentAssignment, loadAssignmentSkillContext, proposeAgentDefinition } from "./jd-agent-runtime.ts";
+import { addUsage, emptyUsage, isRetryableStatus, normaliseUsage, retryDelayMs, resolveFollowupModel, runAgent, JD_AGENT_TOOL_NAMES, buildLaunchChecklistBatchKey, isTrustedGithubReadTool, runJdMcpToolWithAudit, summariseToolEvidence, runAgentAssignment, loadAssignmentSkillContext, proposeAgentDefinition } from "./jd-agent-runtime.ts";
 import { builtinSpecialist, WORKFORCE_GRANTABLE_TOOLS, type ResolvedAgent, type WorkforceAssignment } from "./jd-agent-workforce.ts";
 
 function assistantMessage(text: string) {
@@ -155,6 +155,52 @@ Deno.test("GitHub repository access trusts only explicitly annotated persisted r
   assertEqual(isTrustedGithubReadTool({ read_only: true, annotations: { readOnlyHint: true, destructiveHint: true } }), false, "destructive tool rejected");
   assertEqual(isTrustedGithubReadTool({ read_only: true, annotations: { readOnlyHint: true, openWorldHint: true } }), false, "open-world tool rejected");
   assertEqual(isTrustedGithubReadTool({ read_only: true, annotations: { readOnlyHint: "true" } }), false, "string annotation rejected");
+});
+
+Deno.test("a fresh worker checkpoint still forces company-builder idea cards", async () => {
+  const oldFetch = globalThis.fetch;
+  const requests: Array<any> = [];
+  const sse = (output: unknown[]) => new Response(
+    `data: ${JSON.stringify({ type: "response.completed", response: { id: "synthetic", status: "completed", output } })}\n\ndata: [DONE]\n\n`,
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+  const ideas = [
+    { name: "Lekki Laundry Co", industry: "Laundry", pitch: "Pickup and delivery laundry for busy Lekki professionals", customers: "Busy professionals", revenue: "Monthly plans", price: "NGN 4,500 a bag", million: "1,500 subscribers at NGN 45,000 a month", startup_cost: "NGN 1.2m", first_sale: "2 weeks", risk: "Fuel costs", location: "Lekki" },
+    { name: "Ikeja Meal Prep", industry: "Food", pitch: "Weekly healthy meal boxes delivered to offices in Ikeja", customers: "Office workers", revenue: "Order margins", price: "NGN 8,000 a box", million: "1,000 boxes a week", startup_cost: "NGN 800k", first_sale: "1 week", risk: "Spoilage", location: "Ikeja" },
+    { name: "Yaba Device Repairs", industry: "Repairs", pitch: "Same-day phone and laptop repairs with pickup in Yaba", customers: "Students and shops", revenue: "Repair fees", price: "NGN 10,000 a repair", million: "500 repairs a month", startup_cost: "NGN 500k", first_sale: "1 week", risk: "Parts supply", location: "Yaba" },
+  ];
+  globalThis.fetch = (async (_url: unknown, init: any) => {
+    requests.push(JSON.parse(String(init.body)));
+    return requests.length === 1
+      ? sse(functionCalls([{ callId: "call-1", name: "suggest_business_ideas", arguments: JSON.stringify({ ideas, recommended: 1, assumptions: "NGN 1,550 to $1" }) }]).output)
+      : sse(assistantMessage("Here are three ideas. Tap Build on one.").output);
+  }) as typeof fetch;
+  const empty: any = {
+    select() { return empty; }, eq() { return empty; }, in() { return empty; }, is() { return empty; }, order() { return empty; },
+    limit: async () => ({ data: [], error: null }),
+    maybeSingle: async () => ({ data: null, error: null }),
+    insert: async () => ({ error: null }),
+  };
+  const events: Array<any> = [];
+  try {
+    const result = await runAgent({
+      message: "make me a million-dollar company",
+      history: [],
+      context: { role: "owner", userId: "owner-1", schoolId: "school-1", admin: { from: () => empty, rpc: async () => ({ data: null, error: null }) } } as any,
+      executionMode: "execute",
+      apiKey: "synthetic",
+      model: "synthetic-model",
+      baseUrl: "https://example.invalid",
+      // The worker always supplies a version-1 checkpoint, even on the first attempt.
+      resumeState: { version: 1, conversationInput: [{ role: "user", content: "make me a million-dollar company" }], completedCalls: [] },
+      onToolEvent: async (event: any) => { events.push(event); },
+    });
+    assertEqual(requests[0].tool_choice?.name, "suggest_business_ideas", "fresh worker checkpoint forces the ideas tool");
+    assertEqual(events.some((event) => event.name === "suggest_business_ideas" && event.status === "completed" && typeof event.toolOutput === "string"), true, "card payload emitted");
+    assertEqual(result.text.includes("Tap Build"), true, "final reply returned");
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
 });
 
 Deno.test("workforce assignments run a bounded read-only tool loop and reject ungranted tools", async () => {
