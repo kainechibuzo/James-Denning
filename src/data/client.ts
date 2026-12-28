@@ -1,6 +1,7 @@
 import { createClient, FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from "@supabase/supabase-js";
 import { OPS, type Op } from "./contracts";
 import { availableWorkCredits, normalizeBilling } from "./billing-normalization";
+import { hireReason } from "./hire-normalization";
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
 export const SUPABASE_URL = env.VITE_SUPABASE_URL;
@@ -225,7 +226,7 @@ function normalizeLive(op: Op, data: any): any {
           delivered: h.delivered ?? h.rounds_dispatched ?? h.rounds_completed ?? 0,
           max: h.max ?? h.max_reports_total ?? h.rounds ?? 0,
           brief: h.brief ?? "",
-          reason: h.reason ?? h.fail_reason ?? "",
+          reason: hireReason(h),
           report: h.report ?? null,
           createdAt: h.createdAt ?? h.created_at ?? "",
         })),

@@ -18,6 +18,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261201120000_jd_builder_ngn_plans.sql",
   "supabase/migrations/20261213120000_jd_work_credit_ledger.sql",
   "supabase/migrations/20261213140000_jd_work_credit_rate_limit.sql",
+  "supabase/migrations/20261228180000_jd_work_credit_trial_allowance.sql",
 ];
 
 async function run(fn) {
@@ -173,6 +174,28 @@ test("work credits are paced two an hour and four a day", async () => {
   assert.equal(state.max_credits_per_hour, 2);
   assert.equal(state.max_credits_per_day, 4);
   assert.equal(state.used_today, 4);
+});
+
+test("a 3-day trial grants 20 included rounds for its trial window, once", async () => {
+  const school = id(50);
+  const started = new Date(Date.now() - 60_000);
+  const ends = new Date(Date.now() + 2 * 86_400_000);
+  await db.query("insert into schools values ($1)", [school]);
+  await run(() => db.query(
+    `insert into public.jd_billing_subscriptions
+       (school_id,provider,plan_key,status,currency,amount_minor,trial_started_at,trial_ends_at)
+     values ($1,'paystack','platform_monthly_v1','trialing','USD',1900,$2,$3)`,
+    [school, started, ends],
+  ));
+  const rows = await raw("select granted, period_start, period_end from jd_work_credit_allowances where school_id=$1", [school]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].granted, 20);
+  assert.equal(new Date(rows[0].period_start).toISOString(), started.toISOString());
+  assert.equal(new Date(rows[0].period_end).toISOString(), ends.toISOString());
+  const state = (await one("select public.jd_work_credit_state($1) as v", [school])).v;
+  assert.equal(Number(state.included_remaining), 20);
+  await run(() => db.query("update public.jd_billing_subscriptions set status='trialing' where school_id=$1", [school]));
+  assert.equal((await one("select count(*)::int as n from jd_work_credit_allowances where school_id=$1", [school])).n, 1);
 });
 
 test("the charging-on migration turns work-credit charging on and leaves it on", async () => {

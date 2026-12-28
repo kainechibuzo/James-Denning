@@ -267,9 +267,23 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       const estimatedAmountMinor = Math.round(rounds * (roundSeconds / 3600) * rate);
       let credits = null, sufficient = true;
       try {
-        const { data: credit } = await admin.rpc("jd_specialist_credit_state", { p_school: profile.school_id });
-        const available = Number(credit?.available ?? credit?.balance ?? credit?.credits ?? NaN);
-        if (Number.isFinite(available)) { credits = available; sufficient = available >= rounds; }
+        const { data: work } = await admin.rpc("jd_work_credit_state", { p_school: profile.school_id });
+        if (work?.charging_enabled === true) {
+          // Work-credit charging is on: quote against the live work-credit
+          // ledger, not the legacy Naira specialist credit (which stays off).
+          const included = Number(work.included_remaining ?? 0);
+          const purchased = Number(work.purchased_available ?? 0);
+          if (Number.isFinite(included) && Number.isFinite(purchased)) {
+            credits = included + purchased;
+            sufficient = credits >= rounds;
+          } else {
+            sufficient = false;
+          }
+        } else {
+          const { data: credit } = await admin.rpc("jd_specialist_credit_state", { p_school: profile.school_id });
+          const available = Number(credit?.available ?? credit?.balance ?? credit?.credits ?? NaN);
+          if (Number.isFinite(available)) { credits = available; sufficient = available >= rounds; }
+        }
       } catch { /* credit state unreadable: the create call still enforces it */ }
       return json({
         rounds, rateMinorPerHour: rate, roundSeconds, dailyCapSeconds, endsAt, plan,
