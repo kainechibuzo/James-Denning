@@ -220,10 +220,10 @@ function normalizeLive(op: Op, data: any): any {
         items: hires.map((h: any) => ({
           id: h.id ?? h.hire_id,
           kind: h.kind ?? (h.repeating || h.cadence === "continuous" ? "plan" : "run"),
-          role: h.specialist ?? h.role ?? "",
+          role: h.role ?? h.specialist ?? h.specialist_role ?? "",
           status: h.status ?? "pending",
           cadence: h.cadence ?? "",
-          delivered: h.delivered ?? h.rounds_dispatched ?? h.rounds_completed ?? 0,
+          delivered: h.delivered ?? h.reports_done ?? h.rounds_dispatched ?? h.rounds_completed ?? 0,
           max: h.max ?? h.max_reports_total ?? h.rounds ?? 0,
           brief: h.brief ?? "",
           reason: hireReason(h),
