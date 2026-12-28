@@ -12,9 +12,22 @@ import { LaunchCards } from "./LaunchCards";
 import { describeControlPrompt, isBuildButtonMessage, LAUNCH_CARD_TOOLS } from "./launch-cards";
 
 const TERMINAL = ["completed", "partially_completed", "failed", "cancelled"];
-type Job = { status: string; activity?: string[] };
+const ACTIVE = ["queued", "planning", "running", "retry_wait"];
+type Job = { status: string; activity?: string[]; streamedText?: string };
 type Attachment = { key: string; name: string; state: "uploading" | "ready" | "failed"; id?: string; note?: string };
 type Outgoing = { requestId: string; text: string; answerTo?: string; attachments: string[]; alongside?: boolean; executionMode?: "ask" | "plan" | "execute" };
+
+// Mirror the server's streamed-text guard: an interactive response envelope is
+// only shown after the worker has validated and committed the final message.
+function visibleStreamText(value: unknown): string {
+  const text = typeof value === "string" ? value : "";
+  return /^\s*(?:\{|`)/.test(text) ? "" : text;
+}
+
+function messageJobStatus(message: any): string | undefined {
+  const json = message?.content_json;
+  return json?.job_status ?? json?.status ?? json?.job?.status ?? json?.run?.status;
+}
 
 function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   jobId: string;
@@ -104,9 +117,34 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
     try {
       const r = await invoke("history", { conversationId: cid });
       if (convo.current !== cid) return;
-      setMessages(r.messages ?? []);
+      const rows = r.messages ?? [];
+      setMessages(rows);
       setLoadError(undefined);
-      if (r.pendingJobId) setJobs((j) => (j[r.pendingJobId] ? j : { ...j, [r.pendingJobId]: { status: "queued" } }));
+      // Reopening or refreshing during a run must resume live status/streaming
+      // for any active job already present in history.
+      const discovered: Record<string, Job> = {};
+      for (const m of rows) {
+        if (m.role !== "assistant" || !m.content_json?.job_id) continue;
+        const status = messageJobStatus(m);
+        if (!status || !ACTIVE.includes(status)) continue;
+        discovered[String(m.content_json.job_id)] = {
+          status,
+          streamedText: (m.content_json.streaming === true ? visibleStreamText(m.text ?? m.content) : "") || undefined,
+        };
+      }
+      if (r.pendingJobId && !discovered[r.pendingJobId]) discovered[r.pendingJobId] = { status: "queued" };
+      if (Object.keys(discovered).length) {
+        setJobs((j) => {
+          const next = { ...j };
+          for (const [jobId, info] of Object.entries(discovered)) {
+            const existing = next[jobId];
+            next[jobId] = existing
+              ? { ...info, ...existing, streamedText: existing.streamedText || info.streamedText }
+              : info;
+          }
+          return next;
+        });
+      }
     } catch (e) { setLoadError((e as Error).message); }
   }, [invoke]);
 
@@ -130,15 +168,25 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
           const r = await invoke("jobStatus", { jobId });
           if (stopped) return;
           failures = 0;
-          if (TERMINAL.includes(r.status) && convo.current) await load(convo.current);
-          setJobs((j) => ({ ...j, [jobId]: r }));
+          const terminal = TERMINAL.includes(r.status);
+          const streamingMessage = r.assistantMessage?.content_json?.streaming === true;
+          const partial = streamingMessage ? visibleStreamText(r.assistantMessage?.content) : "";
+          if (terminal && convo.current) await load(convo.current);
+          if (stopped) return;
+          setJobs((j) => ({
+            ...j,
+            [jobId]: {
+              ...r,
+              streamedText: terminal ? undefined : streamingMessage ? partial || undefined : j[jobId]?.streamedText,
+            },
+          }));
         } catch {
           if (++failures >= 4) { setJobs((j) => ({ ...j, [jobId]: { status: "unknown" } })); return; }
         }
       }
-      if (!stopped) timer = setTimeout(poll, 900);
+      if (!stopped) timer = setTimeout(poll, 650);
     };
-    timer = setTimeout(poll, 500);
+    timer = setTimeout(poll, 300);
     return () => { stopped = true; clearTimeout(timer); };
   }, [activeKey, invoke, load]);
 
@@ -209,6 +257,8 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   }, [queue, paused, sendError, act.uncertain, act.busy, active.length, dispatch]);
 
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [messages.length, activeKey, queue.length]);
+  const liveTextLength = Object.values(jobs).reduce((total, job) => total + (job.streamedText?.length ?? 0), 0);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [liveTextLength]);
 
   const enqueue = (text: string, extra: Partial<Outgoing> = {}) =>
     setQueue((q) => [...q, { requestId: newRequestId(), text, attachments: [], ...extra }]);
@@ -263,7 +313,12 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   const toolHits = mention ? (tools.data?.items ?? []).filter((c: any) => c.status === "connected" && c.name.toLowerCase().startsWith(mention[1].toLowerCase())) : [];
 
   const report = (m: any) => textPdf("jd-report.pdf", "JD report", `${preview ? "DESIGN PREVIEW - SAMPLE CONTENT\n\n" : ""}${m.text ?? ""}`);
-  const pendingJobs = Object.entries(jobs).filter(([, j]) => j.status !== "completed");
+  const streamingMessageJobIds = useMemo(() => new Set(messages
+    .filter((m: any) => m.role === "assistant" && m.content_json?.streaming === true && m.content_json?.job_id
+      && !TERMINAL.includes(messageJobStatus(m) ?? ""))
+    .map((m: any) => String(m.content_json.job_id))), [messages]);
+  const pendingJobs = Object.entries(jobs).filter(([jobId, j]) =>
+    j.status !== "completed" && !(ACTIVE.includes(j.status) && streamingMessageJobIds.has(jobId)));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -279,54 +334,98 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
               </div>
             </div>
           )}
-          {messages.map((m, i) => m.role === "user" ? (
-            <div key={m.id} className="group flex flex-col items-end">
-              {isBuildButtonMessage(m.text) ? (
-                <div className="max-w-[85%] rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">
-                  <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted mb-2">
-                    <ArrowRight size={12} aria-hidden /> Build: {describeControlPrompt(m.text)?.name ?? "this business"}
+          {messages.map((m, i) => {
+            if (m.role === "user") return (
+              <div key={m.id} className="group flex flex-col items-end">
+                {isBuildButtonMessage(m.text) ? (
+                  <div className="max-w-[85%] rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted mb-2">
+                      <ArrowRight size={12} aria-hidden /> Build: {describeControlPrompt(m.text)?.name ?? "this business"}
+                    </div>
                   </div>
+                ) : (
+                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">{m.text}</div>
+                )}
+                <div className="flex items-center opacity-70 transition focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                  <span className="mr-1 text-[11px] text-muted">{when(m.createdAt)}</span>
+                  <IconButton icon={Copy} size={13} label="Copy prompt" onClick={() => navigator.clipboard?.writeText(m.text)} />
+                  <IconButton icon={RotateCcw} size={13} label="Retry as a new request" onClick={() => enqueue(m.text)} />
                 </div>
-              ) : (
-                <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">{m.text}</div>
-              )}
-              <div className="flex items-center opacity-70 transition focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                <span className="mr-1 text-[11px] text-muted">{when(m.createdAt)}</span>
-                <IconButton icon={Copy} size={13} label="Copy prompt" onClick={() => navigator.clipboard?.writeText(m.text)} />
-                <IconButton icon={RotateCcw} size={13} label="Retry as a new request" onClick={() => enqueue(m.text)} />
               </div>
-            </div>
-          ) : (
-            <article key={m.id} className="rise space-y-3">
-              <header className="flex items-center gap-2 text-sm"><span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span><strong>JD</strong>{m.status && <Status value={m.status} />}</header>
-              {m.text && <RichText text={m.text} />}
-              <Blocks blocks={m.content_json?.blocks} onAnswer={onAnswer} answered={answered} busy={active.length > 0} />
-              <VisualWorkspace data={m.content_json?.visual_workspace ?? m.content_json?.ui} />
-              {(() => {
-                const jobId = m.content_json?.job_id;
-                const savedEvents = m.content_json?.toolEvents || [];
-                const mergedEvents = jobId && recovered[jobId] ? mergeToolEvents(savedEvents, recovered[jobId]) : savedEvents;
-                return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
-              })()}
-              <div className="flex gap-1">
-                <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />
-                <IconButton icon={FileDown} size={13} label="Download as PDF" onClick={() => report(m)} />
-                <IconButton icon={GitBranch} size={13} label="Branch from here" disabled={act.busy} onClick={async () => { const r = await act.run("branch", { conversationId: convo.current, messageId: m.id ?? messages[i].id }, "Branched into a new conversation"); if (r?.conversationId) onConversation(r.conversationId); }} />
-              </div>
-            </article>
-          ))}
+            );
+            const jobId = m.content_json?.job_id ? String(m.content_json.job_id) : undefined;
+            const liveJob = jobId ? jobs[jobId] : undefined;
+            const liveActive = Boolean(liveJob && ACTIVE.includes(liveJob.status));
+            const messageStatus = messageJobStatus(m);
+            // The history envelope may include an empty synthetic row for an
+            // active job; the live job card below carries its status/Stop UI.
+            if (jobId && !m.text && m.content_json?.streaming !== true && ACTIVE.includes(messageStatus ?? "")) return null;
+            const streaming = m.content_json?.streaming === true && !TERMINAL.includes(messageStatus ?? "");
+            const partial = streaming ? visibleStreamText(liveJob ? liveJob.streamedText : m.text) : "";
+            const status = liveActive ? liveJob!.status : (messageStatus && (liveActive || streaming) ? messageStatus : m.status);
+            return (
+              <article key={m.id} className="rise space-y-3">
+                <header className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span>
+                  <strong>JD</strong>
+                  {status && <Status value={status} />}
+                  {streaming && liveActive && jobId && (
+                    <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
+                  )}
+                </header>
+                {streaming ? (
+                  <>
+                    {partial && <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{partial}</div>}
+                    <p className="text-xs text-muted">JD is still writing…</p>
+                  </>
+                ) : (
+                  <>
+                    {m.text && <RichText text={m.text} />}
+                    <Blocks blocks={m.content_json?.blocks} onAnswer={onAnswer} answered={answered} busy={active.length > 0} />
+                    <VisualWorkspace data={m.content_json?.visual_workspace ?? m.content_json?.ui} />
+                    {(() => {
+                      const savedEvents = m.content_json?.toolEvents || [];
+                      const mergedEvents = jobId && recovered[jobId] ? mergeToolEvents(savedEvents, recovered[jobId]) : savedEvents;
+                      return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
+                    })()}
+                    <div className="flex gap-1">
+                      <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />
+                      <IconButton icon={FileDown} size={13} label="Download as PDF" onClick={() => report(m)} />
+                      <IconButton icon={GitBranch} size={13} label="Branch from here" disabled={act.busy} onClick={async () => { const r = await act.run("branch", { conversationId: convo.current, messageId: m.id ?? messages[i].id }, "Branched into a new conversation"); if (r?.conversationId) onConversation(r.conversationId); }} />
+                    </div>
+                  </>
+                )}
+              </article>
+            );
+          })}
           {pendingJobs.length > 0 && (
             <div className="space-y-3">
-              {pendingJobs.map(([jobId, j]) => (
-                <ChatJobCard
-                  key={jobId}
-                  jobId={jobId}
-                  job={j}
-                  active={active.includes(jobId)}
-                  onStop={() => setStopping(jobId)}
-                  onCheckAgain={() => setJobs((x) => ({ ...x, [jobId]: { status: "queued" } }))}
-                />
-              ))}
+              {pendingJobs.map(([jobId, j]) => {
+                const isActive = active.includes(jobId);
+                const partial = isActive ? visibleStreamText(j.streamedText) : "";
+                if (partial) return (
+                  <article key={`live-${jobId}`} className="rise space-y-3">
+                    <header className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span>
+                      <strong>JD</strong>
+                      <Status value={j.status} />
+                      <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
+                    </header>
+                    <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{partial}</div>
+                    <p className="text-xs text-muted">JD is still writing…</p>
+                  </article>
+                );
+                return (
+                  <ChatJobCard
+                    key={jobId}
+                    jobId={jobId}
+                    job={j}
+                    active={isActive}
+                    onStop={() => setStopping(jobId)}
+                    onCheckAgain={() => setJobs((x) => ({ ...x, [jobId]: { status: "queued" } }))}
+                  />
+                );
+              })}
             </div>
           )}
           {queue.map((o) => (

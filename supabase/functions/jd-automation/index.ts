@@ -216,22 +216,28 @@ Deno.serve(async (req) => {
    .select("id,run_id,status,attempt_count,max_attempts,last_error_code,last_error_message,created_at,available_at,started_at,updated_at,completed_at,lease_owner,lease_expires_at,heartbeat_at,dispatch_recovery_count")
    .eq("id",jobId).eq("school_id",profile.school_id).maybeSingle();
   if(jobErr||!job) return json({error:"Execution job not found"},404);
-  const {data:run,error:runErr}=await admin.from("jd_automation_runs")
-   .select("id,conversation_id,requested_by,status,result_json,started_at,completed_at")
-   .eq("id",job.run_id).eq("school_id",profile.school_id).maybeSingle();
+  // Polled frequently while a run streams: fetch independent run data together,
+  // then the latest assistant message (which needs the run's conversation id).
+  const [{data:run,error:runErr},{data:steps},{data:specialistUsage}]=await Promise.all([
+   admin.from("jd_automation_runs")
+    .select("id,conversation_id,requested_by,status,result_json,started_at,completed_at")
+    .eq("id",job.run_id).eq("school_id",profile.school_id).maybeSingle(),
+   admin.from("jd_automation_steps")
+    .select("id,tool_key,risk_level,status,error_message,started_at,completed_at,output_json")
+    .eq("school_id",profile.school_id).eq("run_id",job.run_id).order("step_index",{ascending:true}).limit(50),
+   admin.rpc("jd_specialist_run_status",{p_actor:authData.user.id,p_run:job.run_id}),
+  ]);
   if(runErr||!run||(run.requested_by!==authData.user.id&&!hasRole(ADMIN_ROLES,profile.role)))
    return json({error:"Execution job not found"},404);
   let assistantMessage=null;
-  const {data:message}=await admin.from("jd_messages")
-   .select("id,role,content,content_json,created_at")
-   .eq("school_id",profile.school_id).eq("conversation_id",run.conversation_id)
-   .eq("role","assistant").filter("content_json->>job_id","eq",jobId)
-   .order("created_at",{ascending:false}).limit(1).maybeSingle();
-  assistantMessage=message||null;
-  const {data:steps}=await admin.from("jd_automation_steps")
-   .select("id,tool_key,risk_level,status,error_message,started_at,completed_at,output_json")
-   .eq("school_id",profile.school_id).eq("run_id",run.id).order("step_index",{ascending:true}).limit(50);
-  const {data:specialistUsage}=await admin.rpc("jd_specialist_run_status",{p_actor:authData.user.id,p_run:run.id});
+  if(run.conversation_id){
+   const {data:message}=await admin.from("jd_messages")
+    .select("id,role,content,content_json,created_at")
+    .eq("school_id",profile.school_id).eq("conversation_id",run.conversation_id)
+    .eq("role","assistant").filter("content_json->>job_id","eq",jobId)
+    .order("created_at",{ascending:false}).limit(1).maybeSingle();
+   assistantMessage=message||null;
+  }
   return json({job,run,assistantMessage,steps:steps||[],specialistUsage:specialistUsage||null});
  }
  if(payload.action==="execution.monitor.list"){
