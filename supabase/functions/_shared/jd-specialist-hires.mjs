@@ -174,16 +174,13 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
   // the next minute's tick. A round that has to wait is not an error: the hire
   // is approved and the tick keeps trying within its caps.
   const dispatchNow = async (hireId) => {
-    try {
-      const { data, error } = await admin.rpc("jd_specialist_hire_dispatch", { p_hire: hireId });
-      if (error || !data) return null;
-      if (data.outcome === "dispatched") {
-        try { wakeWorker(); } catch { /* the per-minute tick wakes the worker regardless */ }
-      }
-      return data;
-    } catch {
-      return null;
+    const { data, error } = await admin.rpc("jd_specialist_hire_dispatch", { p_hire: hireId });
+    if (error) return { error: error.message || "Dispatch failed" };
+    if (!data) return { error: "Dispatch returned no result" };
+    if (data.outcome === "dispatched") {
+      try { wakeWorker(); } catch { /* the per-minute tick wakes the worker regardless */ }
     }
+    return data;
   };
   const latest = async (hireId, fallback) => {
     try {
@@ -208,8 +205,17 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       const checked = hireCreateArguments(payload, actorId);
       if (checked.error) return json({ error: checked.error }, 400);
       const hire = await rpc("jd_specialist_hire_create", checked.args);
-      const round = hire.status === "active" && hire.rounds_dispatched === 0 ? await dispatchNow(hire.hire_id) : null;
-      return json({ hire: await latest(hire.hire_id, hire), round });
+      let round = null;
+      let dispatchError = null;
+      if (hire.status === "active" && hire.rounds_dispatched === 0) {
+        const result = await dispatchNow(hire.hire_id);
+        if (result?.error) {
+          dispatchError = result.error;
+        } else {
+          round = result;
+        }
+      }
+      return json({ hire: await latest(hire.hire_id, hire), round, dispatchError });
     }
     if (["agent.hire.pause", "agent.hire.resume", "agent.hire.stop"].includes(action)) {
       if (payload.confirm !== true || !isUuid(payload.requestId) || !isUuid(payload.hireId)) {
