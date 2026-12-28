@@ -347,7 +347,7 @@ export function createPreviewInvoke(): Invoke {
     outreachSend: () => { throw new UnavailableError("No sending connection. Connect Resend to send; nothing was sent."); },
 
     billing: () => ({ ...db.billing, trialActive: trialActive(), checkoutAvailable: false, policy: "Delivered specialist rounds use one credit. Limits: 2 per hour, 4 per day." }),
-    checkout: (p) => { if (trialActive()) throw new Error("Checkout is blocked while the trial is active."); need([...PLANS, ...PACKS].find((x) => x.key === p.key), "Unknown plan."); throw new UnavailableError("Payments are not available in the design preview. No charge was made."); },
+    checkout: (p) => { need([...PLANS, ...PACKS].find((x) => x.key === p.key), "Unknown plan."); throw new UnavailableError("Payments are not available in the design preview. No charge was made."); },
     verify: () => { throw new UnavailableError("Payment verification needs the live billing service."); },
     trial: () => { if (db.billing.trial) throw new Error("The trial has already been used."); db.billing.trial = { endsAt: ahead(3 * 24 * 60) }; db.billing.status = "active"; log("billing.trial.start", "billing", {}); },
 

@@ -168,10 +168,12 @@ test("an abandoned checkout for another plan is reconciled, never a permanent bl
   assert.deepEqual([starting.action, starting.code], ["conflict", "billing_checkout_pending_other_plan"]);
 });
 
-test("checkout is blocked only while an active trial is running", () => {
+test("checkout stays open during a trial because the paid period starts after it", () => {
   const now = new Date("2026-12-01T10:00:00.000Z");
   assert.equal(checkoutEligibility({ subscription: null, now }).allowed, true);
-  assert.equal(checkoutEligibility({ subscription: { status: "trialing", trial_ends_at: "2026-12-02T10:00:00.000Z" }, now }).allowed, false);
+  const activeTrial = checkoutEligibility({ subscription: { status: "trialing", trial_ends_at: "2026-12-02T10:00:00.000Z" }, now });
+  assert.equal(activeTrial.allowed, true);
+  assert.deepEqual(activeTrial.extra, { trial_ends_at: "2026-12-02T10:00:00.000Z" });
   assert.equal(checkoutEligibility({ subscription: { status: "trialing", trial_ends_at: "2026-11-30T10:00:00.000Z" }, now }).allowed, true);
   assert.equal(checkoutEligibility({ subscription: { status: "active", trial_ends_at: null }, now }).allowed, true);
   assert.equal(checkoutEligibility({ subscription: { status: "expired" }, now }).allowed, true);
@@ -318,6 +320,17 @@ test("an expired customer restarts from the verified payment time", () => {
   });
   assert.equal(period.periodStart, NOW.toISOString());
   assert.equal(period.periodEnd, "2027-02-01T10:00:00.000Z");
+  assert.equal(period.extended, false);
+});
+
+test("a plan bought during a trial starts when the trial ends", () => {
+  const period = computePurchasedPeriod({
+    currentPeriodEnd: null, status: "trialing", paidAt: NOW, periodMonths: 1,
+    trialEndsAt: "2026-12-03T10:00:00.000Z",
+  });
+  assert.equal(period.periodStart, "2026-12-03T10:00:00.000Z");
+  assert.equal(period.periodEnd, "2027-01-03T10:00:00.000Z");
+  assert.equal(period.deferred, true);
   assert.equal(period.extended, false);
 });
 

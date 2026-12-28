@@ -24,9 +24,12 @@ Each calendar month of a paid plan includes 20 specialist rounds (one credit per
   shown in the UI are display-only derivations of these fixed prices. They are
   never chargeable amounts.
 - Trial: **3 days**, started once by a workspace owner/admin. Starting the trial
-  does not take a payment, and checkout is blocked while a trial is running.
+  does not take a payment. Plans can still be bought during a trial and start
+  when the trial ends, so no gifted trial time is lost. Work-credit top-ups are
+  available during the trial too.
   The trial includes the same 20 specialist rounds as one Builder month for the
-  trial window (`jd_work_credit_grant_trial`); no paid allowance is created.
+  trial window (`jd_work_credit_grant_trial`); no paid allowance is created
+  until a plan is paid for.
 - Employee/agent usage metering (USD per active agent-hour) is a **separate**
   product. Nigerian payment currency and AI-employee usage pricing are distinct
   features; enabling one must not change the other.
@@ -60,8 +63,8 @@ or `interval` (`billing_client_pricing_override`).
 
 1. `jd-billing` authenticates the caller's JWT, derives the workspace from
    `profiles`, and requires `owner`/`admin`.
-2. It resolves the selected plan from the server catalogue and refuses to
-   continue while a free trial is active.
+2. It resolves the selected plan from the server catalogue. A trial workspace
+   may still check out: finalisation defers the paid period to the trial end.
 3. Idempotency: an existing `requestId` returns the same reference/checkout URL.
    A different plan cannot reuse an open checkout. Only one *pending* payment
    row may exist per workspace (partial unique index).
@@ -107,7 +110,10 @@ Finalisation happens in `public.jd_billing_finalize_payment` (service-role only,
 - The plan and duration are read from the **persisted payment row**, then
   re-validated against the SQL catalogue. The caller cannot pass a plan, price
   or duration.
-- `period_start = greatest(current_period_end, paid_at)` when the subscription
+- `period_start = trial_ends_at` when the subscription is still `trialing` and
+  its trial ends after the verified payment time, so a plan bought during the
+  trial starts after the gifted days. Otherwise
+  `period_start = greatest(current_period_end, paid_at)` when the subscription
   is `active`/`past_due` and its paid-through date is still in the future;
   otherwise `period_start = paid_at`.
 - `period_end = period_start + make_interval(months => <plan months>)`.

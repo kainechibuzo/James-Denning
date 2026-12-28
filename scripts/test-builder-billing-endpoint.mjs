@@ -44,7 +44,8 @@ test("checkout rejects unknown plans, missing plans and client overrides", () =>
   assert.match(catalogue, /unknown_plan_key/);
   assert.match(endpoint, /if \(!isUuid\(body\.requestId\)\)/);
   assert.match(endpoint, /checkoutEligibility\(\{ subscription \}\)/);
-  assert.match(readFileSyncCheck(), /billing_trial_active/);
+  assert.doesNotMatch(readFileSyncCheck(), /billing_trial_active/);
+  assert.match(readFileSyncCheck(), /trial_ends_at/);
 });
 
 test("checkout never trusts browser pricing fields", () => {
