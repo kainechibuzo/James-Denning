@@ -38,6 +38,7 @@ export function Billing() {
     <Page eyebrow="Money" title="Billing" intro="Prepaid, fixed-duration plans in naira. One-time purchase, no auto-renewal. The server sets the price." wide>
       {verify && <Notice tone={verify.state === "error" ? "bad" : "info"}>{verify.text}</Notice>}
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
+      {act.error && <Notice tone="bad">{act.error}</Notice>}
       <Load q={q}>{(d: any) => (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
