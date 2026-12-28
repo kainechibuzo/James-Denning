@@ -55,6 +55,7 @@
     "test:conversation-layout": "node scripts/test-conversation-layout.mjs",
     "test:theme-layout": "node scripts/test-site-design-layout.mjs --theme-audit && node --test scripts/test-dark-theme.mjs",
     "test:connectors": "node --test scripts/test-composer-connectors.mjs && node scripts/test-composer-focus-layout.mjs && node scripts/test-composer-connectors-layout.mjs",
+    "test:client-request-id": "node --experimental-strip-types --test scripts/test-client-request-id.mjs",
     "test:work-apps": "node --experimental-strip-types --test scripts/test-workspace-apps.mjs scripts/test-workspace-apps-database.mjs scripts/test-workspace-oauth-endpoint.mjs scripts/test-workspace-refresh.mjs",
     "test:connector-oauth": "node --experimental-strip-types --test scripts/test-connector-oauth.mjs scripts/test-connector-oauth-database.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-errors.mjs",
     "test:connector-tokens": "node --experimental-strip-types --test scripts/test-connector-tokens.mjs scripts/test-connector-oauth-endpoint.mjs scripts/test-connector-oauth-database.mjs",
