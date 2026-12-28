@@ -149,6 +149,22 @@ test('a first round that has to wait still returns the approved hire, without wa
   assert.equal(replay.calls.filter(([name]) => name === 'jd_specialist_hire_dispatch').length, 0, 'a replayed approval never dispatches another round');
 });
 
+test('a hire quote checks live work credits when work-credit charging is on', async () => {
+  const payload = {action: 'agent.hire.quote', specialist: 'research_analyst', cadence: 'once', brief: 'Check the attendance pricing pages for changes.'};
+  const quote = (work) => handleSpecialistHires({payload, admin: fakeAdmin({
+    jd_work_credit_state: () => ({data: work, error: null}),
+    jd_specialist_credit_state: () => ({data: {balance_minor: 0}, error: null}),
+  }), actorId: ACTOR, profile: profile(), json, enabled: true});
+  const empty = await quote({charging_enabled: true, included_remaining: 0, purchased_available: 0});
+  assert.equal(empty.status, 200);
+  assert.equal(empty.body.rounds, 1);
+  assert.deepEqual([empty.body.credits, empty.body.sufficient], [0, false]);
+  const funded = await quote({charging_enabled: true, included_remaining: 18, purchased_available: 2});
+  assert.deepEqual([funded.body.credits, funded.body.sufficient], [20, true]);
+  const legacy = await quote({charging_enabled: false});
+  assert.deepEqual([legacy.body.credits, legacy.body.sufficient], [null, true], 'legacy charging off stays advisory');
+});
+
 test('managers can see hires but not approve them', async () => {
   const admin = fakeAdmin({jd_specialist_hire_list: () => ({data: {hires: [], can_hire: false}, error: null})});
   assert.equal((await handleSpecialistHires({payload: {action: 'agent.hire.list'}, admin, actorId: ACTOR, profile: profile('manager'), json, enabled: true})).body.hiring.can_hire, false);

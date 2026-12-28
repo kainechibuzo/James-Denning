@@ -102,7 +102,12 @@ function Hire({ role, onClose, onDone }: { role: string; onClose: () => void; on
     const r = await act.run("hire", { ...payload, rounds: quote.rounds, roundSeconds: quote.roundSeconds, dailyCapSeconds: quote.dailyCapSeconds, endsAt: quote.endsAt, rateMinorPerHour: quote.rateMinorPerHour }, "Hire approved and queued");
     if (!r) return;
     if (r.dispatchError) { setDispatchError(r.dispatchError); }
-    else if (r.round?.outcome !== "dispatched") { setDispatchError(`First round not started: ${r.round?.reason ?? "unknown reason"}. Pause the hire, then resume it to retry.`); }
+    else if (r.round?.outcome !== "dispatched") {
+      const why = r.round?.reason;
+      setDispatchError(why === "credit_low"
+        ? "First round not started: not enough work credits. Top up in Billing and the plan will start automatically."
+        : `First round not started: ${why ?? "unknown reason"}. Pause the hire, then resume it to retry.`);
+    }
     else { onDone(); }
   };
   return (

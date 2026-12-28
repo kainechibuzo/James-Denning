@@ -25,6 +25,8 @@ Each calendar month of a paid plan includes 20 specialist rounds (one credit per
   never chargeable amounts.
 - Trial: **3 days**, started once by a workspace owner/admin. Starting the trial
   does not take a payment, and checkout is blocked while a trial is running.
+  The trial includes the same 20 specialist rounds as one Builder month for the
+  trial window (`jd_work_credit_grant_trial`); no paid allowance is created.
 - Employee/agent usage metering (USD per active agent-hour) is a **separate**
   product. Nigerian payment currency and AI-employee usage pricing are distinct
   features; enabling one must not change the other.

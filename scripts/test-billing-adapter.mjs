@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { availableWorkCredits, normalizeBilling } from "../src/data/billing-normalization.ts";
+import { hireReason } from "../src/data/hire-normalization.ts";
 
 test("work-credit state sums included and purchased balances without substituting specialist currency credit", () => {
   assert.equal(availableWorkCredits({ included_remaining: 18, purchased_available: 7 }), 25);
@@ -68,6 +69,14 @@ test("expired trials do not continue blocking checkout", () => {
   assert.equal(billing.checkoutAvailable, true);
 });
 
+test("hire cards explain why a plan is waiting instead of showing only 0 delivered", () => {
+  assert.match(hireReason({status: "active", waiting_reason: "credit_low"}), /work credits.*Top up in Billing/i);
+  assert.match(hireReason({status: "active", waiting_reason: "rate_limited"}), /pace limit/i);
+  assert.match(hireReason({status: "paused", status_reason: "subscription_inactive"}), /active subscription/i);
+  assert.equal(hireReason({status: "active", waiting_reason: null, reason: "custom reason"}), "custom reason");
+  assert.equal(hireReason({status: "finished", status_reason: "single_round"}), "");
+});
+
 test("billing controls use their corresponding server state", async () => {
   const page = await readFile(new URL("../src/features/Billing.tsx", import.meta.url), "utf8");
   const client = await readFile(new URL("../src/data/client.ts", import.meta.url), "utf8");
@@ -75,4 +84,5 @@ test("billing controls use their corresponding server state", async () => {
   assert.match(page, /d\.workCreditCheckoutAvailable === false/);
   assert.match(page, /d\.checkoutAvailable === false/);
   assert.match(client, /credits: availableWorkCredits\(hiring\.work_credit\) \?\? hiring\.credits \?\? "—"/);
+  assert.match(client, /reason: hireReason\(h\)/);
 });
