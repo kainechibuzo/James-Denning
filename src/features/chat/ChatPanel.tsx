@@ -15,7 +15,7 @@ const TERMINAL = ["completed", "partially_completed", "failed", "cancelled"];
 const ACTIVE = ["queued", "planning", "running", "retry_wait"];
 type Job = { status: string; activity?: string[]; streamedText?: string };
 type Attachment = { key: string; name: string; state: "uploading" | "ready" | "failed"; id?: string; note?: string };
-type Outgoing = { requestId: string; text: string; answerTo?: string; attachments: string[]; alongside?: boolean; executionMode?: "ask" | "plan" | "execute" };
+type Outgoing = { requestId: string; text: string; answerTo?: string; attachments: string[]; alongside?: boolean; executionMode?: "ask" | "plan" | "execute"; websiteEditor?: { title: string; html: string } };
 
 // Mirror the server's streamed-text guard: an interactive response envelope is
 // only shown after the worker has validated and committed the final message.
@@ -239,7 +239,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
   const dispatch = useCallback(async (o: Outgoing) => {
     dispatching.current = true;
     setSendError(undefined);
-    const r = await act.run("submit", { request_id: o.requestId, conversationId: convo.current ?? null, text: o.text, mode: o.executionMode ?? mode, style, scope, scopeId: scopeId ?? null, answerTo: o.answerTo ?? null, attachments: o.attachments });
+    const r = await act.run("submit", { request_id: o.requestId, conversationId: convo.current ?? null, text: o.text, mode: o.executionMode ?? mode, style, scope, scopeId: scopeId ?? null, answerTo: o.answerTo ?? null, attachments: o.attachments, ...(o.websiteEditor ? { websiteEditor: o.websiteEditor } : {}) });
     dispatching.current = false;
     if (!r) { setSendError(o.text); return; }
     setQueue((q) => q.filter((x) => x.requestId !== o.requestId));
@@ -386,7 +386,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
                     {(() => {
                       const savedEvents = m.content_json?.toolEvents || [];
                       const mergedEvents = jobId && recovered[jobId] ? mergeToolEvents(savedEvents, recovered[jobId]) : savedEvents;
-                      return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
+                      return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onEditWebsite={(title, instruction, html) => enqueue(`Update the website code: ${instruction}`, { executionMode: "execute", websiteEditor: { title, html } })} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
                     })()}
                     <div className="flex gap-1">
                       <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />

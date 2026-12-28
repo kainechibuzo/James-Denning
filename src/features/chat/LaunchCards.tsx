@@ -1,8 +1,8 @@
 // Company-builder cards shown under JD's reply: the ideas to choose from
 // (each with a Build button), what Build set up, and a JD Cloud plan quote.
 // Built with kit components and Tailwind; no backend-only imports.
-import { useEffect, useMemo, useState } from "react";
-import { Building2, Check, Code2, Download, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, Building2, Check, Code2, Download, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { Button, Card } from "../../ui/kit";
 import { cn } from "../../utils/cn";
@@ -20,6 +20,7 @@ type LaunchCardsProps = {
   events: any[];
   role: string;
   onBuild?: (text: string, idea: Record<string, string>) => void;
+  onEditWebsite?: (title: string, instruction: string, html: string) => void;
   onOpenBusiness?: (businessId: string) => void;
   onOpenSpecialists?: () => void;
   onLaunched?: (businessId: string) => void;
@@ -34,10 +35,42 @@ const PREVIEW_VIEWPORTS = [
   { id: "mobile", label: "Mobile", width: 390, icon: Smartphone },
 ] as const;
 
-function WebsitePreview({ website }: { website: { title: string; html: string } }) {
+function CodeEditor({ value, onChange, ariaLabel }: { value: string; onChange: (value: string) => void; ariaLabel: string }) {
+  const gutterRef = useRef<HTMLDivElement>(null);
+  const lineCount = useMemo(() => value.split("\n").length, [value]);
+  const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1).join("\n"), [lineCount]);
+  return (
+    <div className="relative flex min-h-[320px] flex-1 overflow-hidden bg-sunken lg:h-[min(72vh,720px)]">
+      <div ref={gutterRef} aria-hidden className="w-11 shrink-0 select-none overflow-hidden border-r border-line bg-surface/70 px-2 py-3 text-right font-mono text-xs leading-relaxed text-muted">
+        <pre className="m-0 font-mono leading-relaxed">{lineNumbers}</pre>
+      </div>
+      <textarea
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onScroll={(event) => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
+        onKeyDown={(event) => {
+          if (event.key !== "Tab") return;
+          event.preventDefault();
+          const target = event.currentTarget;
+          const start = target.selectionStart;
+          const end = target.selectionEnd;
+          onChange(`${value.slice(0, start)}  ${value.slice(end)}`);
+          requestAnimationFrame(() => { target.selectionStart = target.selectionEnd = start + 2; });
+        }}
+        spellCheck={false}
+        wrap="off"
+        className="scroll-thin h-[320px] min-w-0 flex-1 resize-none overflow-auto border-0 bg-sunken p-3 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent lg:h-auto"
+      />
+    </div>
+  );
+}
+
+function WebsitePreview({ website, onAskJd }: { website: { title: string; html: string }; onAskJd?: (instruction: string, html: string) => void }) {
   const [viewport, setViewport] = useState<(typeof PREVIEW_VIEWPORTS)[number]["id"]>("desktop");
   const [previewReady, setPreviewReady] = useState(false);
-  const [showCode, setShowCode] = useState(false);
+  const [showCode, setShowCode] = useState(true);
+  const [ask, setAsk] = useState("");
   const [draftHtml, setDraftHtml] = useState(website.html);
   const [previewHtml, setPreviewHtml] = useState(() => hardenWebsitePreviewHtml(website.html));
   const selectedViewport = PREVIEW_VIEWPORTS.find((item) => item.id === viewport) ?? PREVIEW_VIEWPORTS[0];
@@ -53,6 +86,13 @@ function WebsitePreview({ website }: { website: { title: string; html: string } 
     const timer = window.setTimeout(() => setPreviewHtml(hardenWebsitePreviewHtml(draftHtml)), 200);
     return () => window.clearTimeout(timer);
   }, [draftHtml]);
+
+  const askJd = () => {
+    const instruction = ask.trim();
+    if (!instruction || !onAskJd) return;
+    onAskJd(instruction, draftHtml);
+    setAsk("");
+  };
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([draftHtml], { type: "text/html;charset=utf-8" }));
@@ -142,21 +182,26 @@ function WebsitePreview({ website }: { website: { title: string; html: string } 
         {showCode && (
           <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface" aria-label="Website coding harness">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-              <span className="text-xs font-medium">Coding harness · HTML / CSS</span>
+              <span className="text-xs font-medium">Code editor · HTML / CSS</span>
               <Button size="sm" variant="ghost" icon={RotateCcw} disabled={!isEdited} onClick={() => setDraftHtml(website.html)}>
                 Reset to JD’s code
               </Button>
             </div>
-            <textarea
-              aria-label="Website HTML code"
-              value={draftHtml}
-              onChange={(event) => setDraftHtml(event.target.value)}
-              spellCheck={false}
-              className="scroll-thin min-h-[320px] flex-1 resize-y border-0 bg-sunken p-3 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent lg:min-h-[420px]"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-[11px] text-muted">
-              <span>{draftHtml.length.toLocaleString("en-GB")} characters</span>
-              <span>Edits update the live preview. Scripts, forms and external loads stay blocked.</span>
+            <CodeEditor value={draftHtml} onChange={setDraftHtml} ariaLabel="Website HTML code" />
+            <div className="border-t border-line bg-surface p-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  aria-label="Ask JD to change this code"
+                  value={ask}
+                  onChange={(event) => setAsk(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); askJd(); } }}
+                  placeholder="Tell JD what to change in this code…"
+                  className="field min-w-0 flex-1"
+                  disabled={!onAskJd}
+                />
+                <Button size="sm" variant="primary" icon={ArrowUp} disabled={!ask.trim() || !onAskJd} onClick={askJd}>Ask JD</Button>
+              </div>
+              <p className="mt-1.5 text-[11px] text-muted">{draftHtml.length.toLocaleString("en-GB")} characters · JD edits this exact code and updates the preview beside it. Scripts, forms and external loads stay blocked.</p>
             </div>
           </section>
         )}
@@ -430,7 +475,7 @@ function CloudPlanQuote({ quote, onDecided }: { quote: any; onDecided?: (receipt
   );
 }
 
-export function LaunchCards({ events, role, onBuild, onOpenBusiness, onOpenSpecialists, onLaunched, building = [] }: LaunchCardsProps) {
+export function LaunchCards({ events, role, onBuild, onEditWebsite, onOpenBusiness, onOpenSpecialists, onLaunched, building = [] }: LaunchCardsProps) {
   const cards = useMemo(() => extractLaunchCards(events), [events]);
   const [dismissedQuote, setDismissedQuote] = useState(false);
   const launchedId = cards.launch?.business?.id || "";
@@ -445,7 +490,7 @@ export function LaunchCards({ events, role, onBuild, onOpenBusiness, onOpenSpeci
 
   return (
     <div className="space-y-3" aria-label="JD results">
-      {cards.website && <WebsitePreview website={cards.website} />}
+      {cards.website && <WebsitePreview website={cards.website} onAskJd={onEditWebsite ? (instruction, html) => onEditWebsite(cards.website!.title, instruction, html) : undefined} />}
       {cards.ideas && <IdeaCards cards={cards.ideas} canBuild={canBuild} onBuild={(text, idea) => { void onBuild?.(text, idea); }} building={building} />}
       {cards.launch && <LaunchSummary launch={cards.launch} onOpenBusiness={onOpenBusiness} />}
       {cards.launch?.manager && <LaunchManagerOffer launch={cards.launch} role={role} onOpenSpecialists={onOpenSpecialists} />}

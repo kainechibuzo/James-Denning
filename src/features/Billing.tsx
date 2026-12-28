@@ -12,6 +12,7 @@ export function Billing() {
   const { go } = useApp();
   const [trial, setTrial] = useState(false);
   const [cancelTrial, setCancelTrial] = useState(false);
+  const [payError, setPayError] = useState("");
   const [verify, setVerify] = useState<{ state: "checking" | "done" | "error"; text: string }>();
   const verified = useRef(false);
   const reference = new URLSearchParams(location.search).get("billing") === "paystack" ? new URLSearchParams(location.search).get("reference") : null;
@@ -31,8 +32,14 @@ export function Billing() {
   }, [reference, run, reload]);
 
   const buy = async (key: string) => {
+    setPayError("");
     const r = await act.run("checkout", { key });
-    if (r?.authorization_url && /^https:\/\/([\w-]+\.)*paystack\.(com|co)\//.test(r.authorization_url)) location.assign(r.authorization_url);
+    const url = r?.checkout_url ?? r?.authorization_url;
+    if (typeof url === "string" && /^https:\/\/([\w-]+\.)*paystack\.(com|co)\//.test(url)) {
+      location.assign(url);
+      return;
+    }
+    if (r && r.verified !== true) setPayError("Paystack did not return a payment link. Wait a moment and try again.");
   };
 
   return (
@@ -40,6 +47,7 @@ export function Billing() {
       {verify && <Notice tone={verify.state === "error" ? "bad" : "info"}>{verify.text}</Notice>}
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
       {act.error && <Notice tone="bad">{act.error}</Notice>}
+      {payError && <Notice tone="bad">{payError}</Notice>}
       <Load q={q}>{(d: any) => (
         <>
           <div className="grid gap-3 sm:grid-cols-3">

@@ -35,6 +35,12 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
   } catch (error) { return {error:String(error.message),status:400}; }
  }
  if(!message||message.length>12000) return {error:"Message is required and must be under 12,000 characters",status:400};
+ let websiteEditor = null;
+ if (payload.websiteEditor !== undefined && payload.websiteEditor !== null) {
+  const raw = payload.websiteEditor;
+  if (typeof raw !== "object" || Array.isArray(raw) || typeof raw.html !== "string" || raw.html.length < 100 || raw.html.length > 32000) return {error:"The website code for JD is missing or too large",status:400};
+  websiteEditor = { title: (typeof raw.title === "string" ? raw.title.trim().slice(0,100) : "") || "Website", html: raw.html };
+ }
  const requestId=typeof payload.idempotencyKey==="string"?payload.idempotencyKey:crypto.randomUUID();
  if(!/^[a-zA-Z0-9_-]{1,100}$/.test(requestId)) return {error:"Invalid request identifier",status:400};
  const risk=requestedMode==="ask"?"routine":(needsApproval(message)?"approval_required":"routine");
@@ -126,6 +132,11 @@ export async function recordChatSubmission({payload,profile,actorId,admin,needsA
      event_type:"discovery.start_skipped",event_json:{reason:String(discoveryFailure?.message||"unknown").slice(0,200)}});
    }catch{/* audit is best effort; the run proceeds */}
   }
+ }
+ if(websiteEditor){
+  const prior = run.result_json && typeof run.result_json==="object" && !Array.isArray(run.result_json) ? run.result_json : {};
+  const {error:editorError}=await admin.from("jd_automation_runs").update({result_json:{...prior,website_editor:websiteEditor}}).eq("id",run.id).eq("school_id",profile.school_id);
+  if(editorError) return {error:"The request was recorded, but its website code could not be attached. Reload and send again.",status:503};
  }
  return {conversationId,run:{...run,response_style:responseStyle,execution_mode:executionMode},receipt,submission,risk,responseStyle,executionMode,projectId:requestedProjectId,businessId:requestedBusinessId,attachmentIds:attachmentCheck.ids};
 }

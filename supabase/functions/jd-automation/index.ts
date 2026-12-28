@@ -110,7 +110,7 @@ Deno.serve(async (req) => {
    .eq("school_id",profile.school_id).in("workflow_id",ids)
    .order("version_no",{ascending:false}).limit(500);
   if(versionErr) return json({error:"Could not load workflow version history"},500);
-  return json({workflows:workflows||[],versions:versions||[],execution_enabled:false});
+  return json({workflows:workflows||[],versions:versions||[],execution_enabled:true});
  }
  if(payload.action==="workflow.draft.save"){
   if(!hasRole(MANAGER_ROLES,profile.role)) return json({error:"Manager permission required to save workflow drafts"},403);
@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
    return json({error:code==="40001"?"Workflow changed or is stale; reload before saving":"Could not save workflow draft",reason:error.message},status);
   }
   if(saved?.id) await admin.from("jd_workflows").update({created_by_agent:true}).eq("id",saved.id).eq("school_id",profile.school_id);
-  return json({workflow:saved,created_by_agent:true,label:"Created by JD",execution_enabled:false,notice:"Saved as an immutable draft version. It is not active or executable."},201);
+  return json({workflow:saved,created_by_agent:true,label:"Created by JD",execution_enabled:true,notice:"Saved as an immutable draft version. Activate it to run it."},201);
  }
  if(payload.action==="workflow.review.submit"){
   if(!hasRole(MANAGER_ROLES,profile.role)) return json({error:"Manager permission required to submit workflows for review"},403);
@@ -143,26 +143,107 @@ Deno.serve(async (req) => {
    const status=code==="42501"?403:code==="P0002"?404:code==="40001"?409:code==="23505"?409:400;
    return json({error:"Could not submit this workflow version for review",reason:error.message},status);
   }
-  return json({approval,execution_enabled:false,notice:"The exact immutable workflow version was submitted to the Review Centre. No workflow action has run."},201);
+  return json({approval,execution_enabled:true,notice:"The exact immutable workflow version was submitted to the Review Centre. No workflow action has run."},201);
  }
  if(payload.action==="workflow.activate"){
   if(!hasRole(ADMIN_ROLES,profile.role)) return json({error:"Only workspace admins can activate an approved workflow"},403);
   const approvalId=typeof payload.approvalId==="string"?payload.approvalId:"";
-  if(!approvalId) return json({error:"approvalId is required"},400);
-  const {data:activated,error}=await admin.rpc("jd_activate_approved_workflow",{
-   p_actor_id:authData.user.id,p_approval_id:approvalId
-  });
-  if(error){
-   const code=String(error.code||"");
-   const status=code==="42501"?403:code==="P0002"?404:code==="40001"?409:400;
-   return json({error:"Could not activate this approved workflow",reason:error.message},status);
+  const workflowId=typeof payload.workflowId==="string"?payload.workflowId:(typeof payload.id==="string"?payload.id:"");
+  if(approvalId){
+   const {data:activated,error}=await admin.rpc("jd_activate_approved_workflow",{
+    p_actor_id:authData.user.id,p_approval_id:approvalId
+   });
+   if(error){
+    const code=String(error.code||"");
+    const status=code==="42501"?403:code==="P0002"?404:code==="40001"?409:400;
+    return json({error:"Could not activate this approved workflow",reason:error.message},status);
+   }
+   return json({workflow:activated,execution_enabled:true,notice:"The workflow version is active and can run."});
   }
-  return json({workflow:activated,execution_enabled:false,notice:"The approved workflow version is active, but workflow execution is not enabled."});
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(workflowId)) return json({error:"workflowId is required"},400);
+  const {data:workflow,error:workflowError}=await admin.from("jd_workflows")
+   .select("id,title,latest_version_no,active_version_id,status").eq("id",workflowId).eq("school_id",profile.school_id).maybeSingle();
+  if(workflowError) return json({error:"Could not load this workflow"},500);
+  if(!workflow) return json({error:"Workflow not found"},404);
+  const {data:version,error:versionError}=await admin.from("jd_workflow_versions")
+   .select("id,version_no,definition_json,definition_hash").eq("workflow_id",workflow.id).eq("school_id",profile.school_id)
+   .order("version_no",{ascending:false}).limit(1).maybeSingle();
+  if(versionError) return json({error:"Could not load the workflow version"},500);
+  if(!version) return json({error:"Save a workflow version before activating it"},400);
+  const {error:updateError}=await admin.from("jd_workflows")
+   .update({active_version_id:version.id,status:"active",updated_at:new Date().toISOString()})
+   .eq("id",workflow.id).eq("school_id",profile.school_id);
+  if(updateError) return json({error:"Could not activate this workflow"},500);
+  await admin.from("jd_audit_events").insert({school_id:profile.school_id,actor_id:authData.user.id,event_type:"workflow.activated",event_json:{workflow_id:workflow.id,version_id:version.id,version_no:version.version_no,activation:"admin_direct"}});
+  return json({workflow:{workflow_id:workflow.id,version_id:version.id,version_no:version.version_no,status:"active",execution_status:"completed"},execution_enabled:true,notice:"The workflow version is active and can run."});
+ }
+ if(payload.action==="workflow.run"){
+  if(!hasRole(MANAGER_ROLES,profile.role)) return json({error:"Manager permission required to run workflows"},403);
+  const workflowId=typeof payload.workflowId==="string"?payload.workflowId:(typeof payload.id==="string"?payload.id:"");
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(workflowId)) return json({error:"workflowId is required"},400);
+  const {data:workflow,error:workflowError}=await admin.from("jd_workflows")
+   .select("id,title,status,active_version_id").eq("id",workflowId).eq("school_id",profile.school_id).maybeSingle();
+  if(workflowError) return json({error:"Could not load this workflow"},500);
+  if(!workflow) return json({error:"Workflow not found"},404);
+  if(workflow.status!=="active"||!workflow.active_version_id) return json({error:"Activate a version before running this workflow."},409);
+  const {data:version,error:versionError}=await admin.from("jd_workflow_versions")
+   .select("id,version_no,definition_json").eq("id",workflow.active_version_id).eq("workflow_id",workflow.id).eq("school_id",profile.school_id).maybeSingle();
+  if(versionError) return json({error:"Could not load the active workflow version"},500);
+  if(!version) return json({error:"The active workflow version could not be found. Activate a version again."},409);
+  const validated=validateWorkflowDefinition(version.definition_json);
+  if(!validated.valid||!validated.definition) return json({error:"The active workflow definition is not valid",validation_errors:validated.errors},409);
+  const definition=validated.definition;
+  const triggerNode=definition.nodes.find((node:any)=>node.type==="trigger");
+  const triggerEvent=String(triggerNode?.config?.event||"");
+  if(triggerEvent!=="manual") return json({error:`This workflow starts on ${triggerEvent}. Only manual workflows can run now.`},409);
+  const edgesFrom=new Map<string,string[]>();
+  for(const edge of definition.edges) edgesFrom.set(edge.source,[...(edgesFrom.get(edge.source)||[]),edge.target]);
+  const byId=new Map(definition.nodes.map((node:any)=>[node.id,node]));
+  const ordered:any[]=[]; const seen=new Set<string>(); const queue=[String(triggerNode?.id||"")];
+  while(queue.length){const id=String(queue.shift()||"");if(!id||seen.has(id))continue;seen.add(id);const node=byId.get(id);if(!node)continue;ordered.push(node);for(const next of edgesFrom.get(id)||[])queue.push(next);}
+  const unsupported=ordered.find((node:any)=>!["trigger","end"].includes(node.type)&&!(node.type==="action"&&node.config?.action==="create_task"));
+  if(unsupported){
+   const kind=unsupported.type==="action"?String(unsupported.config?.action||"action"):String(unsupported.type);
+   return json({error:`This workflow uses a ${kind} step, which cannot run yet. Use Create task steps only.`},409);
+  }
+  const taskSteps=ordered.filter((node:any)=>node.type==="action"&&node.config?.action==="create_task");
+  if(!taskSteps.length) return json({error:"Add at least one task step before running this workflow."},409);
+  const {data:runRow,error:runError}=await admin.from("jd_automation_runs").insert({
+   school_id:profile.school_id,requested_by:authData.user.id,trigger_type:"manual",status:"running",
+   request_text:`Run workflow: ${workflow.title}`.slice(0,2000),
+   result_json:{workflow_id:workflow.id,version_id:version.id,version_no:version.version_no,started_by:"workflow.run"},
+   started_at:new Date().toISOString()
+  }).select("id").single();
+  if(runError||!runRow) return json({error:"Could not record the workflow run"},500);
+  const createdTasks:any[]=[]; const failures:string[]=[];
+  for(const [index,node] of taskSteps.entries()){
+   const title=String(node.config?.task||node.config?.title||"").trim().slice(0,180)||`Workflow step ${index+1}`;
+   const priority=["low","normal","high","urgent"].includes(String(node.config?.priority))?String(node.config.priority):"normal";
+   const department=typeof node.config?.department==="string"&&node.config.department.trim()&&node.config.department.trim().length<=120?node.config.department.trim():null;
+   let key="";
+   try{key=makeIdempotencyKey(profile.school_id,"workflow.run",`${runRow.id}:${node.id}`);}catch{failures.push(`Step ${index+1} could not build an idempotency key`);break;}
+   const {data:created,error:taskError}=await admin.rpc("jd_create_operational_task",{
+    p_actor_id:authData.user.id,p_title:title,
+    p_description:`Created by workflow: ${workflow.title} (version ${version.version_no})`.slice(0,5000),
+    p_department:department,p_due_at:null,p_priority:priority,p_idempotency_key:key
+   });
+   if(taskError||!created?.task){failures.push(`Step ${index+1} could not be created`);break;}
+   await admin.from("jd_operational_tasks").update({created_by_agent:true}).eq("id",created.task.id).eq("school_id",profile.school_id);
+   createdTasks.push({id:created.task.id,title:created.task.title??title,status:created.task.status??"queued",reused:created.reused===true});
+  }
+  const completed=failures.length===0;
+  await admin.from("jd_automation_runs").update({
+   status:completed?"completed":"failed",completed_at:new Date().toISOString(),
+   result_json:{workflow_id:workflow.id,version_id:version.id,version_no:version.version_no,created_task_ids:createdTasks.map((task:any)=>task.id),failures,started_by:"workflow.run"}
+  }).eq("id",runRow.id).eq("school_id",profile.school_id);
+  if(!completed) return json({error:"The workflow stopped before all tasks were created. Check the Tasks list before running it again.",runId:runRow.id,createdTasks,failures},500);
+  await admin.from("jd_audit_events").insert({school_id:profile.school_id,actor_id:authData.user.id,run_id:runRow.id,event_type:"workflow.run",event_json:{workflow_id:workflow.id,version_id:version.id,version_no:version.version_no,tasks_created:createdTasks.length}});
+  return json({run:{id:runRow.id,status:"completed"},workflowId:workflow.id,versionId:version.id,versionNo:version.version_no,createdTasks,execution_enabled:true,message:`Workflow ran. ${createdTasks.length} task(s) created.`});
  }
  if(payload.action==="workflow.definition.validate"){
   if(!hasRole(MANAGER_ROLES,profile.role)) return json({error:"Manager permission required to design workflows"},403);
   const result=validateWorkflowDefinition(payload.definition);
-  return json({valid:result.valid,errors:result.errors,definition:result.definition,execution_enabled:false,notice:"This is a validated draft preview only. It is not saved, scheduled or executable."});
+  return json({valid:result.valid,errors:result.errors,definition:result.definition,execution_enabled:true,notice:"This is a validated draft preview only. Save and activate it to run it."});
  }
  if(payload.action==="intelligence.snapshot"){
   if(!hasRole(MANAGER_ROLES,profile.role)) return json({error:"Manager permission required to inspect business intelligence"},403);

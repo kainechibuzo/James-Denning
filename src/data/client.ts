@@ -795,6 +795,19 @@ export function liveInvoke(workspaceId: string | null): Invoke {
         versionId: payload.versionId,
       };
     }
+    if (op === "workflowActivate") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        workflowId: payload.id ?? payload.workflowId,
+        ...(payload.approvalId ? { approvalId: payload.approvalId } : {}),
+      };
+    }
+    if (op === "workflowRun") {
+      body = {
+        action: c.action, ...(workspaceId ? { school_id: workspaceId } : {}),
+        workflowId: payload.id ?? payload.workflowId,
+      };
+    }
     if (op === "scheduleSave") {
       // Real operations.schedule.create reads payload.schedule {title, frequency, localTime, timezone, weekdays, ...}.
       const assignee = typeof payload.assignee === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.assignee) ? payload.assignee : null;

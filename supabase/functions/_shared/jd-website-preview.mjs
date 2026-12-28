@@ -7,9 +7,15 @@ const WEBSITE_CREATE_REQUEST = new RegExp(
 );
 const WEBSITE_HOW_TO_REQUEST = /^\s*(?:how\s+(?:do|can|should)\s+i|how\s+to|steps?\s+to|explain\s+how|teach\s+me\s+how|i\s+(?:want|need)\s+to\s+(?:know|learn)\s+how)\b/i;
 
-export function websiteTurnGuidance(message, { canPreview = true } = {}) {
+export function websiteTurnGuidance(message, { canPreview = true, editing = false } = {}) {
   const text = String(message || "").trim();
-  if (!canPreview || !text || text.startsWith("[") || WEBSITE_HOW_TO_REQUEST.test(text) || !WEBSITE_CREATE_REQUEST.test(text)) return null;
+  if (!canPreview || !text || text.startsWith("[")) return null;
+  if (editing) return {
+    kind: "website",
+    force: "create_website_preview",
+    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website editor update). WEBSITE EDITOR UPDATE. The user supplied the current website HTML in the JD WEBSITE EDITOR block. Apply only the requested change, preserve the rest of the markup, styles, text and structure, and return the complete updated HTML document with create_website_preview using the same title. Do not ask questions.",
+  };
+  if (WEBSITE_HOW_TO_REQUEST.test(text) || !WEBSITE_CREATE_REQUEST.test(text)) return null;
   return {
     kind: "website",
     force: "create_website_preview",

@@ -34,7 +34,7 @@ export const OPS = {
   // Operations
   overview: a("operations.overview", false, "jd-admin"), tasks: b("operations.task.list"), taskCreate: b("operations.task.create", true),
   taskTransition: b("operations.task.transition", true), taskAssign: b("operations.task.auto_assign", true), taskAssignExplicit: b("operations.task.assign", true),
-  workflows: b("workflow.draft.list"), workflowSave: b("workflow.draft.save", true), workflowSubmit: b("workflow.review.submit", true), workflowActivate: b("workflow.activate", true),
+  workflows: b("workflow.draft.list"), workflowSave: b("workflow.draft.save", true), workflowSubmit: b("workflow.review.submit", true), workflowActivate: b("workflow.activate", true), workflowRun: b("workflow.run", true),
   schedules: b("operations.schedule.list"), scheduleSave: b("operations.schedule.create", true), scheduleToggle: b("operations.schedule.toggle", true),
   execRuns: b("execution.monitor.list"), execRetry: b("execution.job.retry", true),
   blueprint: b("organisation.blueprints.list"), blueprintSubmit: a("organisation.blueprint.submit", true),

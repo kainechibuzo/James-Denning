@@ -849,7 +849,7 @@ const tools: ToolSpec[] = [
   },
   {
     name: "create_website_preview",
-    description: "Create a self-contained, responsive HTML/CSS website frontend preview for the user to view, edit live and download in chat. Supply a short title and complete HTML/CSS in html (maximum 32,000 characters). Use the current conversation's product details. Do not include scripts, forms, external resources, or claims of real results. This creates an isolated preview only; it does not publish or host a live website, provision a backend, or connect services.",
+    description: "Create or update a self-contained, responsive HTML/CSS website frontend preview for the user to view, edit live and download in chat. Supply a short title and complete HTML/CSS in html (maximum 32,000 characters). When the user asks to change code from the website editor, the current HTML is supplied in the JD WEBSITE EDITOR block: apply only the requested change and return the complete updated HTML document with the same title. Use the current conversation's product details. Do not include scripts, forms, external resources, or claims of real results. This creates an isolated preview only; it does not publish or host a live website, provision a backend, or connect services.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
@@ -2986,6 +2986,7 @@ export function summariseToolEvidence(result: Record<string, unknown>) {
 
 export async function runAgent(input: {
   message: string;
+  websiteEditor?: { title: string; html: string } | null;
   history: Array<{ role: string; content: string }>;
   context: AgentContext;
   apiKey: string;
@@ -3072,6 +3073,7 @@ export async function runAgent(input: {
   // forced again: its earlier calls are already in the conversation.
   const websiteGuidance = linkedSpecialistRole ? null : websiteTurnGuidance(input.message, {
     canPreview: available.some((tool) => tool.name === "create_website_preview"),
+    editing: Boolean(input.websiteEditor?.html),
   });
   const launchGuidance = linkedSpecialistRole || websiteGuidance ? null : launchTurnGuidance(input.message, {
     canBuild: available.some((tool) => tool.name === "launch_business"),
@@ -3161,12 +3163,15 @@ export async function runAgent(input: {
   ].join("\n");
 
   const restored = input.resumeState?.version === 1 ? input.resumeState : null;
+  const editorContext = input.websiteEditor && typeof input.websiteEditor.html === "string"
+    ? `[JD WEBSITE EDITOR]\nTitle: ${String(input.websiteEditor.title || "Website").slice(0, 100)}\nCurrent HTML:\n${input.websiteEditor.html}\n[/JD WEBSITE EDITOR]\n\nRequested change: ${input.message}`
+    : input.message;
   const conversationInput = restored?.conversationInput || [
     ...input.history
       .filter((item) => item.role === "assistant" || item.role === "user")
       .slice(-20)
       .map((item) => ({ role: item.role, content: String(item.content || "").slice(0, 12000) })),
-    { role: "user", content: input.message },
+    { role: "user", content: editorContext },
   ];
 
   const tokenUsage = restored?.tokenUsage || emptyUsage();

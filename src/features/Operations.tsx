@@ -161,29 +161,33 @@ function Workflows() {
   const q = useQuery("workflows");
   const act = useAction();
   const [edit, setEdit] = useState<any>();
-  const [activate, setActivate] = useState<any>();
   const save = async (op: "workflowSave" | "workflowSubmit", p: object, m: string) => { const r = await act.run(op, p, m); if (r) await q.reload(); return r; };
-  const problems = (w: any) => [!w.name?.trim() && "Name is required", w.steps.split("\n").filter((s: string) => s.trim()).length < 2 && "Add at least two steps"].filter(Boolean);
+  const runAction = async (op: "workflowActivate" | "workflowRun", w: any, m: string) => { if (await act.run(op, { id: w.id }, m)) await q.reload(); };
+  const problems = (w: any) => [!w.name?.trim() && "Name is required", w.steps.split("\n").filter((s: string) => s.trim()).length < 2 && "Add at least two task steps"].filter(Boolean);
   return (
     <>
-      <Notice tone="warn">Workflow execution is disabled. You can draft, version, submit for review and activate an approved version.</Notice>
+      <Notice tone="info">Workflows can run now. Activate a version, then press Run. Each task step creates an operational task.</Notice>
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
       <div className="flex justify-end"><Button variant="primary" icon={Plus} onClick={() => setEdit({ name: "", steps: "" })}>New workflow</Button></div>
       <Load q={q}>{(d: any) => d.items.map((w: any) => (
         <Card key={w.id} title={`${w.name} · v${w.version}`} actions={<Status value={w.status} />}>
           <ol className="flex flex-wrap items-center gap-2 text-sm">{w.steps.map((s: string, i: number) => <li key={i} className="rounded-xl border border-line px-3 py-1.5"><span className="mr-2 font-mono text-[10px] text-muted">{i + 1}</span>{s}</li>)}</ol>
-          <div className="mt-3 flex gap-2"><Button size="sm" onClick={() => setEdit({ ...w, steps: w.steps.join("\n") })}>Edit as new version</Button><Button size="sm" disabled={w.status === "needs_review"} onClick={() => save("workflowSubmit", { id: w.id, versionId: w.versionId }, "Submitted for review")}>Submit for review</Button><Button size="sm" onClick={() => setActivate(w)}>Activate</Button></div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setEdit({ ...w, steps: w.steps.join("\n") })}>Edit as new version</Button>
+            <Button size="sm" disabled={w.status === "needs_review"} onClick={() => save("workflowSubmit", { id: w.id, versionId: w.versionId }, "Submitted for review")}>Submit for review</Button>
+            <Button size="sm" disabled={act.busy || w.status === "active"} onClick={() => runAction("workflowActivate", w, "Workflow activated")}>Activate</Button>
+            <Button size="sm" variant="primary" disabled={act.busy || w.status !== "active"} onClick={() => runAction("workflowRun", w, "Workflow ran")}>Run</Button>
+          </div>
         </Card>
       ))}</Load>
       {edit && (
         <Modal title={edit.id ? "New version" : "New workflow"} onClose={() => setEdit(undefined)}>
           <Field label="Name"><input className="field" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-          <Field label="Steps, one per line"><textarea className="field" rows={6} value={edit.steps} onChange={(e) => setEdit({ ...edit, steps: e.target.value })} /></Field>
+          <Field label="Task steps, one per line"><textarea className="field" rows={6} value={edit.steps} onChange={(e) => setEdit({ ...edit, steps: e.target.value })} /></Field>
           {problems(edit).map((p) => <p key={String(p)} className="text-xs text-bad">{p}</p>)}
           <Button variant="primary" busy={act.busy} disabled={!!problems(edit).length} onClick={async () => { if (await save("workflowSave", { id: edit.id ?? null, name: edit.name, steps: edit.steps.split("\n").filter((s: string) => s.trim()) }, "Version saved")) setEdit(undefined); }}>Save version</Button>
         </Modal>
       )}
-      {activate && <Modal title="Activate version" onClose={() => setActivate(undefined)}><Form submitLabel="Activate" busy={act.busy} fields={[{ name: "approvalId", label: "Approval id", required: true, hint: "Issued when a reviewer approves this version." }]} onSubmit={async (v) => { if (await act.run("workflowActivate", { id: activate.id, version: activate.version, ...v }, "Activated")) { setActivate(undefined); void q.reload(); } }} /></Modal>}
     </>
   );
 }

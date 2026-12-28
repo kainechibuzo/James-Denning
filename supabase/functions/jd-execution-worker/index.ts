@@ -312,6 +312,9 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       run: (onUsagePhase: ((phase: "active" | "external_wait") => Promise<void>) | undefined) => runAgent({
       onUsagePhase,
       message: run.request_text,
+      websiteEditor: run.result_json?.website_editor && typeof run.result_json.website_editor === "object" && typeof run.result_json.website_editor.html === "string"
+        ? { title: String(run.result_json.website_editor.title || "Website").slice(0, 100), html: String(run.result_json.website_editor.html).slice(0, 32000) }
+        : undefined,
       responseStyle: ["concise","balanced","detailed"].includes(run.result_json?.response_style) ? run.result_json.response_style : "balanced",
       executionMode: ["ask","plan","execute"].includes(run.result_json?.execution_mode) ? run.result_json.execution_mode : "execute",
       businessContext: businessContext || undefined,
