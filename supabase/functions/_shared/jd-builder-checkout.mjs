@@ -50,14 +50,16 @@ export function isSafeReference(reference) {
  * - An existing active subscription is extended from the later of its current
  *   paid-through date and the verified payment time, so remaining paid time is
  *   never reset.
- * - An expired, cancelled, trialing-but-ended or missing subscription starts
- *   at the verified payment time.
+ * - A subscription still on its free trial starts when the trial ends, so the
+ *   customer keeps the gifted trial days.
+ * - An expired, cancelled, trial-ended or missing subscription starts at the
+ *   verified payment time.
  *
  * Mirrors `jd_billing_finalize_payment`; the RPC remains the authority and this
  * copy exists so the UI can preview the expiry date and the tests can assert
  * the arithmetic independently of a database.
  */
-export function computePurchasedPeriod({ currentPeriodEnd = null, status = null, paidAt, periodMonths }) {
+export function computePurchasedPeriod({ currentPeriodEnd = null, status = null, paidAt, periodMonths, trialEndsAt = null }) {
   const months = Number(periodMonths);
   if (!Number.isInteger(months) || months <= 0) {
     throw new BuilderCheckoutError("invalid_period_months", "The plan duration is not valid");
@@ -66,14 +68,17 @@ export function computePurchasedPeriod({ currentPeriodEnd = null, status = null,
   if (Number.isNaN(paidDate.getTime())) {
     throw new BuilderCheckoutError("invalid_paid_at", "The verified payment time is not valid");
   }
+  const trialEnd = trialEndsAt ? new Date(trialEndsAt) : null;
+  const trialRemaining = status === "trialing" && trialEnd && !Number.isNaN(trialEnd.getTime()) && trialEnd > paidDate;
   const extendable = ["active", "past_due"].includes(status);
   const endDate = currentPeriodEnd ? new Date(currentPeriodEnd) : null;
   const hasRemaining = extendable && endDate && !Number.isNaN(endDate.getTime()) && endDate > paidDate;
-  const start = hasRemaining ? endDate : paidDate;
+  const start = trialRemaining ? trialEnd : hasRemaining ? endDate : paidDate;
   return {
     periodStart: start.toISOString(),
     periodEnd: addMonths(start, months).toISOString(),
     extended: Boolean(hasRemaining),
+    deferred: Boolean(trialRemaining),
     periodMonths: months,
   };
 }
@@ -245,23 +250,20 @@ export function planForPayment(payment) {
 }
 
 /**
- * Decide whether a workspace may open a new Builder checkout.
- * Trials must finish first so the customer never pays for time already gifted.
+ * A workspace may open a Builder checkout at any time, including during its
+ * free trial. Finalisation defers a trial-time purchase to the end of the
+ * trial so the customer never pays for time already gifted.
  */
 export function checkoutEligibility({ subscription, now = new Date() }) {
-  if (!subscription) return { allowed: true, code: null, status: 200, message: null, extra: {} };
-  const trialEndsAt = subscription.trial_ends_at ? new Date(subscription.trial_ends_at) : null;
-  const trialRunning = Boolean(subscription.status === "trialing" && trialEndsAt && trialEndsAt > now);
-  if (trialRunning) {
-    return {
-      allowed: false,
-      code: "billing_trial_active",
-      status: 409,
-      message: "Your free trial is still active",
-      extra: { trial_ends_at: subscription.trial_ends_at },
-    };
-  }
-  return { allowed: true, code: null, status: 200, message: null, extra: {} };
+  const trialEndsAt = subscription?.trial_ends_at ? new Date(subscription.trial_ends_at) : null;
+  const trialRunning = Boolean(subscription?.status === "trialing" && trialEndsAt && trialEndsAt > now);
+  return {
+    allowed: true,
+    code: null,
+    status: 200,
+    message: null,
+    extra: trialRunning ? { trial_ends_at: subscription.trial_ends_at } : {},
+  };
 }
 
 /**

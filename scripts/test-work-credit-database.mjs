@@ -19,6 +19,7 @@ const MIGRATIONS = [
   "supabase/migrations/20261213120000_jd_work_credit_ledger.sql",
   "supabase/migrations/20261213140000_jd_work_credit_rate_limit.sql",
   "supabase/migrations/20261228180000_jd_work_credit_trial_allowance.sql",
+  "supabase/migrations/20261228200000_jd_billing_trial_deferred_start.sql",
 ];
 
 async function run(fn) {
@@ -196,6 +197,44 @@ test("a 3-day trial grants 20 included rounds for its trial window, once", async
   assert.equal(Number(state.included_remaining), 20);
   await run(() => db.query("update public.jd_billing_subscriptions set status='trialing' where school_id=$1", [school]));
   assert.equal((await one("select count(*)::int as n from jd_work_credit_allowances where school_id=$1", [school])).n, 1);
+});
+
+test("a plan bought during a trial starts when the trial ends and its credits do not overlap", async () => {
+  const school = id(60);
+  const started = new Date(Date.now() - 60_000);
+  const ends = new Date(Date.now() + 2 * 86_400_000);
+  await db.query("insert into schools values ($1)", [school]);
+  await run(() => db.query(
+    `insert into public.jd_billing_subscriptions
+       (school_id,provider,plan_key,status,currency,amount_minor,trial_started_at,trial_ends_at)
+     values ($1,'paystack','platform_monthly_v1','trialing','USD',1900,$2,$3)`,
+    [school, started, ends],
+  ));
+  await run(() => db.query(
+    `insert into public.jd_billing_payments
+       (school_id,provider,provider_reference,request_id,amount_minor,currency,status,plan_key,period_months,purpose)
+     values ($1,'paystack','JDBTRIAL12M',$2,9990000,'NGN','pending','builder_12m',12,'plan')`,
+    [school, req()],
+  ));
+  const paidAt = new Date();
+  const result = (await one(
+    `select public.jd_billing_finalize_payment($1::uuid,$2::text,$3::bigint,$4::text,$5::timestamptz,$6::text,$7::uuid,$8::uuid) as result`,
+    [school, "JDBTRIAL12M", 9990000, "NGN", paidAt.toISOString(), null, owner, null],
+  )).result;
+  assert.equal(result.verified, true);
+  assert.equal(new Date(result.period_start).toISOString(), ends.toISOString());
+  const expectedEnd = new Date(ends);
+  expectedEnd.setUTCMonth(expectedEnd.getUTCMonth() + 12);
+  assert.equal(new Date(result.period_end).toISOString(), expectedEnd.toISOString());
+  const allowances = await raw(
+    "select granted, period_start, period_end, payment_id from jd_work_credit_allowances where school_id=$1 order by period_start",
+    [school],
+  );
+  assert.equal(allowances.length, 13, "trial allowance plus twelve paid monthly allowances");
+  assert.equal(allowances[0].granted, 20);
+  assert.equal(new Date(allowances[0].period_end).toISOString(), ends.toISOString());
+  assert.ok(allowances[1].payment_id, "paid allowances are tied to the payment");
+  assert.equal(new Date(allowances[1].period_start).toISOString(), ends.toISOString());
 });
 
 test("the charging-on migration turns work-credit charging on and leaves it on", async () => {

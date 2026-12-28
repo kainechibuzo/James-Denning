@@ -81,6 +81,7 @@ test("billing controls use their corresponding server state", async () => {
   const page = await readFile(new URL("../src/features/Billing.tsx", import.meta.url), "utf8");
   const client = await readFile(new URL("../src/data/client.ts", import.meta.url), "utf8");
   assert.match(page, /!d\.trialStarted/);
+  assert.doesNotMatch(page, /disabled=\{d\.trialActive/);
   assert.match(page, /d\.workCreditCheckoutAvailable === false/);
   assert.match(page, /d\.checkoutAvailable === false/);
   assert.match(client, /credits: availableWorkCredits\(hiring\.work_credit\) \?\? hiring\.credits \?\? "—"/);

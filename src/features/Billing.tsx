@@ -46,7 +46,8 @@ export function Billing() {
             <Stat label="Work credits" value={d.credits} sub="1 per delivered specialist round" />
             <Stat label="Rounds delivered" value={usage.data?.rounds ?? "—"} sub={`${cloud.data?.items.length ?? "—"} businesses in workspace`} />
           </div>
-          {!d.trialStarted && <Notice tone="ok" title="3-day free trial" action={<Button size="sm" variant="dark" onClick={() => setTrial(true)}>Start trial</Button>}>Starts only when you choose. Checkout is unavailable while it runs.</Notice>}
+          {!d.trialStarted && <Notice tone="ok" title="3-day free trial" action={<Button size="sm" variant="dark" onClick={() => setTrial(true)}>Start trial</Button>}>Starts only when you choose. Plans bought during the trial begin when it ends.</Notice>}
+          {d.trialActive && <Notice tone="info">You are on the trial until {when(d.trial.endsAt)}. Work-credit top-ups are available now; a plan you buy now starts when the trial ends.</Notice>}
           {d.checkoutAvailable === false && <Notice tone="warn">Checkout is currently unavailable from the server.</Notice>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {PLANS.map((p) => (
@@ -54,12 +55,12 @@ export function Billing() {
                 <p className="font-mono text-[11px] uppercase text-muted">Builder · {p.months} month{p.months > 1 && "s"}</p>
                 <p className="mt-2 font-display text-4xl">{naira(p.price)}</p>
                 <p className="mt-1 flex-1 text-sm text-muted">{p.rounds} specialist rounds</p>
-                <Button className="mt-4" variant={p.months === 12 ? "primary" : "secondary"} disabled={d.trialActive || d.checkoutAvailable === false || act.busy || act.uncertain} onClick={() => buy(p.key)}>Buy {p.months}-month</Button>
+                <Button className="mt-4" variant={p.months === 12 ? "primary" : "secondary"} disabled={d.checkoutAvailable === false || act.busy || act.uncertain} onClick={() => buy(p.key)}>Buy {p.months}-month</Button>
               </div>
             ))}
           </div>
           <Card title="Top up work credits" hint="Pacing limits: 2 per hour, 4 per day. Approvals hold one credit; only delivered reports are charged.">
-            <div className="flex flex-wrap gap-2">{PACKS.map((p) => <Button key={p.key} disabled={d.trialActive || d.workCreditCheckoutAvailable === false || act.busy} onClick={() => buy(p.key)}>{p.rounds} rounds · {naira(p.price)}</Button>)}</div>
+            <div className="flex flex-wrap gap-2">{PACKS.map((p) => <Button key={p.key} disabled={d.workCreditCheckoutAvailable === false || act.busy} onClick={() => buy(p.key)}>{p.rounds} rounds · {naira(p.price)}</Button>)}</div>
             {d.policy && <p className="mt-3 text-xs text-muted">{d.policy}</p>}
           </Card>
           <h2 className="pt-2 font-display text-2xl">Invoices and payments</h2>
