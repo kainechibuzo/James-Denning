@@ -39,6 +39,8 @@ test("store, app and edit requests get the full build contract", () => {
   assert.match(store.instruction, /localStorage/);
   assert.match(store.instruction, /signInAdmin/);
   assert.match(store.instruction, /Never collect card or bank details/);
+  assert.match(store.instruction, /NEVER ask clarifying questions/);
+  assert.match(store.instruction, /sensible assumption/);
   const app = websiteTurnGuidance("Build a booking app for my salon");
   assert.equal(app?.kind, "app");
   assert.match(app.instruction, /APP CONTRACT/);
@@ -46,6 +48,7 @@ test("store, app and edit requests get the full build contract", () => {
   assert.equal(website?.kind, "website");
   assert.match(website.instruction, /WEBSITE BUILD TURN/);
   assert.match(website.instruction, /index\.html, styles\.css and app\.js/);
+  assert.match(website.instruction, /NEVER ask clarifying questions/);
   for (const prompt of ["store my files safely", "fix store hours", "How do I build a website?", "The website is not working"]) {
     assert.equal(websiteTurnGuidance(prompt), null, prompt);
   }
