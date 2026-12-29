@@ -246,8 +246,9 @@ Deno.serve(async (req: Request) => {
     const tcfg = tables.find((t: any) => String(t?.key || "").toLowerCase() === tableKey);
     if (!tcfg) return json({ ok: false, error: "unknown_table" }, 400);
     const op = String(b.op || "list").toLowerCase();
+    const accessOp = op === "add" ? "create" : op === "remove" ? "delete" : op;
     const readLike = op === "list" || op === "get";
-    const scope = appTableAccess(tcfg, readLike ? "read" : op);
+    const scope = appTableAccess(tcfg, readLike ? "read" : accessOp);
     const user = await appSession(site, b);
 
     if (scope === "none") return json({ ok: false, error: "This action is not available." }, 403);
