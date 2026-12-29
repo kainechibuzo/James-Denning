@@ -867,7 +867,7 @@ const tools: ToolSpec[] = [
   },
   {
     name: "create_site_project",
-    description: "Create or update a multi-file website or codebase project for this business. The owner sees it in the Code editor, can edit the files, preview it, publish a website to a James-Denning web address and export the code as a ZIP. Put every text file in files (any language: html, css, js, ts, jsx, tsx, json, md, py, sql, yml, sh, svg, xml and so on). For a website always include index.html (the page), styles.css (all styles) and app.js (interactions); for other codebases include README.md and the real source files. Write real, custom, finished work for this exact business, never lorem ipsum, placeholder brands or generic template text. A website should include a contact or sign-up form with <form data-jd-form> and named inputs so messages save to JD Cloud. Also pass notes: 2 to 5 short notes (title and body) in plain words that explain the codebase to the owner: what each file does, how the parts fit, how to change common things and how the form saves leads. Never write code in the chat reply. Pass site_id and the complete files list to update an existing project.",
+    description: "Create or update a multi-file website or codebase project for this business. The owner sees it in the Code editor, can edit the files, preview it, publish a website to a James-Denning web address and export the code as a ZIP. Put every text file in files (any language: html, css, js, ts, jsx, tsx, json, md, py, sql, yml, sh, svg, xml and so on). For a website always include index.html (the page), styles.css (all styles) and app.js (interactions); for other codebases include README.md and the real source files. Write real, custom, finished work for this exact business, never lorem ipsum, placeholder brands or generic template text. A website should include a contact or sign-up form with <form data-jd-form> and named inputs so messages save to JD Cloud. Also pass notes: 2 to 5 short notes (title and body) in plain words that explain the codebase to the owner: what each file does, how the parts fit, how to change common things and how the form saves leads. Never write code in the chat reply. To update an existing project, pass site_id and only the files you add or change: files you leave out stay as they are. For a large website, call create_site_project more than once: first index.html, styles.css and app.js, then the extra pages with site_id. Pass notes again only when the notes change.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
@@ -890,11 +890,17 @@ const tools: ToolSpec[] = [
       const siteId = typeof args.site_id === "string" && /^[0-9a-f-]{36}$/i.test(args.site_id) ? args.site_id : null;
       const now = new Date().toISOString();
       if (siteId) {
-        const { data: existing } = await ctx.admin.from("jd_sites").select("id,slug,title").eq("id", siteId).eq("school_id", ctx.schoolId).maybeSingle();
+        const { data: existing } = await ctx.admin.from("jd_sites").select("id,slug,title,files").eq("id", siteId).eq("school_id", ctx.schoolId).maybeSingle();
         if (existing) {
-          const { error } = await ctx.admin.from("jd_sites").update({ title, files: checked.files, ...(args.notes !== undefined ? { notes } : {}), updated_at: now }).eq("id", siteId).eq("school_id", ctx.schoolId);
+          // Files sent in this call replace the same path; other saved files stay.
+          const previous = Array.isArray(existing.files) ? existing.files.filter((f: any) => f && typeof f.path === "string") : [];
+          const incoming = new Map(checked.files.map((f: any) => [f.path.toLowerCase(), f]));
+          const merged = [...previous.filter((f: any) => !incoming.has(f.path.toLowerCase())), ...checked.files];
+          const finalFiles = cleanSiteFiles(merged);
+          if (finalFiles.error) throw new Error(finalFiles.error);
+          const { error } = await ctx.admin.from("jd_sites").update({ title, files: finalFiles.files, ...(args.notes !== undefined ? { notes } : {}), updated_at: now }).eq("id", siteId).eq("school_id", ctx.schoolId);
           if (error) throw new Error("Could not save the website project");
-          return { created: false, updated: true, type: "site_project", id: String(existing.id), title, slug: existing.slug, files: checked.files.map((f: any) => f.path), notes: notes.length, published: false, note: "Project updated. The owner can preview, publish or export it in the Code editor." };
+          return { created: false, updated: true, type: "site_project", id: String(existing.id), title, slug: existing.slug, files: finalFiles.files.map((f: any) => f.path), notes: notes.length, published: false, note: "Project updated. The owner can preview, publish or export it in the Code editor." };
         }
       }
       let businessId: string | null = null;
@@ -3307,7 +3313,7 @@ export async function runAgent(input: {
     ]),
     "Your visible answer is for a non-technical business owner. Use everyday words. Do not output source code, code fences, raw JSON, database names, tool names, function names, variable names, saved-note keys, UUIDs, SQL, API routes, HTTP codes or stack traces. Never expose internal execution labels. If something fails, say what the user needs to know and what happens next in plain language. Explain approvals as simple decisions and clearly distinguish proposed, approved and completed work.",
     "Be useful first: lead with the deliverable or the direct answer, then add only the context that matters. Mention what you checked, and any remaining blockers, briefly and after the answer.",
-    "For websites, landing pages, web apps and code projects, use create_site_project with complete multi-file code (index.html, styles.css, app.js and any extra files) and use publish_site_project when the user asks to publish or go live. Never paste HTML, CSS, JavaScript or code in a chat reply: say briefly what the site has and that it is ready in the Code editor. Users only see code in the Code editor when they choose to open it.",
+    "For websites, landing pages, web apps and code projects, use create_site_project with multi-file code (index.html, styles.css, app.js and any extra files) and use publish_site_project when the user asks to publish or go live. Keep each create_site_project call small: build index.html, styles.css and app.js first, then add extra pages in a second call with site_id (only the new files). Never paste HTML, CSS, JavaScript or code in a chat reply: say briefly what the site has and that it is ready in the Code editor. Users only see code in the Code editor when they choose to open it.",
     "When a reply is a JSON envelope (choice, form or connector prompt), return ONLY the JSON object and nothing else. Never add a Recommended next steps section, Markdown or other text around an envelope reply; its options are the next steps.",
     RESPONSE_INSTRUCTIONS,
   ].join("\n");
@@ -3322,7 +3328,7 @@ export async function runAgent(input: {
       if (latestSite && Array.isArray(latestSite.files) && latestSite.files.length) {
         const files = latestSite.files.map((f: any) => ({ path: String(f?.path || ""), content: String(f?.content || "").slice(0, 90000) }));
         const total = files.reduce((n: number, f: any) => n + f.content.length, 0);
-        if (total <= 170000) editorContext += `\n\n[JD WEBSITE PROJECT]\nsite_id: ${latestSite.id}\ntitle: ${latestSite.title}\nslug: ${latestSite.slug}\nfiles: ${JSON.stringify(files)}\n[/JD WEBSITE PROJECT]\n\nTo change this website, call create_site_project with site_id "${latestSite.id}", the same title, and the complete updated files list. Keep everything the user did not ask to change.`;
+        if (total <= 170000) editorContext += `\n\n[JD WEBSITE PROJECT]\nsite_id: ${latestSite.id}\ntitle: ${latestSite.title}\nslug: ${latestSite.slug}\nfiles: ${JSON.stringify(files)}\n[/JD WEBSITE PROJECT]\n\nTo change this website, call create_site_project with site_id "${latestSite.id}", the same title, and only the files you add or change. Files you leave out stay as they are. For a large website, create it in more than one call: first index.html, styles.css and app.js, then extra pages with site_id.`;
       }
     } catch { /* website project context is optional */ }
   }

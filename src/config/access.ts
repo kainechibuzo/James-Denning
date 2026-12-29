@@ -39,7 +39,7 @@ export type RouteId =
   | "jd-chat" | "jd-operations" | "jd-skills" | "billing" | "hiring" | "mail-logs"
   | "notifications" | "permissions" | "settings" | "admin-tools" | "audit-log"
   | "admin-dashboard" | "org-create" | "org-create-details" | "businesses"
-  | "specialists" | "organization" | "projects" | "chats";
+  | "specialists" | "organization" | "projects" | "chats" | "team";
 
 type Can = (key: string) => boolean;
 
@@ -63,6 +63,7 @@ export function routeAllowed(id: RouteId, role: Role, can: Can): boolean {
     case "org-create-details": return full;
     case "specialists":
     case "organization": return full || can("page:jd-chat");
+    case "team": return true;
     case "businesses":
     case "projects":
     case "chats": return core && (full || can("page:jd-chat") || can("page:jd-operations"));

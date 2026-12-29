@@ -12,6 +12,12 @@ const ahead = (mins: number) => ago(-mins);
 let n = 100;
 const run = Math.random().toString(36).slice(2, 7); // unique per page load, so saved drafts never match new records
 const id = (p: string) => `${p}_${run}_${++n}`;
+const teamPreview = {
+  messages: [] as { id: string; authorId: string; authorName: string; body: string; at?: string; mine: boolean }[],
+  memos: [{ id: "memo_p1", title: "Welcome memo", body: "Keep supplier prices and daily decisions here.", authorName: "You", updatedAt: ago(120) }] as { id: string; title: string; body: string; authorName: string; updatedAt?: string }[],
+  invites: [] as { id: string; email: string; role: string; status: string; createdAt?: string }[],
+  key: null as { provider: string; masked: string; model: string; baseUrl: string; updatedAt?: string } | null,
+};
 const find = <T extends { id: string }>(list: T[], key: string) => {
   const x = list.find((i) => i.id === key);
   if (!x) throw new Error("Record not found.");
@@ -297,6 +303,21 @@ export function createPreviewInvoke(): Invoke {
     blueprintSubmit: () => { log("organisation.blueprint.submit", "blueprint", { status: "needs_review" }); return { status: "needs_review" }; },
     intelligence: () => ({ findings: [{ title: "One blocked finance task is holding the pilot reconciliation", basis: "Task queue" }, { title: "Outreach plan is waiting on its daily cap", basis: "Specialist runs" }] }),
     capabilities: () => ({ items: [{ name: "Task management", status: "active" }, { name: "Recurring schedules", status: "active" }, { name: "Workflow execution", status: "blocked", note: "Disabled by policy" }] }),
+    teamGet: () => ({ ok: true, canManage: true, you: { id: "me", name: "You", role: "owner" },
+      members: [{ id: "me", name: "You", email: "you@example.com", role: "owner", isYou: true }],
+      messages: teamPreview.messages, memos: teamPreview.memos, invites: teamPreview.invites, key: teamPreview.key }),
+    teamMessage: (p) => { const m = { id: id("tm"), authorId: "me", authorName: "You", body: String(p.body || ""), at: ago(0), mine: true }; teamPreview.messages.push(m); return { ok: true, message: m }; },
+    teamMemoSave: (p) => {
+      const ex = teamPreview.memos.find((x) => x.id === p.id);
+      const memo = { id: ex ? ex.id : id("memo"), title: String(p.title || "Memo"), body: String(p.body || ""), authorName: "You", updatedAt: ago(0) };
+      if (ex) Object.assign(ex, memo); else teamPreview.memos.unshift(memo);
+      return { ok: true, memo };
+    },
+    teamMemoDelete: (p) => { teamPreview.memos = teamPreview.memos.filter((x) => x.id !== p.id); return { ok: true }; },
+    teamInvite: (p) => { const inv = { id: id("inv"), email: String(p.email || ""), role: String(p.role || "staff"), status: "sent", createdAt: ago(0) }; teamPreview.invites.unshift(inv); return { ok: true, invite: inv, message: `Invite saved for ${inv.email} in the design preview. Nothing was emailed.` }; },
+    teamInviteCancel: (p) => { teamPreview.invites = teamPreview.invites.filter((x) => x.id !== p.id); return { ok: true }; },
+    teamKeySave: (p) => { const k = String(p.apiKey || ""); teamPreview.key = { provider: String(p.provider || "openrouter"), masked: `••••••••${k.slice(-4)}`, model: String(p.model || ""), baseUrl: String(p.baseUrl || ""), updatedAt: ago(0) }; return { ok: true, key: teamPreview.key }; },
+    teamKeyDelete: () => { teamPreview.key = null; return { ok: true }; },
     siteGet: () => ({ ok: true, site: null }),
     siteSave: (p) => ({ ok: true, site: { id: "preview-site", title: String(p.title || "My Website"), slug: "my-website", status: "draft", url: null, files: p.files ?? [] } }),
     sitePublish: () => ({ ok: false, error: "Publishing is off in the design preview. Sign in to publish." }),

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useApp, useAction, useQuery } from "../data/context";
 import { routeAllowed, type Role, type RouteId } from "../config/access";
 import { Button, Empty, Form, IconButton, Modal, when } from "../ui/kit";
@@ -18,6 +18,7 @@ const VIEWS: Record<RouteId, React.ComponentType> = {
   businesses: named(() => import("../features/Businesses"), "Businesses"),
   specialists: named(() => import("../features/Specialists"), "Specialists"),
   organization: named(() => import("../features/Organization"), "Organization"),
+  team: named(() => import("../features/Team"), "Team"),
   "jd-operations": named(() => import("../features/Operations"), "Operations"),
   "jd-skills": named(() => import("../features/Skills"), "Skills"),
   billing: named(() => import("../features/Billing"), "Billing"),
@@ -35,7 +36,7 @@ const VIEWS: Record<RouteId, React.ComponentType> = {
 
 type Item = [RouteId, string, LucideIcon];
 export const NAV: [string, Item[]][] = [
-  ["Work", [["jd-chat", "JD Assistant", MessageSquare], ["chats", "Conversations", MessagesSquare], ["projects", "Projects", FolderKanban], ["businesses", "Businesses", Building2], ["specialists", "Specialists", Users], ["organization", "Organization", Building2], ["jd-operations", "Operations", Activity]]],
+  ["Work", [["jd-chat", "JD Assistant", MessageSquare], ["chats", "Conversations", MessagesSquare], ["projects", "Projects", FolderKanban], ["businesses", "Businesses", Building2], ["specialists", "Specialists", Users], ["team", "Team room", NotebookPen], ["organization", "Organization", Building2], ["jd-operations", "Operations", Activity]]],
   ["Administration", [["admin-dashboard", "Overview", Gauge], ["hiring", "Hiring", BriefcaseBusiness], ["jd-skills", "Skills", Puzzle], ["mail-logs", "Email logs", Mail], ["notifications", "Notifications", SlidersHorizontal], ["permissions", "Permissions", KeyRound], ["audit-log", "Audit trail", ScrollText], ["admin-tools", "Admin tools", Wrench]]],
   ["Workspace", [["billing", "Billing", CreditCard], ["settings", "Settings", Settings]]],
 ];
