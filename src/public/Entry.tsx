@@ -32,6 +32,57 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
   const [stage, setStage] = useState(0);
   const stages = ["proposed", "saved", "approved", "executing", "completed", "verified"];
   useEffect(() => { const t = setInterval(() => setStage((s) => (s + 1) % 6), 1800); return () => clearInterval(t); }, []);
+
+  // Inject JSON-LD structured data for SEO (CSP-compliant: added via JS, not inline HTML)
+  useEffect(() => {
+    const ld = [
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "JAMES-DENNING",
+        "url": "https://james-denning.com.ng/",
+        "logo": "https://james-denning.com.ng/jd-mark.svg",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "customer service",
+          "availableLanguage": ["en"],
+        },
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "JAMES-DENNING",
+        "url": "https://james-denning.com.ng/",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://james-denning.com.ng/?search={search_term}",
+          "query-input": "required name=search_term",
+        },
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "JAMES-DENNING",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "offers": {
+          "@type": "Offer",
+          "price": "9900",
+          "priceCurrency": "NGN",
+          "availability": "https://schema.org/InStock",
+        },
+      },
+    ];
+    ld.forEach((data) => {
+      const el = document.createElement("script");
+      el.type = "application/ld+json";
+      el.textContent = JSON.stringify(data);
+      document.head.appendChild(el);
+    });
+    return () => {
+      document.querySelectorAll('script[type="application/ld+json"]').forEach((el) => el.remove());
+    };
+  }, []);
   const captions = [
     "JD drafts a plan from your records. Nothing has happened yet.",
     "You keep it. It is now on file, still not running.",

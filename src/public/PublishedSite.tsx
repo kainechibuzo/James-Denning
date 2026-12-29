@@ -5,6 +5,38 @@
 import { useEffect, useRef, useState } from "react";
 import type { Invoke } from "../data/client";
 
+function setSeoMeta({ title, description, canonical }: { title: string; description: string; canonical?: string }) {
+  document.title = title;
+  const setMeta = (name: string, content: string) => {
+    let el = document.querySelector(`meta[name="${name}"]`);
+    if (!el) { el = document.createElement("meta"); el.setAttribute("name", name); document.head.appendChild(el); }
+    el.setAttribute("content", content);
+  };
+  const setOg = (property: string, content: string) => {
+    let el = document.querySelector(`meta[property="${property}"]`);
+    if (!el) { el = document.createElement("meta"); el.setAttribute("property", property); document.head.appendChild(el); }
+    el.setAttribute("content", content);
+  };
+  setMeta("description", description);
+  setOg("og:title", title);
+  setOg("og:description", description);
+  setOg("og:type", "website");
+  setOg("og:url", canonical || window.location.href);
+  setOg("og:site_name", "JAMES-DENNING");
+  setOg("og:image", "https://james-denning.com.ng/icon-512.png");
+  const twCard = document.querySelector('meta[name="twitter:card"]') || (() => { const el = document.createElement("meta"); el.setAttribute("name", "twitter:card"); document.head.appendChild(el); return el; })();
+  twCard.setAttribute("content", "summary_large_image");
+  const twTitle = document.querySelector('meta[name="twitter:title"]') || (() => { const el = document.createElement("meta"); el.setAttribute("name", "twitter:title"); document.head.appendChild(el); return el; })();
+  twTitle.setAttribute("content", title);
+  const twDesc = document.querySelector('meta[name="twitter:description"]') || (() => { const el = document.createElement("meta"); el.setAttribute("name", "twitter:description"); document.head.appendChild(el); return el; })();
+  twDesc.setAttribute("content", description);
+  if (canonical) {
+    let link = document.querySelector('link[rel="canonical"]');
+    if (!link) { link = document.createElement("link"); link.setAttribute("rel", "canonical"); document.head.appendChild(link); }
+    link.setAttribute("href", canonical);
+  }
+}
+
 const pageFromUrl = () => {
   try { return new URLSearchParams(window.location.search).get("page") || "index.html"; } catch { return "index.html"; }
 };
@@ -13,6 +45,15 @@ export function PublishedSite({ slug, invoke }: { slug: string; invoke: Invoke }
   const [page, setPage] = useState(pageFromUrl);
   const [state, setState] = useState<{ status: "loading" | "ready" | "missing"; title?: string; html?: string; key?: string }>({ status: "loading" });
   const frameRef = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    const canonical = `https://james-denning.com.ng/sites/${slug}`;
+    setSeoMeta({
+      title: `${slug} · JAMES-DENNING`,
+      description: `Published site for ${slug} on JAMES-DENNING.`,
+      canonical,
+    });
+  }, [slug]);
 
   useEffect(() => {
     const storageKey = (key: string) => `jd-app:${slug}:${key}`;
@@ -60,6 +101,11 @@ export function PublishedSite({ slug, invoke }: { slug: string; invoke: Invoke }
       if (stopped) return;
       const site = r?.site;
       if (site && typeof site.html === "string" && site.html) {
+        setSeoMeta({
+          title: String(site.title || slug) + ` · JAMES-DENNING`,
+          description: `Published site for ${slug} on JAMES-DENNING.`,
+          canonical: `https://james-denning.com.ng/sites/${slug}`,
+        });
         setState({ status: "ready", title: String(site.title || "Website"), html: site.html, key: `${page}:${site.html.length}` });
         document.title = `${site.title || "Website"} · JAMES-DENNING`;
       } else setState({ status: "missing" });

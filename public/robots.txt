@@ -1,5 +1,11 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /oauth
+Disallow: /sites/*/admin
+Disallow: /_next/
+Disallow: /api/
+Allow: /sites/
+Allow: /apply/
 
 Sitemap: https://james-denning.com.ng/sitemap.xml

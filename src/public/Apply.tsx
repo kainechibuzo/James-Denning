@@ -5,11 +5,53 @@ import type { Invoke } from "../data/client";
 import { Button, Card, Form, Load, Notice, Status, UncertainBanner, when } from "../ui/kit";
 import { Mark } from "./Entry";
 
+function setSeoMeta({ title, description, canonical, ogType = "website" }: { title: string; description: string; canonical?: string; ogType?: string }) {
+  document.title = title;
+  const setMeta = (name: string, content: string) => {
+    let el = document.querySelector(`meta[name="${name}"]`);
+    if (!el) { el = document.createElement("meta"); el.setAttribute("name", name); document.head.appendChild(el); }
+    el.setAttribute("content", content);
+  };
+  const setOg = (property: string, content: string) => {
+    let el = document.querySelector(`meta[property="${property}"]`);
+    if (!el) { el = document.createElement("meta"); el.setAttribute("property", property); document.head.appendChild(el); }
+    el.setAttribute("content", content);
+  };
+  setMeta("description", description);
+  setOg("og:title", title);
+  setOg("og:description", description);
+  setOg("og:type", ogType);
+  setOg("og:url", canonical || window.location.href);
+  setOg("og:site_name", "JAMES-DENNING");
+  setOg("og:image", "https://james-denning.com.ng/icon-512.png");
+  const twCard = document.querySelector('meta[name="twitter:card"]') || (() => { const el = document.createElement("meta"); el.setAttribute("name", "twitter:card"); document.head.appendChild(el); return el; })();
+  twCard.setAttribute("content", "summary_large_image");
+  const twTitle = document.querySelector('meta[name="twitter:title"]') || (() => { const el = document.createElement("meta"); el.setAttribute("name", "twitter:title"); document.head.appendChild(el); return el; })();
+  twTitle.setAttribute("content", title);
+  const twDesc = document.querySelector('meta[name="twitter:description"]') || (() => { const el = document.createElement("meta"); el.setAttribute("name", "twitter:description"); document.head.appendChild(el); return el; })();
+  twDesc.setAttribute("content", description);
+  if (canonical) {
+    let link = document.querySelector('link[rel="canonical"]');
+    if (!link) { link = document.createElement("link"); link.setAttribute("rel", "canonical"); document.head.appendChild(link); }
+    link.setAttribute("href", canonical);
+  }
+}
+
 export function ApplyPage({ slug, invoke, preview, onHome }: { slug: string; invoke: Invoke; preview: boolean; onHome: () => void }) {
   const q = useLoad(invoke, "publicRole", { slug });
   const act = useActionWith(invoke);
   const [token, setToken] = useState(() => new URLSearchParams(location.search).get("token") ?? "");
   const [emailLink, setEmailLink] = useState<string>();
+
+  useEffect(() => {
+    const canonical = `https://james-denning.com.ng/apply/${slug}`;
+    setSeoMeta({
+      title: `Job Application · ${slug} · JAMES-DENNING`,
+      description: `Apply for a role at ${slug} on JAMES-DENNING. Submit your application and track its progress.`,
+      canonical,
+    });
+  }, [slug]);
+
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-2xl space-y-4 px-5 py-8">
