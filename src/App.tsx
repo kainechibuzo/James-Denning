@@ -59,7 +59,20 @@ async function loadSession(): Promise<Session | null> {
   return { preview: false, role, grants, workspace, workspaces, user: { id: u.user.id, name: profile.full_name || u.user.email || "Account", email: u.user.email ?? "" } };
 }
 
-const routeFromPath = (): RouteId => (location.pathname === "/admin" ? "admin-dashboard" : new URLSearchParams(location.search).get("billing") === "paystack" ? "billing" : "jd-chat");
+const routeFromPath = (): { route: RouteId; params: Record<string, any> } => {
+  const search = new URLSearchParams(location.search);
+  const conversationId = search.get("conversationId") || undefined;
+  const prompt = search.get("prompt") || undefined;
+  const websiteEditor = search.get("websiteEditor") || undefined;
+  const executionMode = search.get("executionMode") || undefined;
+  const params: Record<string, any> = {};
+  if (conversationId) params.conversationId = conversationId;
+  if (prompt) params.prompt = prompt;
+  if (websiteEditor) params.websiteEditor = websiteEditor;
+  if (executionMode) params.executionMode = executionMode;
+  const route = location.pathname === "/admin" ? "admin-dashboard" : search.get("billing") === "paystack" ? "billing" : "jd-chat";
+  return { route, params };
+};
 
 export default function App() {
   const [path, setPath] = useState(location.pathname);
@@ -69,7 +82,8 @@ export default function App() {
   const [authView, setAuthView] = useState<"signin" | "signup" | "reset" | null>(location.pathname === "/admin" ? "signin" : null);
   const [needsProfile, setNeedsProfile] = useState<{ userId: string; email: string } | null>(null);
   const [recovery, setRecovery] = useState(() => new URLSearchParams(location.hash.slice(1)).get("type") === "recovery");
-  const [nav, setNav] = useState<NavState>({ route: routeFromPath(), params: {} });
+  const { route: initialRoute, params: initialParams } = routeFromPath();
+  const [nav, setNav] = useState<NavState>({ route: initialRoute, params: initialParams });
   const [toasts, setToasts] = useState<{ id: number; message: string; tone: string }[]>([]);
   const toastId = useRef(0);
 
@@ -80,7 +94,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const pop = () => { setPath(location.pathname); setNav({ route: routeFromPath(), params: {} }); };
+    const pop = () => { const { route, params } = routeFromPath(); setPath(location.pathname); setNav({ route, params }); };
     addEventListener("popstate", pop);
     return () => removeEventListener("popstate", pop);
   }, []);
@@ -126,8 +140,20 @@ export default function App() {
   const navigate = useCallback((url: string) => { history.pushState({}, "", url); setPath(new URL(url, location.href).pathname); }, []);
   const go = useCallback((route: RouteId, params: Record<string, any> = {}) => {
     const url = route === "admin-dashboard" ? "/admin" : "/";
-    if (location.pathname !== url || location.search) history.pushState({}, "", url);
-    setPath(url);
+    const search = new URLSearchParams(location.search);
+    // Persist conversation-scoped params in the URL so a page refresh
+    // does not lose the active conversation.
+    if (params.conversationId) search.set("conversationId", params.conversationId);
+    else search.delete("conversationId");
+    if (params.prompt) search.set("prompt", params.prompt);
+    else search.delete("prompt");
+    if (params.websiteEditor) search.set("websiteEditor", params.websiteEditor);
+    else search.delete("websiteEditor");
+    if (params.executionMode) search.set("executionMode", params.executionMode);
+    else search.delete("executionMode");
+    const newUrl = url + (search.toString() ? "?" + search.toString() : "");
+    if (location.href !== newUrl) history.pushState({}, "", newUrl);
+    setPath(newUrl);
     setNav({ route, params });
     document.querySelector("main")?.scrollTo(0, 0);
   }, []);
