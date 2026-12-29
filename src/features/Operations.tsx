@@ -142,12 +142,15 @@ function Runs() {
       <div className="flex justify-end"><Button icon={RefreshCw} onClick={q.reload}>Refresh</Button></div>
       <Load q={q}>{(d: any) => (
         <Table empty="No runs recorded" head={["Run", "Status", "Attempts", "Started"]} rows={d.items.map((r: any) => ({
-          key: r.id, cells: [r.title, <Status key="s" value={r.status} />, r.attempts, when(r.createdAt)],
+          key: r.id, cells: [r.title, <Status key="s" value={r.status} />, r.attempts ? [r.attempts, r.maxAttempts].filter(Boolean).join("/") : "—", when(r.createdAt)],
           detail: (
             <div className="space-y-2">
               <ol className="list-decimal pl-5 text-sm">{r.steps?.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>
               {role !== "manager" && r.status === "failed" && <Button size="sm" onClick={() => setRetry(r)}>Review retry</Button>}
               {["queued", "running", "retry_wait"].includes(r.status) && <Button size="sm" variant="danger" onClick={async () => { if (await act.run("jobCancel", { jobId: r.id }, "Cancellation requested")) void q.reload(); }}>Cancel</Button>}
+              {/* Identifiers stay hidden by default, but an operator needs the
+                  recorded reference to correlate a run with the audit log. */}
+              <details className="text-xs text-muted"><summary className="cursor-pointer">Diagnostic record reference</summary><code className="break-all font-mono">{r.id}</code></details>
             </div>
           ),
         }))} />

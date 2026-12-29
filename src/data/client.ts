@@ -18,6 +18,17 @@ export type Payload = Record<string, any>;
 export type Invoke = (op: Op, payload?: Payload) => Promise<any>;
 
 /**
+ * Steps carry the model's own tool name — the worker stores
+ * `String(event.name || "unknown")` — so the key is free-form and grows with
+ * the registry. Render it as words rather than an identifier, and never infer
+ * an outcome from it.
+ */
+const humanTool = (key: unknown) => {
+  const raw = String(key ?? "").trim();
+  return raw ? raw.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Workspace step";
+};
+
+/**
  * Edge functions return snake_case rows; the screens read the camelCase
  * shapes shown in preview.ts. Normalise the ops whose real response shape is
  * confirmed against supabase/functions. Unknown ops pass through untouched.
@@ -62,7 +73,17 @@ function normalizeLive(op: Op, data: any): any {
     case "jobStatus": {
       // Real: { job: {...}, run, steps, assistantMessage }
       const status = data.job?.status ?? data.run?.status ?? data.status;
-      return { ...data, status, activity: (data.steps ?? []).map((s: any) => s.error_message ? `${s.tool_key} — ${s.error_message}` : s.tool_key) };
+      // Step error_message is the worker's raw String(event.error) truncated to
+      // 240 chars, so it can carry provider bodies or stack fragments. Say the
+      // step failed and point at diagnostics; the curated copy already reached
+      // the message row as p_safe_error_message.
+      return {
+        ...data,
+        status,
+        activity: (data.steps ?? []).map((s: any) =>
+          s.error_message ? `${humanTool(s.tool_key)} — failed; the recorded detail is in diagnostics` : humanTool(s.tool_key)
+        ),
+      };
     }
     case "cloudDecide": {
       // Real actions are cloud.plan.approve / cloud.plan.decline / cloud.plan.cancel.
@@ -108,17 +129,28 @@ function normalizeLive(op: Op, data: any): any {
       return entity ? { ...data, ...camelizeRow(entity), id: entity.id } : data;
     }
     case "execRuns": {
-      // Real execution.monitor.list: { runs, jobs, steps } — steps carry tool_key per run.
+      // Real execution.monitor.list: { runs, jobs, steps } — steps carry tool_key
+      // per run, and the attempt figures live on the job rows, not the run.
       const runs = Array.isArray(data.runs) ? data.runs : data.items;
       if (!Array.isArray(runs)) return { ...data, items: [] };
       const steps = Array.isArray(data.steps) ? data.steps : [];
+      const jobs = Array.isArray(data.jobs) ? data.jobs : [];
       return {
         ...data,
-        items: runs.map((r: any) => ({
-          ...camelizeRow(r),
-          title: r.request_text ?? r.title ?? "JD run",
-          steps: steps.filter((s: any) => s.run_id === r.id).map((s: any) => s.tool_key ?? s.toolKey),
-        })),
+        items: runs.map((r: any) => {
+          const own = jobs.filter((j: any) => j.run_id === r.id);
+          const attempt = own.reduce((m: number, j: any) => Math.max(m, Number(j.attempt_count ?? j.attemptCount ?? 0) || 0), 0);
+          const ceiling = own.reduce((m: number, j: any) => Math.max(m, Number(j.max_attempts ?? j.maxAttempts ?? 0) || 0), 0);
+          return {
+            ...camelizeRow(r),
+            title: r.request_text ?? r.title ?? "JD run",
+            // Only report a figure the server actually recorded; a blank cell is
+            // honest, an invented 0 implies the run was never attempted.
+            attempts: attempt || undefined,
+            maxAttempts: ceiling || undefined,
+            steps: steps.filter((s: any) => s.run_id === r.id).map((s: any) => humanTool(s.tool_key ?? s.toolKey)),
+          };
+        }),
       };
     }
     case "workforce": {
