@@ -112,6 +112,7 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
           <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Pricing</p>
           <h2 className="mt-2 max-w-xl font-display text-4xl leading-tight">Prepaid. No card kept. Nothing renews itself.</h2>
           <p className="mt-3 max-w-xl text-muted">Every Builder plan includes 20 specialist rounds per month, billed once in Naira through Paystack. Start with a 3-day trial — no payment taken.</p>
+          <p className="mt-2 max-w-xl text-muted">Specialist work is metered per active hour at your workspace's rate — <strong className="font-medium text-ink">₦1,500 / active hour</strong> by default. A round is 30 minutes, so the quote covers the time that will actually run, and you approve it before anything starts.</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {PLANS.map(([period, price, rounds], i) => (
               <div key={period} className={`rounded-2xl border bg-surface p-6 ${i === 1 ? "border-ink shadow-[6px_6px_0_var(--ink)]" : "border-line"}`}>

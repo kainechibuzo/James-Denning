@@ -61,12 +61,20 @@ test("production CSP is narrowed to sources the app actually uses", () => {
 });
 
 test("public positioning matches the approved-work operating-system story and NGN billing", () => {
-  const landing = read("src/pages/public-landing.jsx");
+  // Commit 141d81a3 replaced src/pages/public-landing.jsx with the Landing
+  // surface in src/public/Entry.tsx. The story and the currency rules carry
+  // over unchanged; the rates are asserted against what the server enforces.
+  const landing = read("src/public/Entry.tsx");
   assert.doesNotMatch(landing, /AI-powered operations assistant/);
   assert.doesNotMatch(landing, /\$[134](?:\s*\/|\s*–|\b)/);
-  assert.match(landing, /approved, trackable work/);
-  assert.match(landing, /NGN 1,500 \/ active hr/);
-  assert.match(landing, /NGN 6,000 \/ active hour/);
+  assert.match(landing, /approves the exact action/);
+  assert.match(landing, /Nothing runs without a signature\./);
+  // jd_agentic_naira_pricing sets agentic_rate_minor_per_hour to 150000 kobo,
+  // so 1,500 Naira per active hour is the default the server will quote. The
+  // old page also advertised a 6,000 blended team rate; nothing in
+  // supabase/functions computes it, so it is not asserted here.
+  assert.match(landing, /₦1,500 \/ active hour/);
+  assert.match(landing, /Naira through Paystack/);
 });
 
 test("research capability prompts answer from the registry without claiming a specialist ran", () => {
