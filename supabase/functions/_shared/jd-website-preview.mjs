@@ -1,28 +1,11 @@
 import { hasModelControlTokens, stripModelControlTokens } from "./jd-model-text.mjs";
+import { websiteTurnGuidanceFor } from "./jd-website-prompt.mjs";
 
 export const WEBSITE_PREVIEW_HTML_LIMIT = 32000;
 
-const WEBSITE_TARGET = "(?:website|web\\s*site|site|landing\\s+page|home\\s?page|web\\s+app|homepage|storefront|front[- ]?end)";
-const WEBSITE_CREATE_REQUEST = new RegExp(
-  `\\b(?:make|build|create|design|generate|develop|code|write|need|want|redesign|rebuild|change|update|edit|improve|fix|remake|add)\\b[^.?!\\n]{0,100}\\b${WEBSITE_TARGET}\\b`,
-  "i",
-);
-const WEBSITE_HOW_TO_REQUEST = /^\\s*(?:how\\s+(?:do|can|should)\\s+i|how\\s+to|steps?\\s+to|explain\\s+how|teach\\s+me\\s+how|i\\s+(?:want|need)\\s+to\\s+(?:know|learn)\\s+how)\\b/i;
-
-export function websiteTurnGuidance(message, { canPreview = true, editing = false } = {}) {
-  const text = String(message || "").trim();
-  if (!canPreview || !text || text.startsWith("[")) return null;
-  if (editing) return {
-    kind: "website",
-    force: "create_website_preview",
-    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website editor update). WEBSITE EDITOR UPDATE. The user supplied the current website HTML in the JD WEBSITE EDITOR block. Apply only the requested change, preserve the rest of the markup, styles, text and structure, and return the complete updated HTML document with create_website_preview using the same title. Put the HTML only in the create_website_preview tool call. Never write, quote, dump or describe HTML or CSS code in the chat reply; reply with one short sentence about what changed. Do not ask questions.",
-  };
-  if (WEBSITE_HOW_TO_REQUEST.test(text) || !WEBSITE_CREATE_REQUEST.test(text)) return null;
-  return {
-    kind: "website",
-    force: "create_site_project",
-    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website project, no specialist). WEBSITE PROJECT BUILD. Build a real, custom, finished website for the business described in this conversation with create_site_project now. Use the business's real name, offer, prices, location and voice from the conversation and workspace; make sensible assumptions and label them; never use lorem ipsum, placeholder brands, filler headings, stock template text, fake testimonials, fake statistics or fake guarantees. Structure: files index.html (semantic, accessible, responsive page with a strong hero, clear sections and a contact form using <form data-jd-form> with named inputs), styles.css (an original design system with CSS custom properties, distinctive typography, colour palette and layout, smooth hover states and entrance transitions, fully responsive from 360px up) and app.js (real interactions such as a mobile menu, tabs, pricing toggle or scroll reveal, no frameworks). Add extra pages (about.html, pricing.html) only when useful. You may also add other text files in other languages when the project needs them (for example README.md, data.json, schema.sql, script.py, app.ts, config.yml); only an HTML page gets a visual preview. To build a full app with its own database and user accounts (including a full online store), include app.json (manifest of up to 10 tables with columns, required, unique groups, statuses, and per-table access rules {read,create,update,delete} using public, auth, owner, admin or none; auth {enabled:true, minPasswordLength} for customer accounts) and use window.JDApp in app.js for data and window.JDApp.auth (signUp, signIn, signInAdmin, signOut, currentUser, isAdmin). For a store: products read public and create/update/delete admin; orders create auth, read owner (admins see all rows) and update/delete admin, with a cart and statuses such as pending, paid, shipped and cancelled; customers sign up or in at checkout and see their own orders, and the workspace owner or manager signs in with their JAMES-DENNING email and password using signInAdmin to manage products and orders. Multi-page links such as about.html become ?page=about.html inside the published app. Write finished copy, not placeholders. Also pass notes: 2 to 5 short notes (title and body) explaining the codebase to the owner in plain words: what each file does, how the parts fit together, how to change common things, and how the contact form saves leads to JD Cloud. Keep each create_site_project call small so it finishes fast: create index.html, styles.css and app.js first in ONE create_site_project call. These three files are required together for a working website. Only after that add extra pages with site_id and only the new files. Put all code ONLY in the create_site_project tool call. If a [JD WEBSITE PROJECT] block is present, pass its site_id and title and return the complete updated files list, keeping everything the user did not ask to change. Never write, quote, describe or summarise code or raw file contents in the chat reply: reply with two or three short sentences about the site and its sections. Do not ask questions.",
-  };
+/** Route website, app and store requests to the shared website playbook. */
+export function websiteTurnGuidance(message, options = {}) {
+  return websiteTurnGuidanceFor(message, options);
 }
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({

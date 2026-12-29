@@ -16,7 +16,7 @@ test("website requests select the preview flow without hijacking how-to or repai
     "Build a landing page for SEOBoost AI",
     "I need a frontend for my product",
   ]) {
-    assert.equal(websiteTurnGuidance(prompt)?.force, "create_website_preview", prompt);
+    assert.equal(websiteTurnGuidance(prompt)?.force, "create_site_project", prompt);
   }
   for (const prompt of [
     "The website is not working",
@@ -26,6 +26,56 @@ test("website requests select the preview flow without hijacking how-to or repai
   ]) {
     assert.equal(websiteTurnGuidance(prompt), null, prompt);
   }
+});
+
+test("store, app and edit requests get the full build contract", () => {
+  const store = websiteTurnGuidance("pls jd should generate the store with guardrails");
+  assert.equal(store?.force, "create_site_project");
+  assert.equal(store?.kind, "store");
+  assert.match(store.instruction, /STORE CONTRACT/);
+  assert.match(store.instruction, /app\.json MUST be included/);
+  assert.match(store.instruction, /products table/);
+  assert.match(store.instruction, /orders table/);
+  assert.match(store.instruction, /localStorage/);
+  assert.match(store.instruction, /signInAdmin/);
+  assert.match(store.instruction, /Never collect card or bank details/);
+  const app = websiteTurnGuidance("Build a booking app for my salon");
+  assert.equal(app?.kind, "app");
+  assert.match(app.instruction, /APP CONTRACT/);
+  const website = websiteTurnGuidance("Build a landing page for SEOBoost AI");
+  assert.equal(website?.kind, "website");
+  assert.match(website.instruction, /WEBSITE BUILD TURN/);
+  assert.match(website.instruction, /index\.html, styles\.css and app\.js/);
+  for (const prompt of ["store my files safely", "fix store hours", "How do I build a website?", "The website is not working"]) {
+    assert.equal(websiteTurnGuidance(prompt), null, prompt);
+  }
+  const edit = websiteTurnGuidance("Change the hero heading", { editing: true });
+  assert.equal(edit?.force, "create_website_preview");
+  assert.equal(edit?.kind, "edit");
+  assert.match(edit.instruction, /change only what the user asked/i);
+});
+
+test("website manual carries an OpenCode-quality build bar and guardrails", async () => {
+  const { WEBSITE_SYSTEM_GUIDE, isWebsiteRelatedMessage } = await import("../supabase/functions/_shared/jd-website-prompt.mjs");
+  for (const phrase of [
+    "senior product designer",
+    "TOOLS AND FILE CONTRACT",
+    "WORKFLOW: EXTRACT, PLAN, BUILD, VERIFY, FIX",
+    "Design system in styles.css",
+    "4.5:1",
+    "prefers-reduced-motion",
+    "No frameworks",
+    "Never fabricate",
+    "If a tool call returns an error",
+    "app.json",
+    "window.JDApp",
+    "localStorage",
+    "index.html, styles.css and app.js together",
+    "raw model control tokens",
+  ]) assert.ok(WEBSITE_SYSTEM_GUIDE.includes(phrase), phrase);
+  assert.equal(isWebsiteRelatedMessage("generate the store"), true);
+  assert.equal(isWebsiteRelatedMessage("update my landing page"), true);
+  assert.equal(isWebsiteRelatedMessage("fix store hours"), false);
 });
 
 test("website previews are isolated documents with scripts and external loads removed", () => {
@@ -113,9 +163,10 @@ test("JD forces the website tool and lists it as a preview capability", async ()
       baseUrl: "https://example.invalid",
     });
     const request = requests[0];
-    assert.deepEqual(request.tool_choice, { type: "function", name: "create_website_preview" });
-    assert.ok(request.tools.some((tool) => tool.name === "create_website_preview"));
-    assert.match(request.instructions, /WEBSITE PREVIEW/);
+    assert.deepEqual(request.tool_choice, { type: "function", name: "create_site_project" });
+    assert.ok(request.tools.some((tool) => tool.name === "create_site_project"));
+    assert.match(request.instructions, /WEBSITE, APP & STORE BUILD MANUAL/);
+    assert.match(request.instructions, /WEBSITE BUILD TURN/);
     assert.match(request.instructions, /What you can do in JD/);
     assert.match(request.instructions, /Website frontend previews/);
   } finally {
