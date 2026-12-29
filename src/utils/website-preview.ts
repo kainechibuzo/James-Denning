@@ -1,4 +1,16 @@
 const PREVIEW_CSP = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+const MODEL_CONTROL_TOKEN_BODY = String.raw`<\|[^<>\n]{0,120}\|>|<\/?(?:tool_call|tool_calls|tool_call_begin|tool_call_end|tool_response|thinking|analysis|h:analysis)\b(?:\s[^<>]{0,120})?>?`;
+const MODEL_CONTROL_TOKEN = new RegExp(MODEL_CONTROL_TOKEN_BODY, "gi");
+const MODEL_CONTROL_TOKEN_TEST = new RegExp(MODEL_CONTROL_TOKEN_BODY, "i");
+
+/** Raw model chat-template markers must never be shown to users. */
+export function hasModelControlTokens(value: string): boolean {
+  return MODEL_CONTROL_TOKEN_TEST.test(String(value ?? ""));
+}
+
+export function stripModelControlTokens(value: string): string {
+  return String(value ?? "").replace(MODEL_CONTROL_TOKEN, "");
+}
 
 /** Keep edited previews isolated even when the user removes the generated CSP meta tag. */
 export function hardenWebsitePreviewHtml(html: string): string {
@@ -62,19 +74,21 @@ export function loadLatestWebsite(): WebsiteDraft | null {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (!raw) return null;
     const value = JSON.parse(raw) as WebsiteDraft;
-    if (typeof value?.html === "string" && value.html.length >= 100 && typeof value?.title === "string") return value;
+    if (typeof value?.html === "string" && value.html.length >= 100 && typeof value?.title === "string"
+      && !hasModelControlTokens(value.title) && !hasModelControlTokens(value.html)) return value;
   } catch { /* storage blocked or corrupt */ }
   return null;
 }
 
 export function saveLatestWebsite(draft: WebsiteDraft) {
+  if (hasModelControlTokens(draft.title) || hasModelControlTokens(draft.html)) return;
   try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: draft.title.slice(0, 100), html: draft.html.slice(0, 32000) })); } catch { /* storage blocked */ }
   window.dispatchEvent(new CustomEvent(LATEST_WEBSITE_EVENT));
 }
 
 /** Chat text for display: JD must never show raw HTML code in chat. */
 export function hideRawHtml(text: string): string {
-  const source = String(text ?? "");
+  const source = stripModelControlTokens(String(text ?? ""));
   const cleaned = source
     .replace(/```(?:html|htm)?\s*\n(?=[\s\S]*?(?:<!doctype\s+html|<html[\s>]))[\s\S]*?```/gi, "\n\n")
     .replace(/<!doctype\s+html[\s\S]*?<\/html>/gi, "\n\n")

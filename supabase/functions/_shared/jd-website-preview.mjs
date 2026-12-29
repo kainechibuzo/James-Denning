@@ -1,3 +1,5 @@
+import { hasModelControlTokens, stripModelControlTokens } from "./jd-model-text.mjs";
+
 export const WEBSITE_PREVIEW_HTML_LIMIT = 32000;
 
 const WEBSITE_TARGET = "(?:website|web\\s*site|site|landing\\s+page|home\\s?page|web\\s+app|homepage|storefront|front[- ]?end)";
@@ -28,10 +30,13 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 }[char]));
 
 const allowedDataImage = (value) => /^data:image\/(?:png|gif|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(value);
+const REAL_HTML_TAG = /<(?:html|head|body|main|header|footer|nav|section|article|aside|div|span|h[1-6]|p|a|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|img|svg|canvas|video|audio|picture|source|style|figure|figcaption|blockquote|pre|code|strong|em|b|i|u|small|mark|br|hr|label|button|details|summary)\b/i;
 
 export function createWebsitePreview({ title, html } = {}) {
   const cleanTitle = typeof title === "string" ? title.trim().replace(/\s+/g, " ").slice(0, 100) : "";
   const source = typeof html === "string" ? html.trim() : "";
+  if (hasModelControlTokens(cleanTitle)) return { error: "The website title contained raw model control tokens." };
+  if (hasModelControlTokens(source)) return { error: "The website HTML contained raw model control tokens. Create the preview again with clean HTML." };
   if (cleanTitle.length < 2) return { error: "Give the website preview a title." };
   if (source.length < 100) return { error: "Give the website preview a complete HTML frontend." };
   if (source.length > WEBSITE_PREVIEW_HTML_LIMIT) return { error: `Keep the website preview under ${WEBSITE_PREVIEW_HTML_LIMIT} characters.` };
@@ -57,6 +62,7 @@ export function createWebsitePreview({ title, html } = {}) {
     })
     .trim();
 
+  if (!REAL_HTML_TAG.test(body)) return { error: "The website preview needs real HTML markup." };
   const visibleText = body.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "").replace(/<[^>]+>/g, "").trim();
   if (!visibleText && !/<(?:img|svg|canvas|video)\b/i.test(body)) return { error: "The website preview needs visible HTML content." };
 
@@ -103,7 +109,7 @@ export function websitePreviewFromReply(message, text) {
 
 /** Remove raw HTML code or documents from chat text. JD must never show HTML in chat. */
 export function stripWebsiteHtmlFromReply(text) {
-  const body = String(text || "");
+  const body = stripModelControlTokens(String(text || ""));
   const withoutFences = body
     .replace(/```(?:html|htm)?\s*\n[\s\S]*?```/gi, "")
     .replace(/```(?:html|htm)?\s*\n[\s\S]*?<\/html>\s*```/gi, "");

@@ -24,6 +24,7 @@ import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLi
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
 import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
 import { cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, siteSlugBase } from "./jd-sites.mjs";
+import { hasModelControlTokens } from "./jd-model-text.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
 import { OUTREACH_KIT_INSTRUCTIONS, OUTREACH_KIT_TOOL, outreachKitPrompt, validateOutreachKit } from "./jd-outreach-kit.mjs";
@@ -886,7 +887,10 @@ const tools: ToolSpec[] = [
       const checked = cleanSiteFiles(args.files);
       if (checked.error) throw new Error(checked.error);
       const title = String(args.title || "").trim().slice(0, 120) || "My Website";
-      const notes = cleanSiteNotes(args.notes).notes;
+      if (hasModelControlTokens(title)) throw new Error("The website title contained raw model control tokens.");
+      const checkedNotes = cleanSiteNotes(args.notes);
+      if (checkedNotes.error) throw new Error(checkedNotes.error);
+      const notes = checkedNotes.notes;
       const siteId = typeof args.site_id === "string" && /^[0-9a-f-]{36}$/i.test(args.site_id) ? args.site_id : null;
       const now = new Date().toISOString();
       if (siteId) {
@@ -2344,6 +2348,9 @@ export async function runAgentAssignment(input: {
         if (!args || typeof args !== "object" || Array.isArray(args)) {
           outputRecord = { ok: false, error: "Invalid tool arguments" };
           events.push({ name, status: "failed" });
+        } else if (hasModelControlTokens(args)) {
+          outputRecord = { ok: false, error: "The tool arguments contained raw model control tokens and were not executed. Retry with clean arguments." };
+          events.push({ name, status: "failed" });
         } else {
           try {
             const result = await input.executeTool(name, args);
@@ -2497,6 +2504,7 @@ export async function executeJdMcpTool(
   args: Record<string, unknown>,
   context: AgentContext,
 ): Promise<Record<string, unknown>> {
+  if (hasModelControlTokens(args)) throw new Error("The tool arguments contained raw model control tokens");
   const tool = tools.find((candidate) => candidate.name === name);
   if (!tool) throw new Error("This JD capability is not registered");
   if (!roleAllowed(context, tool.roles)) throw new Error("This JD capability is not available to your workspace role");
@@ -3493,6 +3501,9 @@ export async function runAgent(input: {
       let args: Record<string, unknown>;
       try { args = JSON.parse(call.arguments || "{}"); } catch {
         return { type: "function_call_output", call_id: call.call_id, output: JSON.stringify({ error: "Invalid tool arguments" }) };
+      }
+      if (hasModelControlTokens(args)) {
+        return { type: "function_call_output", call_id: call.call_id, output: JSON.stringify({ error: "The tool arguments contained raw model control tokens and were not executed. Retry with clean arguments." }) };
       }
       let executionStarted = false;
       let explicitToolFailure = false;

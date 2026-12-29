@@ -4,6 +4,7 @@
 // Signed-in actions: "get", "save", "publish" for the caller's workspace.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, siteSlugBase, cleanAppConfig, appConfigFromFiles } from "../_shared/jd-sites.mjs";
+import { hasModelControlTokens } from "../_shared/jd-model-text.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -221,7 +222,10 @@ Deno.serve(async (req: Request) => {
     const checked = cleanSiteFiles(b.files);
     if (checked.error) return json({ ok: false, error: checked.error }, 400);
     const title = clean(b.title, 120) || "My Website";
-    const notes = cleanSiteNotes(b.notes).notes;
+    if (hasModelControlTokens(title)) return json({ ok: false, error: "The website title contained raw model control tokens." }, 400);
+    const checkedNotes = cleanSiteNotes(b.notes);
+    if (checkedNotes.error) return json({ ok: false, error: checkedNotes.error }, 400);
+    const notes = checkedNotes.notes;
     const id = clean(b.id, 60);
     const now = new Date().toISOString();
     if (UUID.test(id)) {
