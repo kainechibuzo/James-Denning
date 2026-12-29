@@ -7,7 +7,7 @@ export const SITE_MAX_TOTAL_CHARS = 240000;
 const PATH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,80}$/;
 
 export function cleanSiteFiles(input) {
-  if (!Array.isArray(input) || !input.length) return { error: "Add at least one file (index.html)." };
+  if (!Array.isArray(input) || !input.length) return { error: "Add at least one file." };
   if (input.length > SITE_MAX_FILES) return { error: `Use at most ${SITE_MAX_FILES} files.` };
   const files = [];
   const seen = new Set();
@@ -24,7 +24,6 @@ export function cleanSiteFiles(input) {
     if (total > SITE_MAX_TOTAL_CHARS) return { error: "The website project is too large." };
     files.push({ path, content });
   }
-  if (!files.some((f) => /\.html?$/i.test(f.path))) return { error: "Add an index.html page." };
   return { files };
 }
 
@@ -75,4 +74,19 @@ export function compileSite(files, { endpoint = "", slug = "" } = {}) {
     html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${handler}</body>`) : `${html}\n${handler}`;
   }
   return html;
+}
+
+export const SITE_MAX_NOTES = 8;
+/** Short notes from JD explaining the codebase to its owner. */
+export function cleanSiteNotes(input) {
+  const list = Array.isArray(input) ? input : [];
+  const notes = [];
+  for (const raw of list.slice(0, SITE_MAX_NOTES)) {
+    const item = typeof raw === "string" ? { title: "", body: raw } : raw;
+    if (!item || typeof item !== "object") continue;
+    const title = String(item.title || "").trim().slice(0, 100);
+    const body = String(item.body || item.content || "").trim().slice(0, 2500);
+    if (body) notes.push({ title, body });
+  }
+  return { notes };
 }

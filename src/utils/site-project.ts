@@ -1,10 +1,12 @@
-/** Website projects: several small files (HTML, CSS, JS) edited in the Code
- * editor, compiled into one page for the live preview and exportable as a ZIP. */
+/** Website and code projects: several text files edited in the Code editor,
+ * compiled into one page for the live preview, and exportable as a ZIP. */
 export type SiteFile = { path: string; content: string };
-export type SiteProject = { id?: string; title: string; slug?: string; status?: string; url?: string | null; files: SiteFile[] };
+export type SiteNote = { title: string; body: string };
+export type SiteProject = { id?: string; title: string; slug?: string; status?: string; url?: string | null; files: SiteFile[]; notes?: SiteNote[] };
 
 export const STARTER_SITE: SiteProject = {
   title: "My Website",
+  notes: [{ title: "Start here", body: "This is a starter page. Ask JD in chat to build the full website for your business, or edit the files yourself. index.html is the page, styles.css holds the design and app.js holds the interactions." }],
   files: [
     { path: "index.html", content: `<!doctype html>
 <html lang="en">
@@ -50,6 +52,36 @@ button { font: inherit; background: var(--accent); color: #fff; border: 0; paddi
   ],
 };
 
+export type LanguageInfo = { id: string; label: string };
+const LANGUAGES: Array<[RegExp, LanguageInfo]> = [
+  [/\.(html?|htm)$/i, { id: "html", label: "HTML" }],
+  [/\.(css|scss|less)$/i, { id: "css", label: "CSS" }],
+  [/\.(jsx)$/i, { id: "jsx", label: "JSX" }],
+  [/\.(tsx)$/i, { id: "tsx", label: "TSX" }],
+  [/\.(ts|mts|cts)$/i, { id: "ts", label: "TypeScript" }],
+  [/\.(js|mjs|cjs)$/i, { id: "js", label: "JavaScript" }],
+  [/\.json$/i, { id: "json", label: "JSON" }],
+  [/\.(md|markdown)$/i, { id: "md", label: "Markdown" }],
+  [/\.py$/i, { id: "py", label: "Python" }],
+  [/\.sql$/i, { id: "sql", label: "SQL" }],
+  [/\.ya?ml$/i, { id: "yaml", label: "YAML" }],
+  [/\.(sh|bash|zsh)$/i, { id: "sh", label: "Shell" }],
+  [/\.(xml|svg)$/i, { id: "xml", label: "XML" }],
+  [/\.toml$/i, { id: "toml", label: "TOML" }],
+  [/\.(java|kt)$/i, { id: "java", label: "Java" }],
+  [/\.go$/i, { id: "go", label: "Go" }],
+  [/\.(rb)$/i, { id: "rb", label: "Ruby" }],
+  [/\.php$/i, { id: "php", label: "PHP" }],
+  [/\.(c|h|cpp|cc|hpp)$/i, { id: "c", label: "C/C++" }],
+  [/\.rs$/i, { id: "rs", label: "Rust" }],
+  [/\.csv$/i, { id: "csv", label: "CSV" }],
+  [/\.(txt|log|env|gitignore)$/i, { id: "txt", label: "Text" }],
+];
+export function languageFor(path: string): LanguageInfo {
+  const hit = LANGUAGES.find(([re]) => re.test(String(path || "")));
+  return hit ? hit[1] : { id: "txt", label: "Text" };
+}
+
 /** Inline styles.css and app.js into index.html, the same way the published page is built. */
 export function compileSitePreview(files: SiteFile[]): string {
   const list = Array.isArray(files) ? files : [];
@@ -58,7 +90,7 @@ export function compileSitePreview(files: SiteFile[]): string {
     return list.find((f) => f.path === clean) || list.find((f) => f.path.split("/").pop() === clean.split("/").pop()) || null;
   };
   const entry = find("index.html") || list.find((f) => /\.html?$/i.test(f.path));
-  if (!entry) return "<!doctype html><html><body><p>Add an index.html page.</p></body></html>";
+  if (!entry) return "";
   let html = entry.content;
   const used = new Set<string>();
   html = html.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi, (tag) => {
@@ -84,6 +116,35 @@ export function compileSitePreview(files: SiteFile[]): string {
   if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, (head) => `${head}${csp}`);
   if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, (tag) => `${tag}<head>${csp}</head>`);
   return `<!doctype html><html><head>${csp}</head><body>${html}</body></html>`;
+}
+
+const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Small, safe Markdown preview for README and notes files. */
+export function markdownPreview(markdown: string): string {
+  const lines = String(markdown || "").split("\n");
+  const out: string[] = [];
+  let inCode = false;
+  let inList = false;
+  const inline = (line: string) => escapeHtml(line)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+  for (const raw of lines) {
+    if (/^```/.test(raw)) { if (inList) { out.push("</ul>"); inList = false; } inCode = !inCode; out.push(inCode ? "<pre><code>" : "</code></pre>"); continue; }
+    if (inCode) { out.push(escapeHtml(raw)); continue; }
+    const heading = raw.match(/^(#{1,4})\s+(.*)$/);
+    if (heading) { if (inList) { out.push("</ul>"); inList = false; } const n = heading[1].length; out.push(`<h${n}>${inline(heading[2])}</h${n}>`); continue; }
+    const item = raw.match(/^\s*[-*]\s+(.*)$/);
+    if (item) { if (!inList) { out.push("<ul>"); inList = true; } out.push(`<li>${inline(item[1])}</li>`); continue; }
+    if (inList) { out.push("</ul>"); inList = false; }
+    if (!raw.trim()) { out.push(""); continue; }
+    out.push(`<p>${inline(raw)}</p>`);
+  }
+  if (inList) out.push("</ul>");
+  if (inCode) out.push("</code></pre>");
+  return `<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:ui-sans-serif,system-ui,sans-serif;max-width:760px;margin:0 auto;padding:28px;line-height:1.65;color:#14171a;background:#fff}h1,h2,h3{line-height:1.2}code{background:#f1efe9;padding:1px 5px;border-radius:5px;font-size:.9em}pre{background:#14171a;color:#f6f3ec;padding:14px;border-radius:10px;overflow:auto}pre code{background:none;padding:0}a{color:#c2410c}</style></head><body>${out.join("\n")}</body></html>`;
 }
 
 const CRC_TABLE = (() => {

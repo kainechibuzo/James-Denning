@@ -3,7 +3,7 @@
 // a form message from a published site in JD Cloud.
 // Signed-in actions: "get", "save", "publish" for the caller's workspace.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { cleanSiteFiles, compileSite, siteSlugBase } from "../_shared/jd-sites.mjs";
+import { cleanSiteFiles, cleanSiteNotes, compileSite, siteSlugBase } from "../_shared/jd-sites.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -41,7 +41,7 @@ async function limited(req: Request, action: string, max: number, seconds: numbe
 const siteUrl = (slug: string) => `https://james-denning.com.ng/sites/${slug}`;
 const shape = (row: any) => ({
   id: String(row.id), title: String(row.title || "My Website"), slug: String(row.slug),
-  files: Array.isArray(row.files) ? row.files : [], status: String(row.status || "draft"),
+  files: Array.isArray(row.files) ? row.files : [], notes: Array.isArray(row.notes) ? row.notes : [], status: String(row.status || "draft"),
   url: row.status === "published" ? siteUrl(String(row.slug)) : null,
   updatedAt: row.updated_at || null,
 });
@@ -100,7 +100,7 @@ Deno.serve(async (req: Request) => {
 
   if (action === "get") {
     const id = clean(b.id, 60);
-    let query = admin.from("jd_sites").select("id,title,slug,files,status,published_at,updated_at").eq("school_id", who.schoolId);
+    let query = admin.from("jd_sites").select("id,title,slug,files,notes,status,published_at,updated_at").eq("school_id", who.schoolId);
     query = UUID.test(id) ? query.eq("id", id) : query.order("updated_at", { ascending: false });
     const { data: site, error } = await query.limit(1).maybeSingle();
     if (error) return json({ ok: false, error: "Could not load the website" }, 500);
@@ -112,12 +112,13 @@ Deno.serve(async (req: Request) => {
     const checked = cleanSiteFiles(b.files);
     if (checked.error) return json({ ok: false, error: checked.error }, 400);
     const title = clean(b.title, 120) || "My Website";
+    const notes = cleanSiteNotes(b.notes).notes;
     const id = clean(b.id, 60);
     const now = new Date().toISOString();
     if (UUID.test(id)) {
       const { data: existing } = await admin.from("jd_sites").select("id,slug,status").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
       if (!existing) return json({ ok: false, error: "Website not found" }, 404);
-      const { data: saved, error } = await admin.from("jd_sites").update({ title, files: checked.files, updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,status,published_at,updated_at").single();
+      const { data: saved, error } = await admin.from("jd_sites").update({ title, files: checked.files, ...(b.notes !== undefined ? { notes } : {}), updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,published_at,updated_at").single();
       if (error || !saved) return json({ ok: false, error: "Could not save the website" }, 500);
       return json({ ok: true, site: shape(saved) });
     }
@@ -131,7 +132,7 @@ Deno.serve(async (req: Request) => {
       if (!clash) break;
       slug = `${base}-${n}`;
     }
-    const { data: created, error } = await admin.from("jd_sites").insert({ school_id: who.schoolId, business_id: businessId, title, slug, files: checked.files, status: "draft", created_by: who.id, updated_at: now }).select("id,title,slug,files,status,published_at,updated_at").single();
+    const { data: created, error } = await admin.from("jd_sites").insert({ school_id: who.schoolId, business_id: businessId, title, slug, files: checked.files, notes, status: "draft", created_by: who.id, updated_at: now }).select("id,title,slug,files,notes,status,published_at,updated_at").single();
     if (error || !created) return json({ ok: false, error: "Could not save the website" }, 500);
     return json({ ok: true, site: shape(created) });
   }
@@ -140,12 +141,12 @@ Deno.serve(async (req: Request) => {
     if (!PUBLISH_ROLES.includes(who.role)) return json({ ok: false, error: "Ask an owner or manager to publish the website." }, 403);
     const id = clean(b.id, 60);
     if (!UUID.test(id)) return json({ ok: false, error: "Save the website first." }, 400);
-    const { data: site } = await admin.from("jd_sites").select("id,title,slug,files,status").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
+    const { data: site } = await admin.from("jd_sites").select("id,title,slug,files,notes,status").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
     if (!site) return json({ ok: false, error: "Website not found" }, 404);
     const html = compileSite(site.files, { endpoint: `${url}/functions/v1/jd-site`, slug: site.slug });
     if (!html) return json({ ok: false, error: "Add an index.html page before publishing." }, 400);
     const now = new Date().toISOString();
-    const { data: updated, error } = await admin.from("jd_sites").update({ compiled_html: html, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,status,published_at,updated_at").single();
+    const { data: updated, error } = await admin.from("jd_sites").update({ compiled_html: html, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,published_at,updated_at").single();
     if (error || !updated) return json({ ok: false, error: "Could not publish the website" }, 500);
     return json({ ok: true, site: shape(updated) });
   }

@@ -23,7 +23,7 @@ import { validResearchKey } from "./jd-research-provider.mjs";
 import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLimits, cloudPlanPrice, nextCloudPlan } from "./jd-cloud-plans.mjs";
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
 import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
-import { cleanSiteFiles, compileSite, siteSlugBase } from "./jd-sites.mjs";
+import { cleanSiteFiles, cleanSiteNotes, compileSite, siteSlugBase } from "./jd-sites.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
 import { OUTREACH_KIT_INSTRUCTIONS, OUTREACH_KIT_TOOL, outreachKitPrompt, validateOutreachKit } from "./jd-outreach-kit.mjs";
@@ -867,7 +867,7 @@ const tools: ToolSpec[] = [
   },
   {
     name: "create_site_project",
-    description: "Create or update a complete multi-file website project for this business. The owner sees it live in the Code editor, can edit the files, publish it to a James-Denning web address and export the code. Put every file in files: always include index.html (the page), styles.css (all styles) and app.js (interactions); add more pages or files when useful. Write a real, custom, polished, responsive website for this exact business with finished copy: never lorem ipsum, placeholder brands or generic template text. Include a contact or sign-up form with <form data-jd-form> and named inputs so messages save to JD Cloud. Never write HTML, CSS or code in the chat reply. Pass site_id and the complete files list to update an existing project.",
+    description: "Create or update a multi-file website or codebase project for this business. The owner sees it in the Code editor, can edit the files, preview it, publish a website to a James-Denning web address and export the code as a ZIP. Put every text file in files (any language: html, css, js, ts, jsx, tsx, json, md, py, sql, yml, sh, svg, xml and so on). For a website always include index.html (the page), styles.css (all styles) and app.js (interactions); for other codebases include README.md and the real source files. Write real, custom, finished work for this exact business, never lorem ipsum, placeholder brands or generic template text. A website should include a contact or sign-up form with <form data-jd-form> and named inputs so messages save to JD Cloud. Also pass notes: 2 to 5 short notes (title and body) in plain words that explain the codebase to the owner: what each file does, how the parts fit, how to change common things and how the form saves leads. Never write code in the chat reply. Pass site_id and the complete files list to update an existing project.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
@@ -877,6 +877,7 @@ const tools: ToolSpec[] = [
         site_id: { type: "string", description: "Existing website project id to update. Leave out to create a new project." },
         title: { type: "string", minLength: 2, maxLength: 120, description: "The website or business name." },
         files: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 90 }, content: { type: "string", maxLength: 90000 } }, required: ["path", "content"], additionalProperties: false } },
+        notes: { type: "array", maxItems: 8, items: { type: "object", properties: { title: { type: "string", maxLength: 100 }, body: { type: "string", maxLength: 2500 } }, required: ["title", "body"], additionalProperties: false }, description: "Short plain-language notes explaining the codebase to its owner: what each file does, how the parts fit and how to change common things." },
       },
       required: ["title", "files"],
       additionalProperties: false,
@@ -885,14 +886,15 @@ const tools: ToolSpec[] = [
       const checked = cleanSiteFiles(args.files);
       if (checked.error) throw new Error(checked.error);
       const title = String(args.title || "").trim().slice(0, 120) || "My Website";
+      const notes = cleanSiteNotes(args.notes).notes;
       const siteId = typeof args.site_id === "string" && /^[0-9a-f-]{36}$/i.test(args.site_id) ? args.site_id : null;
       const now = new Date().toISOString();
       if (siteId) {
         const { data: existing } = await ctx.admin.from("jd_sites").select("id,slug,title").eq("id", siteId).eq("school_id", ctx.schoolId).maybeSingle();
         if (existing) {
-          const { error } = await ctx.admin.from("jd_sites").update({ title, files: checked.files, updated_at: now }).eq("id", siteId).eq("school_id", ctx.schoolId);
+          const { error } = await ctx.admin.from("jd_sites").update({ title, files: checked.files, ...(args.notes !== undefined ? { notes } : {}), updated_at: now }).eq("id", siteId).eq("school_id", ctx.schoolId);
           if (error) throw new Error("Could not save the website project");
-          return { created: false, updated: true, type: "site_project", id: String(existing.id), title, slug: existing.slug, files: checked.files.map((f: any) => f.path), published: false, note: "Project updated. The owner can preview, publish or export it in the Code editor." };
+          return { created: false, updated: true, type: "site_project", id: String(existing.id), title, slug: existing.slug, files: checked.files.map((f: any) => f.path), notes: notes.length, published: false, note: "Project updated. The owner can preview, publish or export it in the Code editor." };
         }
       }
       let businessId: string | null = null;
@@ -913,9 +915,9 @@ const tools: ToolSpec[] = [
         if (!clash) break;
         slug = `${base}-${n}`;
       }
-      const { data: created, error } = await ctx.admin.from("jd_sites").insert({ school_id: ctx.schoolId, business_id: businessId, conversation_id: ctx.conversationId ?? null, title, slug, files: checked.files, status: "draft", created_by: ctx.userId ?? null, updated_at: now }).select("id,slug").single();
+      const { data: created, error } = await ctx.admin.from("jd_sites").insert({ school_id: ctx.schoolId, business_id: businessId, conversation_id: ctx.conversationId ?? null, title, slug, files: checked.files, notes, status: "draft", created_by: ctx.userId ?? null, updated_at: now }).select("id,slug").single();
       if (error || !created) throw new Error("Could not save the website project");
-      return { created: true, type: "site_project", id: String(created.id), title, slug: created.slug, files: checked.files.map((f: any) => f.path), published: false, note: "Project saved. The owner can preview, edit, publish or export it in the Code editor." };
+      return { created: true, type: "site_project", id: String(created.id), title, slug: created.slug, files: checked.files.map((f: any) => f.path), notes: notes.length, published: false, note: "Project saved. The owner can preview, edit, publish or export it in the Code editor." };
     },
   },
   {
