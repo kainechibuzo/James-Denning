@@ -61,14 +61,43 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          REMOTE_WORKDIR="$RUNNER_TEMP/jd-production-source-before"
-          mkdir -p "$REMOTE_WORKDIR/supabase"
-          cp supabase/config.toml "$REMOTE_WORKDIR/supabase/config.toml"
-          (
-            cd "$REMOTE_WORKDIR"
-            supabase functions download --project-ref "$JD_PRODUCTION_PROJECT_REF" --use-api
-          )
-          node scripts/jd-edge-function-sync.mjs --plan --remote-dir "$REMOTE_WORKDIR/supabase/functions" > "$RUNNER_TEMP/jd-edge-plan.json"
+          # Two runs of this workflow each reported production caught up on the
+          # first download and then found jd-billing plus jd-paystack-webhook
+          # drifted on the post-deploy download of the same remote state. The
+          # skip decision must never rest on a single answer, so compare twice
+          # and deploy the union of what either comparison finds. Redeploying a
+          # function that is already current is harmless: the source is the same
+          # file the comparison just matched.
+          for attempt in 1 2; do
+            REMOTE_WORKDIR="$RUNNER_TEMP/jd-production-source-before-$attempt"
+            mkdir -p "$REMOTE_WORKDIR/supabase"
+            cp supabase/config.toml "$REMOTE_WORKDIR/supabase/config.toml"
+            (
+              cd "$REMOTE_WORKDIR"
+              supabase functions download --project-ref "$JD_PRODUCTION_PROJECT_REF" --use-api
+            )
+            node scripts/jd-edge-function-sync.mjs --plan --remote-dir "$REMOTE_WORKDIR/supabase/functions" > "$RUNNER_TEMP/jd-edge-plan-$attempt.json"
+            echo "--- comparison $attempt ---"
+            node -e 'const p=require(process.argv[1]); console.log("deploy="+JSON.stringify(p.deploy)+" upToDate="+p.upToDate.length)' "$RUNNER_TEMP/jd-edge-plan-$attempt.json"
+          done
+          node -e '
+            const fs=require("fs");
+            const [one,two,out]=process.argv.slice(1);
+            const a=JSON.parse(fs.readFileSync(one,"utf8"));
+            const b=JSON.parse(fs.readFileSync(two,"utf8"));
+            const deploy=[...new Set([...a.deploy,...b.deploy])].sort();
+            const merged={
+              ...a,
+              deploy,
+              missing:[...new Set([...a.missing,...b.missing])].sort(),
+              unverified:[...new Set([...a.unverified,...b.unverified])].sort(),
+              remoteOnly:[...new Set([...a.remoteOnly,...b.remoteOnly])].sort(),
+              upToDate:a.upToDate.filter((n)=>!deploy.includes(n)),
+              note:a.note+" This plan is the union of two independent downloads of production.",
+            };
+            fs.writeFileSync(out,JSON.stringify(merged,null,2)+String.fromCharCode(10));
+            console.log("union deploy="+JSON.stringify(deploy));
+          ' "$RUNNER_TEMP/jd-edge-plan-1.json" "$RUNNER_TEMP/jd-edge-plan-2.json" "$RUNNER_TEMP/jd-edge-plan.json"
           cat "$RUNNER_TEMP/jd-edge-plan.json"
           node -e 'const p=require(process.argv[1]); console.log("deploy_count="+p.deploy.length)' "$RUNNER_TEMP/jd-edge-plan.json" >> "$GITHUB_OUTPUT"
 
