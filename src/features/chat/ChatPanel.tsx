@@ -98,8 +98,8 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   );
 }
 
-export function ChatPanel({ conversationId, onConversation, scope = "workspace", scopeId, suggestions, initialPrompt, initialWebsiteEditor, initialMode, onOpenCodeEditor }:
-  { conversationId?: string; onConversation: (id: string) => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string; initialWebsiteEditor?: { title: string; html: string }; initialMode?: "ask" | "plan" | "execute"; onOpenCodeEditor?: () => void }) {
+export function ChatPanel({ conversationId, onConversation, onSettled, scope = "workspace", scopeId, suggestions, initialPrompt, initialWebsiteEditor, initialMode, onOpenCodeEditor, onOpenSiteProject }:
+  { conversationId?: string; onConversation: (id: string) => void; onSettled?: () => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string; initialWebsiteEditor?: { title: string; html: string }; initialMode?: "ask" | "plan" | "execute"; onOpenCodeEditor?: () => void; onOpenSiteProject?: (id: string) => void }) {
   const { invoke, preview, go, role } = useApp();
   const act = useAction();
   const [messages, setMessages] = useState<any[]>([]);
@@ -181,6 +181,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
           const streamingMessage = r.assistantMessage?.content_json?.streaming === true;
           const partial = streamingMessage ? visibleStreamText(r.assistantMessage?.content) : "";
           if (terminal && convo.current) await load(convo.current);
+          if (terminal) onSettled?.();
           if (stopped) return;
           setJobs((j) => ({
             ...j,
@@ -197,7 +198,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
     };
     timer = setTimeout(poll, 300);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [activeKey, invoke, load]);
+  }, [activeKey, invoke, load, onSettled]);
 
   // Map persisted automation steps into tool events so launch-card payloads
   // (toolOutput) can be recovered for messages saved before toolOutput was
@@ -427,7 +428,7 @@ export function ChatPanel({ conversationId, onConversation, scope = "workspace",
                       const savedEvents = m.content_json?.toolEvents || [];
                       const mergedEvents = jobId && recovered[jobId] ? mergeToolEvents(savedEvents, recovered[jobId]) : savedEvents;
                       return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onEditWebsite={(title, instruction, html) => enqueue(`Update the website code: ${instruction}`, { executionMode: "execute", websiteEditor: { title, html } })}
-                      onWebsiteResult={(title, html) => saveLatestWebsite({ title, html })} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
+                      onWebsiteResult={(title, html) => saveLatestWebsite({ title, html })} onOpenSiteProject={onOpenSiteProject} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
                     })()}
                     <div className="flex gap-1">
                       <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />

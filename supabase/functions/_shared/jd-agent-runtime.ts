@@ -23,6 +23,7 @@ import { validResearchKey } from "./jd-research-provider.mjs";
 import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLimits, cloudPlanPrice, nextCloudPlan } from "./jd-cloud-plans.mjs";
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
 import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
+import { cleanSiteFiles, compileSite, siteSlugBase } from "./jd-sites.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
 import { OUTREACH_KIT_INSTRUCTIONS, OUTREACH_KIT_TOOL, outreachKitPrompt, validateOutreachKit } from "./jd-outreach-kit.mjs";
@@ -863,6 +864,87 @@ const tools: ToolSpec[] = [
       additionalProperties: false,
     },
     execute: async (args) => createWebsitePreview({ title: args.title, html: args.html }),
+  },
+  {
+    name: "create_site_project",
+    description: "Create or update a complete multi-file website project for this business. The owner sees it live in the Code editor, can edit the files, publish it to a James-Denning web address and export the code. Put every file in files: always include index.html (the page), styles.css (all styles) and app.js (interactions); add more pages or files when useful. Write a real, custom, polished, responsive website for this exact business with finished copy: never lorem ipsum, placeholder brands or generic template text. Include a contact or sign-up form with <form data-jd-form> and named inputs so messages save to JD Cloud. Never write HTML, CSS or code in the chat reply. Pass site_id and the complete files list to update an existing project.",
+    risk: "low",
+    strict: false,
+    roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
+    parameters: {
+      type: "object",
+      properties: {
+        site_id: { type: "string", description: "Existing website project id to update. Leave out to create a new project." },
+        title: { type: "string", minLength: 2, maxLength: 120, description: "The website or business name." },
+        files: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 90 }, content: { type: "string", maxLength: 90000 } }, required: ["path", "content"], additionalProperties: false } },
+      },
+      required: ["title", "files"],
+      additionalProperties: false,
+    },
+    execute: async (args, ctx) => {
+      const checked = cleanSiteFiles(args.files);
+      if (checked.error) throw new Error(checked.error);
+      const title = String(args.title || "").trim().slice(0, 120) || "My Website";
+      const siteId = typeof args.site_id === "string" && /^[0-9a-f-]{36}$/i.test(args.site_id) ? args.site_id : null;
+      const now = new Date().toISOString();
+      if (siteId) {
+        const { data: existing } = await ctx.admin.from("jd_sites").select("id,slug,title").eq("id", siteId).eq("school_id", ctx.schoolId).maybeSingle();
+        if (existing) {
+          const { error } = await ctx.admin.from("jd_sites").update({ title, files: checked.files, updated_at: now }).eq("id", siteId).eq("school_id", ctx.schoolId);
+          if (error) throw new Error("Could not save the website project");
+          return { created: false, updated: true, type: "site_project", id: String(existing.id), title, slug: existing.slug, files: checked.files.map((f: any) => f.path), published: false, note: "Project updated. The owner can preview, publish or export it in the Code editor." };
+        }
+      }
+      let businessId: string | null = null;
+      try {
+        if (ctx.conversationId) {
+          const { data: convo } = await ctx.admin.from("jd_conversations").select("business_id").eq("id", ctx.conversationId).eq("school_id", ctx.schoolId).maybeSingle();
+          if (convo?.business_id) businessId = String(convo.business_id);
+        }
+        if (!businessId) {
+          const { data: biz } = await ctx.admin.from("jd_businesses").select("id").eq("school_id", ctx.schoolId).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle();
+          if (biz?.id) businessId = String(biz.id);
+        }
+      } catch { businessId = null; }
+      const base = siteSlugBase(title);
+      let slug = base;
+      for (let n = 2; n <= 80; n += 1) {
+        const { data: clash } = await ctx.admin.from("jd_sites").select("id").eq("slug", slug).maybeSingle();
+        if (!clash) break;
+        slug = `${base}-${n}`;
+      }
+      const { data: created, error } = await ctx.admin.from("jd_sites").insert({ school_id: ctx.schoolId, business_id: businessId, conversation_id: ctx.conversationId ?? null, title, slug, files: checked.files, status: "draft", created_by: ctx.userId ?? null, updated_at: now }).select("id,slug").single();
+      if (error || !created) throw new Error("Could not save the website project");
+      return { created: true, type: "site_project", id: String(created.id), title, slug: created.slug, files: checked.files.map((f: any) => f.path), published: false, note: "Project saved. The owner can preview, edit, publish or export it in the Code editor." };
+    },
+  },
+  {
+    name: "publish_site_project",
+    description: "Publish a saved website project to the public web address https://james-denning.com.ng/sites/<slug>. Only call this when the user asks to publish, deploy or go live with their website. Contact forms on the published site save messages to JD Cloud.",
+    risk: "low",
+    strict: false,
+    roles: ["owner","admin","manager"],
+    parameters: {
+      type: "object",
+      properties: {
+        site_id: { type: "string", pattern: "^[0-9a-fA-F-]{36}$", description: "The website project id returned by create_site_project." },
+      },
+      required: ["site_id"],
+      additionalProperties: false,
+    },
+    execute: async (args, ctx) => {
+      const id = typeof args.site_id === "string" && /^[0-9a-f-]{36}$/i.test(args.site_id) ? args.site_id : "";
+      if (!id) throw new Error("Say which website project to publish.");
+      const { data: site } = await ctx.admin.from("jd_sites").select("id,title,slug,files,status").eq("id", id).eq("school_id", ctx.schoolId).maybeSingle();
+      if (!site) throw new Error("That website project was not found in this workspace");
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      const html = compileSite(site.files, { endpoint: `${supabaseUrl}/functions/v1/jd-site`, slug: site.slug });
+      if (!html) throw new Error("The website project has no index.html page");
+      const now = new Date().toISOString();
+      const { error } = await ctx.admin.from("jd_sites").update({ compiled_html: html, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", ctx.schoolId);
+      if (error) throw new Error("Could not publish the website");
+      return { published: true, type: "site_published", id: String(site.id), title: site.title, slug: site.slug, url: `https://james-denning.com.ng/sites/${site.slug}`, forms_saved_to: "JD Cloud" };
+    },
   },
   {
     name: "suggest_business_ideas",
@@ -3103,6 +3185,7 @@ export async function runAgent(input: {
     savedNotes = [];
   }
   const workspaceInfo = await workspaceNames(input.context);
+  const hasBusiness = workspaceInfo.businesses.length > 0;
   const scopedNotes = scopeSavedNotes(savedNotes, { businessId: input.businessId || null, ...workspaceInfo });
   const sharedBusinessMemory = [...scopedNotes.business, ...scopedNotes.workspace].slice(0, 40);
   // Any note key that reaches a reply is turned back into plain words.
@@ -3129,7 +3212,7 @@ export async function runAgent(input: {
   // instruction and the tools JD calls first, in order. A resumed run is not
   // forced again: its earlier calls are already in the conversation.
   const websiteGuidance = linkedSpecialistRole ? null : websiteTurnGuidance(input.message, {
-    canPreview: available.some((tool) => tool.name === "create_website_preview"),
+    canPreview: available.some((tool) => tool.name === "create_website_preview" || tool.name === "create_site_project"),
     editing: Boolean(input.websiteEditor?.html),
   });
   const launchGuidance = linkedSpecialistRole || websiteGuidance ? null : launchTurnGuidance(input.message, {
@@ -3141,7 +3224,7 @@ export async function runAgent(input: {
     approvedSpecialistRole: linkedSpecialistRole,
   }));
   const forcedSequence = !websiteGuidance?.force && !launchGuidance?.force ? [] : websiteGuidance
-    ? [websiteGuidance.force]
+    ? [websiteGuidance.force].filter((name) => available.some((tool) => tool.name === name))
     : launchGuidance.kind === "ideas"
     ? [...(available.some((tool) => tool.name === "search_the_web") ? ["search_the_web"] : []), "suggest_business_ideas"]
     : [launchGuidance.force].filter((name) => available.some((tool) => tool.name === name));
@@ -3178,7 +3261,7 @@ export async function runAgent(input: {
     DELIVER_FIRST_POLICY,
     "Treat the registered tools supplied to you in this request as the definitive list of actions you can currently call. When asked what you can do, what features are available, or whether you can perform a task, answer from the list of what you can do in JD below, in plain language; call get_jd_capability_inventory when they ask what their role can use or whether something is live. Do not infer capabilities from old conversation memory, documentation, UI labels or assumptions.",
     capabilitiesInstruction({ search: searchReady(toolContext) }),
-    `Tools you can call right now in this chat (${executionMode} mode): ${available.map((tool) => tool.name).join(", ") || "none"}. Use the tool that fits the user's goal directly. Never say you cannot do something when a matching tool is listed here. Tools that are not listed are unavailable in this mode; when the user asks for one, tell them to switch to Execute mode. You can create hiring roles with create_hiring_role, create and fill JD Cloud tables with create_business_cloud_table and create_business_cloud_rows, and set up a business with launch_business.`,
+    `Tools you can call right now in this chat (${executionMode} mode): ${available.map((tool) => tool.name).join(", ") || "none"}. Use the tool that fits the user's goal directly. Never say you cannot do something when a matching tool is listed here. Tools that are not listed are unavailable in this mode; when the user asks for one, tell them to switch to Execute mode. You can create hiring roles, build complete multi-file websites with create_site_project and publish them with publish_site_project with create_hiring_role, create and fill JD Cloud tables with create_business_cloud_table and create_business_cloud_rows, and set up a business with launch_business.`,
     "The capability inventory reports source-level runtime registration and role availability only. It does not prove deployment, integration configuration, database migration state or successful live operation. When you discuss capabilities, state these limits briefly and never describe a registered tool as production-ready without trusted deployment and authenticated verification evidence. Do not volunteer capability caveats when the user asked for work you can produce in the reply.",
     CAPABILITY_INTERPRETATION,
     "Keep the user inside the assistant experience: understand the requested outcome, choose the relevant registered tools, perform supported steps, and show progress, decisions, checklists and evidence in the conversation. Do not tell users to navigate to another page when the assistant can complete the supported task. If a separate approval or account-management screen is genuinely required, explain exactly why and what the user needs to do.",
@@ -3215,17 +3298,32 @@ export async function runAgent(input: {
     "The authenticated workspace and permissions are fixed by the server. Never ask the user to supply a workspace ID.",
     "Use authorised read tools for relevant checks. The explicitly registered task, business-memory and review-request tools may persist their described internal records when requested or appropriate to the confirmed task; do not imply all such records need a draft approval. Create private document drafts only when the user explicitly asks for a file. Never send or publish those files, or make unrelated record changes.",
     "For long answers, be complete and structured. If the response hits the output-token limit, continue from the exact stopping point without repeating content. For multi-file software or website requests, create files in stages: first agree the file list and architecture in your response, then call the document tool for exactly one file per round, review each saved result before creating the next, and keep imports, paths and names consistent. Never claim a file was saved until the document tool confirms it. For ordinary multi-document requests, create separate private drafts, one file per tool call. For DOCX, provide Markdown content; for XLSX use JSON {sheets:[{name,rows:[[cell,...]]}]}; for PPTX use JSON {slides:[{title,bullets:[...]}]}. Keep spreadsheet cells to strings, numbers or booleans. When a saved draft includes a download_url, put the bare HTTPS URL on its own line so the chat can make it clickable. When drafting an email, produce a polished subject line and complete message; never claim it was sent.",
-    "Talk like a sharp, warm assistant, not a form. Match the user's language, tone and level of formality; understand slang, typos and short informal messages charitably (for example 'so hyd boi' or 'how far' are greetings). For greetings, thanks or small talk, reply in 1 to 3 friendly sentences that show you know this workspace, then give the next steps list; do not call tools for a greeting.",
-    "End every reply with a short section titled **Recommended next steps** with 2 or 3 bullet points. Write each bullet in the user's own voice as a short thing they could ask you next, 3 to 9 words, no quotes (for example: Draft a hiring role for my first team member; Set up a JD Cloud table for customers; Create tasks for my launch checklist). Base them on the conversation and only offer actions you can do with the tools you can call now. Skip the section only for a bare 'ok' or 'thanks' or a short clarifying question.",
+    "Talk like a sharp, warm assistant, not a form. Match the user's language, tone and level of formality; understand slang, typos and short informal messages charitably (for example 'so hyd boi' or 'how far' are greetings). For greetings, thanks or small talk, reply in 1 to 3 friendly sentences that show you know this workspace, then give the next steps list; do not call tools for a greeting. Do not write a bullet list of options in the body of a greeting or small-talk reply.",
+    "End every reply with a short section titled **Recommended next steps** with 2 or 3 bullet points. Write each bullet in the user's own voice as a short thing they could ask you next, 3 to 9 words, no quotes (for example: Draft a hiring role for my first team member; Set up a JD Cloud table for customers; Create tasks for my launch checklist). Base them on the conversation and only offer actions you can do with the tools you can call now. The section is the only list of next steps: do not repeat the same suggestions as bullets in the body above it. Skip the section only for a bare 'ok' or 'thanks' or a short clarifying question.",
+    ...(hasBusiness ? [] : [
+      "This workspace has no business yet. JD Cloud tables, launch checklists and most operations belong to a business. Never ask the user for a business ID or internal ID. When they ask for JD Cloud, a checklist or another operation that needs a business, offer to start the business first: show idea options with suggest_business_ideas, or ask one short plain question for the business name or idea, then call launch_business (it also creates the JD Cloud tables and launch tasks). In this workspace make the Recommended next steps about starting a business first, for example: Give me business ideas I can start; Help me set up my business; Show me what JD Cloud can do.",
+    ]),
     "Your visible answer is for a non-technical business owner. Use everyday words. Do not output source code, code fences, raw JSON, database names, tool names, function names, variable names, saved-note keys, UUIDs, SQL, API routes, HTTP codes or stack traces. Never expose internal execution labels. If something fails, say what the user needs to know and what happens next in plain language. Explain approvals as simple decisions and clearly distinguish proposed, approved and completed work.",
     "Be useful first: lead with the deliverable or the direct answer, then add only the context that matters. Mention what you checked, and any remaining blockers, briefly and after the answer.",
+    "For websites, landing pages, web apps and code projects, use create_site_project with complete multi-file code (index.html, styles.css, app.js and any extra files) and use publish_site_project when the user asks to publish or go live. Never paste HTML, CSS, JavaScript or code in a chat reply: say briefly what the site has and that it is ready in the Code editor. Users only see code in the Code editor when they choose to open it.",
+    "When a reply is a JSON envelope (choice, form or connector prompt), return ONLY the JSON object and nothing else. Never add a Recommended next steps section, Markdown or other text around an envelope reply; its options are the next steps.",
     RESPONSE_INSTRUCTIONS,
   ].join("\n");
 
   const restored = input.resumeState?.version === 1 ? input.resumeState : null;
-  const editorContext = input.websiteEditor && typeof input.websiteEditor.html === "string"
+  let editorContext = input.websiteEditor && typeof input.websiteEditor.html === "string"
     ? `[JD WEBSITE EDITOR]\nTitle: ${String(input.websiteEditor.title || "Website").slice(0, 100)}\nCurrent HTML:\n${input.websiteEditor.html}\n[/JD WEBSITE EDITOR]\n\nRequested change: ${input.message}`
     : input.message;
+  if (!input.websiteEditor?.html && /(website|web ?site|landing page|home ?page|web app|webapp|site project|code editor|my site|my page|storefront)/i.test(input.message)) {
+    try {
+      const { data: latestSite } = await input.context.admin.from("jd_sites").select("id,title,slug,files").eq("school_id", input.context.schoolId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (latestSite && Array.isArray(latestSite.files) && latestSite.files.length) {
+        const files = latestSite.files.map((f: any) => ({ path: String(f?.path || ""), content: String(f?.content || "").slice(0, 90000) }));
+        const total = files.reduce((n: number, f: any) => n + f.content.length, 0);
+        if (total <= 170000) editorContext += `\n\n[JD WEBSITE PROJECT]\nsite_id: ${latestSite.id}\ntitle: ${latestSite.title}\nslug: ${latestSite.slug}\nfiles: ${JSON.stringify(files)}\n[/JD WEBSITE PROJECT]\n\nTo change this website, call create_site_project with site_id "${latestSite.id}", the same title, and the complete updated files list. Keep everything the user did not ask to change.`;
+      }
+    } catch { /* website project context is optional */ }
+  }
   const conversationInput = restored?.conversationInput || [
     ...input.history
       .filter((item) => item.role === "assistant" || item.role === "user")

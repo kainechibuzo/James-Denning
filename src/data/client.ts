@@ -617,7 +617,7 @@ export function liveInvoke(workspaceId: string | null): Invoke {
     const c = OPS[op];
     if (!supabase) throw new UnavailableError("Supabase is not configured.");
     if (c.fn === "db") throw new UnavailableError(`“${c.action}” has not been mapped to a database method yet.`);
-    if (c.fn !== "public-careers" && c.fn !== "manage-account" && !workspaceId) throw new UnavailableError("No active workspace.");
+    if (c.fn !== "public-careers" && c.fn !== "manage-account" && c.fn !== "jd-site" && !workspaceId) throw new UnavailableError("No active workspace.");
     // A stable request id survives retries of the same intent so the server can
     // de-duplicate (e.g. duplicate hire approvals). It is taken from payload
     // request_id/requestId set by useActionWith, with a fresh UUID fallback.

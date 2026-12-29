@@ -7,7 +7,7 @@ export const LAUNCH_CONTROL_PREFIX = "[JD BUILD BUSINESS]";
 export const IDEA_COUNT = 3;
 
 /** Tools whose results the chat shows as cards (ideas, the launch, a JD Cloud plan quote, a website preview). */
-export const LAUNCH_CARD_TOOLS = Object.freeze(["suggest_business_ideas", "launch_business", "quote_jd_cloud_plan", "create_website_preview"]);
+export const LAUNCH_CARD_TOOLS = Object.freeze(["suggest_business_ideas", "launch_business", "quote_jd_cloud_plan", "create_website_preview", "create_site_project", "publish_site_project"]);
 
 /**
  * One line of plain text: control characters and runs of spaces collapsed,

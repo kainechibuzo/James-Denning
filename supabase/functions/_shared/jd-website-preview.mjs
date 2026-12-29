@@ -1,11 +1,11 @@
 export const WEBSITE_PREVIEW_HTML_LIMIT = 32000;
 
-const WEBSITE_TARGET = "(?:website|web\\s*site|site|landing\\s+page|home\\s?page|web\\s+app|front[- ]?end)";
+const WEBSITE_TARGET = "(?:website|web\\s*site|site|landing\\s+page|home\\s?page|web\\s+app|homepage|storefront|front[- ]?end)";
 const WEBSITE_CREATE_REQUEST = new RegExp(
-  `\\b(?:make|build|create|design|generate|develop|code|write|need|want)\\b[^.?!\\n]{0,100}\\b${WEBSITE_TARGET}\\b`,
+  `\\b(?:make|build|create|design|generate|develop|code|write|need|want|redesign|rebuild|change|update|edit|improve|fix|remake|add)\\b[^.?!\\n]{0,100}\\b${WEBSITE_TARGET}\\b`,
   "i",
 );
-const WEBSITE_HOW_TO_REQUEST = /^\s*(?:how\s+(?:do|can|should)\s+i|how\s+to|steps?\s+to|explain\s+how|teach\s+me\s+how|i\s+(?:want|need)\s+to\s+(?:know|learn)\s+how)\b/i;
+const WEBSITE_HOW_TO_REQUEST = /^\\s*(?:how\\s+(?:do|can|should)\\s+i|how\\s+to|steps?\\s+to|explain\\s+how|teach\\s+me\\s+how|i\\s+(?:want|need)\\s+to\\s+(?:know|learn)\\s+how)\\b/i;
 
 export function websiteTurnGuidance(message, { canPreview = true, editing = false } = {}) {
   const text = String(message || "").trim();
@@ -18,8 +18,8 @@ export function websiteTurnGuidance(message, { canPreview = true, editing = fals
   if (WEBSITE_HOW_TO_REQUEST.test(text) || !WEBSITE_CREATE_REQUEST.test(text)) return null;
   return {
     kind: "website",
-    force: "create_website_preview",
-    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website preview, no specialist). WEBSITE PREVIEW. Use the product or brand described in the current conversation, including a recommendation already made. Create a polished, responsive, self-contained HTML/CSS frontend preview with create_website_preview now. If the request lacks product details, make reasonable assumptions and label them; do not invent customer testimonials, performance statistics, guarantees, or real integrations. The preview is not published, has no backend, and must not claim to be live. Put the HTML only in the create_website_preview tool call. Never write, quote, dump or describe HTML or CSS code in the chat reply; reply with one short sentence about the page. Do not ask questions.",
+    force: "create_site_project",
+    instruction: "Current turn specialist triage: DIRECT JD HANDLING (website project, no specialist). WEBSITE PROJECT BUILD. Build a real, custom, finished website for the business described in this conversation with create_site_project now. Use the business's real name, offer, prices, location and voice from the conversation and workspace; make sensible assumptions and label them; never use lorem ipsum, placeholder brands, filler headings, stock template text, fake testimonials, fake statistics or fake guarantees. Structure: files index.html (semantic, accessible, responsive page with a strong hero, clear sections and a contact form using <form data-jd-form> with named inputs), styles.css (an original design system with CSS custom properties, distinctive typography, colour palette and layout, smooth hover states and entrance transitions, fully responsive from 360px up) and app.js (real interactions such as a mobile menu, tabs, pricing toggle or scroll reveal, no frameworks). Add extra pages (about.html, pricing.html) only when useful. Write finished copy, not placeholders. Put all code ONLY in the create_site_project tool call. If a [JD WEBSITE PROJECT] block is present, pass its site_id and title and return the complete updated files list, keeping everything the user did not ask to change. Never write, quote, describe or summarise code or raw file contents in the chat reply: reply with two or three short sentences about the site and its sections. Do not ask questions.",
   };
 }
 

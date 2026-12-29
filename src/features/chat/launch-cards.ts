@@ -6,7 +6,7 @@ import { CLOUD_PLANS } from "../../config/catalogues";
 
 export const LAUNCH_CONTROL_PREFIX = "[JD BUILD BUSINESS]";
 export const IDEA_COUNT = 3;
-export const LAUNCH_CARD_TOOLS: string[] = ["suggest_business_ideas", "launch_business", "quote_jd_cloud_plan", "create_website_preview"];
+export const LAUNCH_CARD_TOOLS: string[] = ["suggest_business_ideas", "launch_business", "quote_jd_cloud_plan", "create_website_preview", "create_site_project", "publish_site_project"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -140,16 +140,34 @@ const parseEvent = (event: any): any => {
 
 export type LaunchCardIdeas = { ideas: Record<string, string>[]; recommended: number; assumptions: string };
 export type LaunchCardLaunch = ReturnType<typeof cleanLaunch>;
+export type LaunchCardSite = { id: string; title: string; slug: string; files: string[] };
+export type LaunchCardSitePublished = { id: string; title: string; url: string };
 export type LaunchCardsData = {
   ideas: LaunchCardIdeas | null;
   launch: LaunchCardLaunch | null;
   quote: any | null;
   website: { title: string; html: string } | null;
+  site: LaunchCardSite | null;
+  sitePublished: LaunchCardSitePublished | null;
+};
+
+const cleanSite = (result: any): LaunchCardSite | null => {
+  const id = String(result?.id || "");
+  const title = squash(result?.title, 100);
+  const files = Array.isArray(result?.files) ? result.files.map((f: any) => String(f).slice(0, 80)).filter(Boolean) : [];
+  if ((result?.created !== true && result?.updated !== true) || result?.type !== "site_project" || !UUID.test(id) || !title || !files.length) return null;
+  return { id, title, slug: squash(result?.slug, 80), files };
+};
+const cleanSitePublished = (result: any): LaunchCardSitePublished | null => {
+  const url = typeof result?.url === "string" && /^https:\/\/james-denning\.com\.ng\/sites\/[a-z0-9-]+$/.test(result.url) ? result.url : "";
+  const title = squash(result?.title, 100);
+  if (result?.published !== true || result?.type !== "site_published" || !title || !url) return null;
+  return { id: String(result?.id || ""), title, url };
 };
 
 /** The cards a reply's tool events carry: ideas, the launch, a cloud quote. */
 export const extractLaunchCards = (events: any[] = []): LaunchCardsData => {
-  const cards: LaunchCardsData = { ideas: null, launch: null, quote: null, website: null };
+  const cards: LaunchCardsData = { ideas: null, launch: null, quote: null, website: null, site: null, sitePublished: null };
   for (const event of events) {
     if (!LAUNCH_CARD_TOOLS.includes(event?.name) || event?.status !== "completed") continue;
     const result = parseEvent(event);
@@ -163,6 +181,10 @@ export const extractLaunchCards = (events: any[] = []): LaunchCardsData => {
       cards.quote = cleanCloudQuote(result.quote) || cards.quote;
     } else if (event.name === "create_website_preview") {
       cards.website = cleanWebsite(result) || cards.website;
+    } else if (event.name === "create_site_project") {
+      cards.site = cleanSite(result) || cards.site;
+    } else if (event.name === "publish_site_project") {
+      cards.sitePublished = cleanSitePublished(result) || cards.sitePublished;
     }
   }
   return cards;

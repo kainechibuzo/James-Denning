@@ -42,7 +42,10 @@ const hasRole = (roles: readonly string[], role: unknown) => roles.includes(Stri
 const highImpact = [/\b(pay(?!\s*(?:is|rate|range|note|[:₦$£]|\d))|payment|transfer|refund|purchase|withdraw|charge)\b/i,/\b(send|email|message|notify|publish|announce)\b/i,/\b(delete|remove|erase|purge|terminate)\b/i,/\b(permission|access|invite|disable account)\b/i,/\b(?:assign|grant|revoke|change|set|update|remove|escalate)\b[^.]{0,30}\brole\b/i,/\b(sign|submit|file|approve contract|legal)\b/i];
 // A Build tap from the company builder only sets things up inside JD, so its
 // exact message (an idea's own words may say "pay" or "message") is routine.
-const needsApproval = (text:string) => !isBuildButtonMessage(text) && highImpact.some((p)=>p.test(text));
+// Website and code work only writes the owner's own project inside JD, so words like
+// "email", "pay" or "message" in a design brief must not send it to the Review Centre.
+const codeOrSiteWork = (text:string) => /\b(website|web ?site|landing page|home ?page|web app|webapp|saas|codebase|code base|source code|html5?|css|tailwind|react|front ?end|template|theme|website editor|code editor|site project|storefront)\b/i.test(text) || /\b(?:publish|launch|deploy|ship|update|edit|change|redesign|rebuild)\b[^.]{0,40}\b(?:site|website|page|landing)\b/i.test(text);
+const needsApproval = (text:string) => !isBuildButtonMessage(text) && !codeOrSiteWork(text) && highImpact.some((p)=>p.test(text));
 
 Deno.serve(async (req) => {
  if(req.method==="OPTIONS") return new Response("ok",{headers:cors});

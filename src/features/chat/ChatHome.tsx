@@ -4,7 +4,7 @@ import { useAction, useApp, useQuery } from "../../data/context";
 import { Button, Confirm, Form, IconButton, Load, Modal, Status, Tabs, when } from "../../ui/kit";
 import { cn } from "../../utils/cn";
 import { ChatPanel } from "./ChatPanel";
-import { CodeStudioPanel, useWebsiteDraft, type CodeStudioProps } from "./CodeStudio";
+import { CodeStudioPanel } from "./CodeStudio";
 
 export function ConversationList({ current, onPick, scope, scopeId, bump, onOpenCodeEditor }: { current?: string; onPick: (id?: string) => void; scope?: string; scopeId?: string; bump?: unknown; onOpenCodeEditor?: () => void }) {
   const { invoke } = useApp();
@@ -67,26 +67,20 @@ export function ConversationList({ current, onPick, scope, scopeId, bump, onOpen
 }
 
 export function ChatHome() {
-  const { nav, go, toast } = useApp();
+  const { nav } = useApp();
   const [current, setCurrent] = useState<string | undefined>(nav.params.conversationId);
+  const [conversationBump, setConversationBump] = useState(0);
+  const refreshConversations = useCallback(() => setConversationBump((n) => n + 1), []);
   const [panelKey, setPanelKey] = useState(0);
   const [history, setHistory] = useState(false);
   const [tools, setTools] = useState(false);
   const [codeEditor, setCodeEditor] = useState(false);
-  const [draft, setDraft] = useWebsiteDraft();
+  const [siteId, setSiteId] = useState<string | undefined>(undefined);
   const pick = (id?: string) => { setCurrent(id); setPanelKey((k) => k + 1); setHistory(false); };
-  // Ask JD from the editor: open a fresh chat and send the code to JD.
-  const onAskJd = useCallback((title: string, instruction: string, html: string) => {
-    setCodeEditor(false);
-    setCurrent(undefined);
-    setPanelKey((k) => k + 1);
-    go("jd-chat", { prompt: `Update the website code: ${instruction}`, websiteEditor: { title, html }, executionMode: "execute" });
-    toast(`Sent to JD: ${instruction.slice(0, 80)}`, "info");
-  }, [go, toast]);
-  const studio: CodeStudioProps = { draft, onDraft: setDraft, onAskJd };
+  const openStudio = (id?: string) => { setSiteId(id); setCodeEditor(true); };
   return (
     <div className="flex h-full min-h-0">
-      <aside className="hidden w-60 shrink-0 border-r border-line xl:block"><ConversationList current={current} onPick={pick} onOpenCodeEditor={() => setCodeEditor(true)} /></aside>
+      <aside className="hidden w-60 shrink-0 border-r border-line xl:block"><ConversationList current={current} onPick={pick} bump={conversationBump} onOpenCodeEditor={() => openStudio()} /></aside>
       <div className="relative min-w-0 flex-1">
         <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-between px-2">
           <Button size="sm" icon={History} className="pointer-events-auto xl:invisible" onClick={() => setHistory(true)}>History</Button>
@@ -95,11 +89,11 @@ export function ChatHome() {
             <Button size="sm" icon={PanelRight} onClick={() => setTools(true)}>Tools</Button>
           </div>
         </div>
-        <div className="h-full pt-10"><ChatPanel key={panelKey} conversationId={current} onConversation={setCurrent} initialPrompt={nav.params.prompt} initialWebsiteEditor={nav.params.websiteEditor} initialMode={nav.params.executionMode} onOpenCodeEditor={() => setCodeEditor(true)} /></div>
+        <div className="h-full pt-10"><ChatPanel key={panelKey} conversationId={current} onConversation={setCurrent} onSettled={refreshConversations} initialPrompt={nav.params.prompt} initialWebsiteEditor={nav.params.websiteEditor} initialMode={nav.params.executionMode} onOpenCodeEditor={() => openStudio()} onOpenSiteProject={(id) => openStudio(id)} /></div>
       </div>
-      {history && <Modal title="History" drawer onClose={() => setHistory(false)}><div className="h-[75vh]"><ConversationList current={current} onPick={pick} onOpenCodeEditor={() => { setHistory(false); setCodeEditor(true); }} /></div></Modal>}
+      {history && <Modal title="History" drawer onClose={() => setHistory(false)}><div className="h-[75vh]"><ConversationList current={current} onPick={pick} bump={conversationBump} onOpenCodeEditor={() => { setHistory(false); setCodeEditor(true); }} /></div></Modal>}
       {tools && <Tools onClose={() => setTools(false)} />}
-      {codeEditor && <CodeStudioPanel {...studio} onClose={() => setCodeEditor(false)} />}
+      {codeEditor && <CodeStudioPanel siteId={siteId} onClose={() => { setCodeEditor(false); setSiteId(undefined); }} />}
     </div>
   );
 }

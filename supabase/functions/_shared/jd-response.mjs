@@ -51,7 +51,7 @@ export function validateResponse(value, { allowOperational = true } = {}) {
 export function responseText(response) {
   return response.blocks.map(b => b.type === 'message' ? b.content : b.type === 'choice' ? b.question + '\n' + b.options.map(o => '- ' + o.label + (o.description ? ': ' + o.description : '')).join('\n') : b.type === 'form' ? b.title + '\n' + b.fields.map(f => '- ' + f.label).join('\n') : b.type === 'connector_prompt' ? 'Suggested connector: ' + b.connectorId + (b.reason ? ' — ' + b.reason : '') : b.description || b.title).join('\n\n');
 }
-const candidate = raw => /^\s*(?:```(?:jd-response|json)?\s*)?\{\s*"(?:version|blocks)"/.test(raw);
+const candidate = raw => /^\s*(?:```(?:jd-response|json)?\s*)?\{\s*"(?:version|blocks|id|type)"/.test(raw);
 const slug = x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 const firstText = (...xs) => xs.find(x => typeof x === 'string' && x.trim());
 const OPTION_TEXT = ['description', 'subtitle', 'badge', 'rateLabel', 'estTime', 'estCost'];
@@ -138,13 +138,39 @@ function salvageText(value) {
   }
   return parts.join('\n\n').trim();
 }
+/** Parse the first complete JSON object at the start of the text, ignoring any text after it (for example a trailing section the model added). */
+function leadingJson(content) {
+  const s = String(content || '').trim().replace(/^```(?:jd-response|json)?\s*/, '');
+  if (!s.startsWith('{')) return undefined;
+  let depth = 0, inString = false, escaped = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; continue; }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) { try { return JSON.parse(s.slice(0, i + 1)); } catch { return undefined; } }
+    }
+  }
+  return undefined;
+}
 export function decodeResponse(raw, opts = {}) {
   const content = String(raw || '');
   if (!candidate(content)) return { content, response: null };
   let parsed;
-  try { parsed = JSON.parse(content.trim().replace(/^```(?:jd-response|json)?\s*/, '').replace(/\s*```$/, '')); } catch { parsed = undefined; /* Incomplete or malformed output must never become a control. */ }
+  try { parsed = JSON.parse(content.trim().replace(/^```(?:jd-response|json)?\s*/, '').replace(/\s*```$/, '')); } catch { parsed = leadingJson(content); /* Trailing prose after a valid envelope is ignored; incomplete or malformed output must never become a control. */ }
   if (parsed !== undefined) {
-    const response = validateResponse(parsed, opts) || validateResponse(repairEnvelope(parsed), opts);
+    // Models sometimes send one bare block instead of the {"version":1,"blocks":[...]} envelope.
+    const envelope = object(parsed) && parsed.version === undefined && typeof parsed.type === 'string' && !Array.isArray(parsed.blocks)
+      ? { version: 1, blocks: [parsed] }
+      : parsed;
+    const response = validateResponse(envelope, opts) || validateResponse(repairEnvelope(envelope), opts);
     if (response) return { content: responseText(response), response };
     const salvaged = salvageText(parsed);
     if (salvaged) return { content: salvaged, response: null };

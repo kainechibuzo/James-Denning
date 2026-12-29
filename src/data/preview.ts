@@ -297,6 +297,10 @@ export function createPreviewInvoke(): Invoke {
     blueprintSubmit: () => { log("organisation.blueprint.submit", "blueprint", { status: "needs_review" }); return { status: "needs_review" }; },
     intelligence: () => ({ findings: [{ title: "One blocked finance task is holding the pilot reconciliation", basis: "Task queue" }, { title: "Outreach plan is waiting on its daily cap", basis: "Specialist runs" }] }),
     capabilities: () => ({ items: [{ name: "Task management", status: "active" }, { name: "Recurring schedules", status: "active" }, { name: "Workflow execution", status: "blocked", note: "Disabled by policy" }] }),
+    siteGet: () => ({ ok: true, site: null }),
+    siteSave: (p) => ({ ok: true, site: { id: "preview-site", title: String(p.title || "My Website"), slug: "my-website", status: "draft", url: null, files: p.files ?? [] } }),
+    sitePublish: () => ({ ok: false, error: "Publishing is off in the design preview. Sign in to publish." }),
+    sitePublic: () => ({ ok: false, error: "not_found" }),
     platform: (p) => ({ items: db.records[p.module] ?? [] }),
     platformCreate: (p) => {
       const record: Record<string, any> = p.record && typeof p.record === "object" && !Array.isArray(p.record) ? p.record : {};

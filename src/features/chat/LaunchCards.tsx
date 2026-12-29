@@ -2,7 +2,7 @@
 // (each with a Build button), what Build set up, and a JD Cloud plan quote.
 // Built with kit components and Tailwind; no backend-only imports.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Building2, Check, Code2, Download, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
+import { ArrowUp, Building2, Check, Code2, Download, ExternalLink, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { Button, Card } from "../../ui/kit";
 import { cn } from "../../utils/cn";
@@ -22,6 +22,7 @@ type LaunchCardsProps = {
   onBuild?: (text: string, idea: Record<string, string>) => void;
   onEditWebsite?: (title: string, instruction: string, html: string) => void;
   onWebsiteResult?: (title: string, html: string) => void;
+  onOpenSiteProject?: (id: string) => void;
   onOpenBusiness?: (businessId: string) => void;
   onOpenSpecialists?: () => void;
   onLaunched?: (businessId: string) => void;
@@ -482,7 +483,35 @@ function CloudPlanQuote({ quote, onDecided }: { quote: any; onDecided?: (receipt
   );
 }
 
-export function LaunchCards({ events, role, onBuild, onEditWebsite, onWebsiteResult, onOpenBusiness, onOpenSpecialists, onLaunched, building = [] }: LaunchCardsProps) {
+function SiteProjectCard({ site, onOpen }: { site: { id: string; title: string; slug: string; files: string[] }; onOpen?: (id: string) => void }) {
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4" aria-label="Website project">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wider text-muted">Website project</p>
+          <h3 className="truncate font-display text-xl">{site.title}</h3>
+          <p className="mt-1 text-xs text-muted">{site.files.join(" · ")}</p>
+        </div>
+        {onOpen && <Button size="sm" variant="dark" icon={Code2} onClick={() => onOpen(site.id)}>Open in Code editor</Button>}
+      </div>
+      <p className="mt-2 text-xs text-muted">Preview and edit the files, publish for a live link, or export the code in the Code editor.</p>
+    </section>
+  );
+}
+
+function SitePublishedCard({ site }: { site: { title: string; url: string } }) {
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4" aria-label="Published website">
+      <p className="text-xs font-medium uppercase tracking-wider text-muted">Website published</p>
+      <h3 className="font-display text-xl">{site.title} is live</h3>
+      <a href={site.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 break-all text-sm font-medium underline underline-offset-4">
+        {site.url.replace(/^https?:\/\//, "")} <ExternalLink size={13} aria-hidden />
+      </a>
+    </section>
+  );
+}
+
+export function LaunchCards({ events, role, onBuild, onEditWebsite, onWebsiteResult, onOpenSiteProject, onOpenBusiness, onOpenSpecialists, onLaunched, building = [] }: LaunchCardsProps) {
   const cards = useMemo(() => extractLaunchCards(events), [events]);
   const [dismissedQuote, setDismissedQuote] = useState(false);
   const launchedId = cards.launch?.business?.id || "";
@@ -499,11 +528,13 @@ export function LaunchCards({ events, role, onBuild, onEditWebsite, onWebsiteRes
 
   const canBuild = BUILD_ROLES.includes(role) && Boolean(onBuild);
 
-  if (!cards.ideas && !cards.launch && !cards.quote && !cards.website) return null;
+  if (!cards.ideas && !cards.launch && !cards.quote && !cards.website && !cards.site && !cards.sitePublished) return null;
 
   return (
     <div className="space-y-3" aria-label="JD results">
       {cards.website && <WebsitePreview website={cards.website} onAskJd={onEditWebsite ? (instruction, html) => onEditWebsite(cards.website!.title, instruction, html) : undefined} />}
+      {cards.site && <SiteProjectCard site={cards.site} onOpen={onOpenSiteProject} />}
+      {cards.sitePublished && <SitePublishedCard site={cards.sitePublished} />}
       {cards.ideas && <IdeaCards cards={cards.ideas} canBuild={canBuild} onBuild={(text, idea) => { void onBuild?.(text, idea); }} building={building} />}
       {cards.launch && <LaunchSummary launch={cards.launch} onOpenBusiness={onOpenBusiness} />}
       {cards.launch?.manager && <LaunchManagerOffer launch={cards.launch} role={role} onOpenSpecialists={onOpenSpecialists} />}

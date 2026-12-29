@@ -5,7 +5,7 @@
 
 const HAS_SECTION = /(?:\*\*\s*recommended next steps\s*\*\*|^#{1,4}\s*recommended next steps\s*$)/im;
 
-export function withRecommendations(text, { events = [], mode = "execute" } = {}) {
+export function withRecommendations(text, { events = [], mode = "execute", hasBusiness = true } = {}) {
   const body = String(text || "").trim();
   if (!body) return body;
   if (HAS_SECTION.test(body)) return body;
@@ -32,6 +32,10 @@ export function withRecommendations(text, { events = [], mode = "execute" } = {}
   if (done.has("launch_business")) {
     steps.push("Draft a hiring role for my first team member");
     steps.push("Set up a JD Cloud table for my orders");
+  }
+  if (hasBusiness === false) {
+    // Without a business, JD Cloud tables and hiring roles have nothing to attach to.
+    return `${body}\n\n**Recommended next steps**\n${["Give me business ideas I can start", "Help me set up my business", "Show me what JD Cloud can do"].map((step) => `- ${step}`).join("\n")}`;
   }
   if (mode === "execute") {
     const general = [

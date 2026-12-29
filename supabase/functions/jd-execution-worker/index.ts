@@ -402,12 +402,26 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       }
     }
     // JD must never paste raw HTML into the chat reply, even without a preview.
-    decoded.content = stripWebsiteHtmlFromReply(decoded.content || "");
-    // Every reply ends with "Recommended next steps" (the model writes its own; this is the fallback).
-    decoded.content = withRecommendations(decoded.content, {
-      events,
-      mode: ["ask", "plan", "execute"].includes(run.result_json?.execution_mode) ? run.result_json.execution_mode : "execute",
-    });
+    if (!decoded.response) decoded.content = stripWebsiteHtmlFromReply(decoded.content || "");
+    // A website project is shown in the Code editor; never leave its code in the chat reply.
+    if (!decoded.response && events.some((event: any) => event.name === "create_site_project" && event.status === "completed")) {
+      decoded.content = (decoded.content || "")
+        .replace(/```(?:html|htm|css|scss|js|jsx|javascript|ts|tsx|json|svg)\s*\n[\s\S]*?```/gi, "")
+        .replace(/\n{3,}/g, "\n\n").trim();
+    }
+    // Every Markdown reply ends with "Recommended next steps" (the model writes its own; this is the fallback).
+    let hasBusiness = true;
+    try {
+      const { data: anyBusiness } = await admin.from("jd_businesses").select("id").eq("school_id", schoolId).eq("status", "active").limit(1).maybeSingle();
+      hasBusiness = Boolean(anyBusiness);
+    } catch { /* if unknown, keep the normal action suggestions */ }
+    if (!decoded.response) {
+      decoded.content = withRecommendations(decoded.content, {
+        events,
+        mode: ["ask", "plan", "execute"].includes(run.result_json?.execution_mode) ? run.result_json.execution_mode : "execute",
+        hasBusiness,
+      });
+    }
     // Friendly sidebar title for casual openers ("Casual greeting"), never overriding a rename.
     if (run.conversation_id) {
       try {
