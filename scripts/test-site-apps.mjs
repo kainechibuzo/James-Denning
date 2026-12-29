@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   cleanAppConfig, appConfigFromFiles, appTableAccess, appAccessAllowed, appCanCreate,
-  cleanAppRow, validateAppRow, compileSitePages,
+  cleanAppRow, validateAppRow, compileSitePages, rejectPlaceholderContent,
 } from "../supabase/functions/_shared/jd-sites.mjs";
 import {
   hashAppPassword, verifyAppPassword, createAppSessionToken, hashAppSessionToken, normaliseAppEmail,
@@ -176,4 +176,23 @@ test("customer emails are normalised and validated", () => {
   assert.equal(normaliseAppEmail("not-an-email"), "");
   assert.equal(normaliseAppEmail("a@b.c"), "");
   assert.equal(normaliseAppEmail("user@example.com"), "user@example.com");
+});
+test("rejectPlaceholderContent blocks placeholder and garbage project files", () => {
+  const good = [{ path: "index.html", content: "<main><h1>Kola Store</h1><p>Fresh giant kola nuts, ₹2500 each.</p></main>" }];
+  assert.equal(rejectPlaceholderContent(good), null);
+  assert.equal(rejectPlaceholderContent([]), null);
+  const cases = [
+    [{ path: "index.html", content: "<p>Lorem ipsum dolor sit amet.</p>" }],
+    [{ path: "app.js", content: "console.log('placeholder');" }],
+    [{ path: "index.html", content: "<h1>Coming soon</h1>" }],
+    [{ path: "styles.css", content: "body { /* TODO */ }" }],
+    [{ path: "index.html", content: "<h1>Your Company</h1>" }],
+    [{ path: "index.html", content: "<h1>Widget Co</h1><p>test 123</p>" }],
+    [{ path: "readme.md", content: "# Sample brand" }],
+  ];
+  for (const files of cases) {
+    const r = rejectPlaceholderContent(files);
+    assert.ok(r && r.error, JSON.stringify(files));
+    assert.match(r.error, /placeholder or garbage content/);
+  }
 });

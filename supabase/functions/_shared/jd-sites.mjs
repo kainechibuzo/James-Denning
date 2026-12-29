@@ -37,6 +37,38 @@ export function cleanSiteFiles(input) {
   return { files };
 }
 
+const PLACEHOLDER_MARKERS = [
+  "lorem", "ipsum", "dolor sit amet", "consectetur", "placeholder",
+  "placeholder text", "coming soon", "under construction", "dummy",
+  "dummy data", "sample text", "example text", "feature one",
+  "feature two", "your company", "widget", "foo", "bar", "baz", "test 123", "asdf",
+  "qwerty", "this is a starter page", "welcome to our website",
+  "starter template", "fake testimonial", "fake statistic",
+  "fake guarantee", "placeholder brand", "sample brand", "todo",
+  "fixme", "xxx",
+];
+
+const TEXT_EXT = /\.(html?|css|js|ts|md|txt|json)$/i;
+
+/**
+ * Reject project files that still contain obvious placeholder/garbage content.
+ * Keeps the published site from ever being a template, wireframe or starter page.
+ */
+export function rejectPlaceholderContent(files) {
+  const list = Array.isArray(files) ? files : [];
+  for (const f of list) {
+    const path = String(f?.path || "");
+    if (!TEXT_EXT.test(path)) continue;
+    const lowered = String(f?.content || "").toLowerCase();
+    for (const marker of PLACEHOLDER_MARKERS) {
+      if (lowered.includes(marker)) {
+        return { error: `${path} contains placeholder or garbage content ("${marker}"). Replace it with real, finished copy for this business.` };
+      }
+    }
+  }
+  return null;
+}
+
 export function siteSlugBase(title) {
   return String(title || "website").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "website";
 }

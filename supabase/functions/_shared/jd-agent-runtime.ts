@@ -24,7 +24,7 @@ import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLi
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
 import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
 import { WEBSITE_SYSTEM_GUIDE, isWebsiteRelatedMessage } from "./jd-website-prompt.mjs";
-import { appConfigFromFiles, cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, siteSlugBase } from "./jd-sites.mjs";
+import { appConfigFromFiles, cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, rejectPlaceholderContent, siteSlugBase } from "./jd-sites.mjs";
 import { hasModelControlTokens } from "./jd-model-text.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
@@ -887,6 +887,8 @@ const tools: ToolSpec[] = [
     execute: async (args, ctx) => {
       const checked = cleanSiteFiles(args.files);
       if (checked.error) throw new Error(checked.error);
+      const placeholderErr = rejectPlaceholderContent(checked.files);
+      if (placeholderErr) throw new Error(placeholderErr.error);
       const title = String(args.title || "").trim().slice(0, 120) || "My Website";
       if (hasModelControlTokens(title)) throw new Error("The website title contained raw model control tokens.");
       const checkedNotes = cleanSiteNotes(args.notes);
@@ -956,6 +958,8 @@ const tools: ToolSpec[] = [
       if (!site) throw new Error("That website project was not found in this workspace");
       const appCheck = appConfigFromFiles(site.files);
       if (appCheck.error) throw new Error(appCheck.error);
+      const publishPlaceholderErr = rejectPlaceholderContent(site.files);
+      if (publishPlaceholderErr) throw new Error(publishPlaceholderErr.error);
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
       const compiled = compileSitePages(site.files, { endpoint: `${supabaseUrl}/functions/v1/jd-site`, slug: site.slug });
       const html = compiled.pages["index.html"] || Object.values(compiled.pages)[0] || "";
