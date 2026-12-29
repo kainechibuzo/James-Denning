@@ -1,3 +1,5 @@
+import { createModelTokenFilter, stripModelControlTokens } from "./jd-model-text.mjs";
+
 export type TextDeltaHandler = (delta: string) => void;
 
 // Provider requests reject replayed conversation items whose tool-call
@@ -50,15 +52,18 @@ export class NonRetryableAgentResponseError extends Error {
 const malformedAgentResponse = (message: string) => new NonRetryableAgentResponseError(message);
 
 export function responseOutputText(response: any): string {
-  if (typeof response?.output_text === "string" && response.output_text.trim()) return response.output_text.trim();
+  const clean = (value: string) => stripModelControlTokens(value).trim();
+  if (typeof response?.output_text === "string") {
+    const text = clean(response.output_text);
+    if (text) return text;
+  }
   const output = Array.isArray(response?.output) ? response.output : [];
-  return output
+  return clean(output
     .filter((item: any) => item?.type === "message" && Array.isArray(item.content))
     .flatMap((item: any) => item.content)
     .filter((part: any) => part?.type === "output_text" || part?.type === "text")
     .map((part: any) => typeof part.text === "string" ? part.text : "")
-    .join("\n")
-    .trim();
+    .join("\n"));
 }
 
 export function shouldContinueResponse(response: any, continuationCount: number, maxContinuations = 2): boolean {
@@ -77,6 +82,7 @@ export async function readResponsesStream(
   let buffer = "";
   let finalResponse: any = null;
   let streamError: Error | null = null;
+  const textFilter = createModelTokenFilter();
 
   const consumeLine = (raw: string) => {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
@@ -86,7 +92,8 @@ export async function readResponsesStream(
     let event: any;
     try { event = JSON.parse(payload); } catch { return; }
     if (event?.type === "response.output_text.delta" && typeof event.delta === "string") {
-      if (event.delta) onTextDelta?.(event.delta);
+      const safe = textFilter.push(event.delta);
+      if (safe) onTextDelta?.(safe);
       return;
     }
     if (event?.type === "response.completed" || event?.type === "response.incomplete") {
@@ -114,6 +121,8 @@ export async function readResponsesStream(
     buffer += decoder.decode();
     if (buffer.trim()) consumeLine(buffer);
     if (streamError) throw streamError;
+    const tail = textFilter.flush();
+    if (tail) onTextDelta?.(tail);
     if (!finalResponse) throw new Error("Model stream ended without a terminal response event");
     return finalResponse;
   } finally {
@@ -219,6 +228,7 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
   let finishReason: string | null = null;
   let responseId: string | null = null;
   let model: string | null = null;
+  const textFilter = createModelTokenFilter();
   const toolCalls = new Map<number, any>();
   const toolCallIds = new Map<string, number>();
   let nextToolIndex = 0;
@@ -240,7 +250,8 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
     const delta = choice.delta || {};
     if (typeof delta.content === "string" && delta.content) {
       content += delta.content;
-      onTextDelta?.(delta.content);
+      const safe = textFilter.push(delta.content);
+      if (safe) onTextDelta?.(safe);
     }
     const toolCallParts = delta.tool_calls ?? [];
     if (!Array.isArray(toolCallParts)) throw malformedAgentResponse("Gemini returned an invalid tool-call fragment list");
@@ -303,6 +314,9 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
     }
     buffer += decoder.decode();
     if (buffer.trim()) consumeLine(buffer);
+    const tail = textFilter.flush();
+    if (tail) onTextDelta?.(tail);
+    const finalContent = stripModelControlTokens(content);
     if (!finishReason) throw malformedAgentResponse("Gemini stream ended without a terminal completion marker");
     if (!["stop", "tool_calls", "length"].includes(finishReason)) throw malformedAgentResponse("Gemini ended with an unsupported finish reason");
     const calls = [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => {
@@ -313,10 +327,10 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
       if (!args || typeof args !== "object" || Array.isArray(args)) throw malformedAgentResponse("Gemini tool-call arguments must be a JSON object");
       return call;
     });
-    if (!content && !calls.length && finishReason !== "length") throw malformedAgentResponse("Gemini stream ended without a readable response or tool call");
+    if (!finalContent && !calls.length && finishReason !== "length") throw malformedAgentResponse("Gemini stream ended without a readable response or tool call");
     if (finishReason === "tool_calls" && !calls.length) throw malformedAgentResponse("Gemini reported tool calls but returned none");
     const output: any[] = [];
-    if (content) output.push({ type: "message", role: "assistant", content: [{ type: "output_text", text: content }] });
+    if (finalContent) output.push({ type: "message", role: "assistant", content: [{ type: "output_text", text: finalContent }] });
     for (const call of calls) output.push({
       type: "function_call",
       call_id: call.id,
@@ -331,7 +345,7 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
       status,
       ...(status === "incomplete" ? { incomplete_details: { reason: "max_output_tokens" } } : {}),
       output,
-      output_text: content,
+      output_text: finalContent,
       usage: usage ? {
         input_tokens: usage.prompt_tokens || 0,
         output_tokens: usage.completion_tokens || 0,

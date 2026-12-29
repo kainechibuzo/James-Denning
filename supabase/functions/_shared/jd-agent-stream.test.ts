@@ -22,6 +22,24 @@ Deno.test("Responses stream forwards text deltas and returns the completed respo
   equal(responseOutputText(result), "Hello world", "final text");
 });
 
+Deno.test("Responses stream and final text remove split model control tokens", async () => {
+  const encoder = new TextEncoder();
+  const chunks = [
+    'data: {"type":"response.output_text.delta","delta":"Hello <| mess"}\n\n',
+    'data: {"type":"response.output_text.delta","delta":"age|><thin"}\n\n',
+    'data: {"type":"response.output_text.delta","delta":"king>world <|tool_call_begin|><|/tool_call|>"}\n\n',
+    'data: {"type":"response.completed","response":{"status":"completed","output_text":"Hello <| message|><thinking>world <|tool_call_begin|><|/tool_call|>","usage":{"output_tokens":2}}}\n\n',
+    "data: [DONE]\n\n",
+  ];
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { for (const chunk of chunks) controller.enqueue(encoder.encode(chunk)); controller.close(); },
+  });
+  const deltas: string[] = [];
+  const result = await readResponsesStream(body, (delta) => deltas.push(delta));
+  equal(deltas.join(""), "Hello world ", "streamed text without control tokens");
+  equal(responseOutputText(result), "Hello world", "final text without control tokens");
+});
+
 Deno.test("Responses stream handles chunk boundaries and incomplete output", async () => {
   const encoder = new TextEncoder();
   const first = 'data: {"type":"response.output_text.delta","delta":"Partial"}\n';
@@ -65,6 +83,24 @@ Deno.test("Gemini-compatible stream returns assistant text and complete tool cal
   equal(responseOutputText(result), "Checking now", "Gemini final text");
   equal(result.output.filter((item: any) => item.type === "function_call").length, 1, "tool call count");
   equal(result.output.find((item: any) => item.type === "function_call").name, "get_people_intelligence", "tool name");
+});
+
+Deno.test("Gemini stream removes split model control tokens from content", async () => {
+  const encoder = new TextEncoder();
+  const chunks = [
+    'data: {"choices":[{"delta":{"content":"Checking<| mess"},"finish_reason":null}]}\n\n',
+    'data: {"choices":[{"delta":{"content":"age|><thin"},"finish_reason":null}]}\n\n',
+    'data: {"choices":[{"delta":{"content":"king> now <tool_call>"},"finish_reason":null}]}\n\n',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+    'data: [DONE]\n\n',
+  ];
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { for (const chunk of chunks) controller.enqueue(encoder.encode(chunk)); controller.close(); },
+  });
+  const deltas: string[] = [];
+  const result = await readChatCompletionsStream(body, (delta) => deltas.push(delta));
+  equal(deltas.join(""), "Checking now ", "Gemini streamed text without control tokens");
+  equal(responseOutputText(result), "Checking now", "Gemini final text without control tokens");
 });
 
 Deno.test("Gemini stream preserves thought signatures and adapter replays them verbatim", async () => {

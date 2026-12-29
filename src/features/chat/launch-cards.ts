@@ -3,6 +3,7 @@
 // Mirrors the pre-rewrite src/chat/launch-cards.mjs, self-contained in the
 // frontend so nothing is imported from backend-only modules.
 import { CLOUD_PLANS } from "../../config/catalogues";
+import { hasModelControlTokens, stripModelControlTokens } from "../../utils/website-preview";
 
 export const LAUNCH_CONTROL_PREFIX = "[JD BUILD BUSINESS]";
 export const IDEA_COUNT = 3;
@@ -12,7 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const squash = (value: unknown, max: number): string => {
   const text = typeof value === "string" || typeof value === "number"
-    ? String(value).replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim()
+    ? stripModelControlTokens(String(value)).replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim()
     : "";
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 };
@@ -128,6 +129,7 @@ const cleanWebsite = (result: any): { title: string; html: string } | null => {
   const title = squash(result?.title, 100);
   const html = typeof result?.html === "string" ? result.html : "";
   if (result?.created !== true || result?.type !== "website_preview" || !title || html.length < 100 || html.length > 40000) return null;
+  if (hasModelControlTokens(html)) return null;
   return { title, html };
 };
 

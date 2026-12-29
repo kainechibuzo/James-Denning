@@ -1,6 +1,8 @@
 // Shared rules for JD website and app projects: file limits, slug, the app
 // manifest (app.json) and the compiler that turns a multi-file project into
 // the pages served at /sites/<slug>. Only owner-authored project files are compiled.
+import { hasModelControlTokens } from "./jd-model-text.mjs";
+
 export const SITE_MAX_FILES = 12;
 export const SITE_MAX_FILE_CHARS = 90000;
 export const SITE_MAX_TOTAL_CHARS = 240000;
@@ -20,6 +22,7 @@ export function cleanSiteFiles(input) {
     if (seen.has(path.toLowerCase())) return { error: `Duplicate file path: ${path}` };
     seen.add(path.toLowerCase());
     const content = typeof raw.content === "string" ? raw.content : "";
+    if (hasModelControlTokens(content)) return { error: `${path} contained raw model control tokens. Create the file again with clean code.` };
     if (content.length > SITE_MAX_FILE_CHARS) return { error: `${path} is too large (max ${SITE_MAX_FILE_CHARS} characters).` };
     total += content.length;
     if (total > SITE_MAX_TOTAL_CHARS) return { error: "The project is too large." };
@@ -175,6 +178,9 @@ export function cleanSiteNotes(input) {
     if (!item || typeof item !== "object") continue;
     const title = String(item.title || "").trim().slice(0, 100);
     const body = String(item.body || item.content || "").trim().slice(0, 2500);
+    if (hasModelControlTokens(title) || hasModelControlTokens(body)) {
+      return { error: "The website notes contained raw model control tokens. Create the project again with clean notes." };
+    }
     if (body) notes.push({ title, body });
   }
   return { notes };
