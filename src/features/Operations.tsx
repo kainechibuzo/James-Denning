@@ -136,6 +136,7 @@ function Runs() {
   const act = useAction();
   const { role } = useApp();
   const [retry, setRetry] = useState<any>();
+  const [cancelling, setCancelling] = useState<string | null>(null);
   return (
     <>
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
@@ -147,7 +148,10 @@ function Runs() {
             <div className="space-y-2">
               <ol className="list-decimal pl-5 text-sm">{r.steps?.map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>
               {role !== "manager" && r.status === "failed" && <Button size="sm" onClick={() => setRetry(r)}>Review retry</Button>}
-              {["queued", "running", "retry_wait"].includes(r.status) && <Button size="sm" variant="danger" onClick={async () => { if (await act.run("jobCancel", { jobId: r.id }, "Cancellation requested")) void q.reload(); }}>Cancel</Button>}
+              {["queued", "running", "retry_wait", "cancellation_requested"].includes(r.status) && (
+                <Button size="sm" variant="danger" busy={cancelling === r.id || act.busy} disabled={cancelling === r.id || act.busy || r.status === "cancellation_requested"} onClick={async () => { setCancelling(r.id); if (await act.run("jobCancel", { jobId: r.id }, "Cancellation requested")) { setCancelling(null); void q.reload(); } setCancelling(null); }}>Cancel</Button>
+              )}
+              {r.status === "cancellation_requested" && <span className="text-xs text-muted">Cancellation requested…</span>}
               {/* Identifiers stay hidden by default, but an operator needs the
                   recorded reference to correlate a run with the audit log. */}
               <details className="text-xs text-muted"><summary className="cursor-pointer">Diagnostic record reference</summary><code className="break-all font-mono">{r.id}</code></details>

@@ -68,6 +68,8 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
 
   let leaseLost = false;
   let heartbeatBusy = false;
+  let cancellationBusy = false;
+  const abortController = new AbortController();
   let streamMessageId: string | null = null;
   let streamConversationId: string | null = null;
   let partialText = "";
@@ -114,6 +116,24 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       heartbeatBusy = false;
     }
   }, HEARTBEAT_INTERVAL_MS);
+
+  // Poll for user-initiated cancellation. When the run moves to
+  // cancellation_requested or cancelled, abort the in-flight model request
+  // and stop the agent loop at the next safe point.
+  const cancellationPoll = setInterval(async () => {
+    if (cancellationBusy || leaseLost || abortController.signal.aborted) return;
+    cancellationBusy = true;
+    try {
+      const { data: runRow, error: runError } = await admin.from("jd_automation_runs")
+        .select("status").eq("id", runId).eq("school_id", schoolId).maybeSingle();
+      if (runError || !runRow) return;
+      if (runRow.status === "cancellation_requested" || runRow.status === "cancelled") {
+        abortController.abort();
+      }
+    } catch { /* cancellation poll is best-effort */ } finally {
+      cancellationBusy = false;
+    }
+  }, 3000);
 
   try {
     const [{ data: run, error: runError }, { data: profile, error: profileError }] = await Promise.all([
@@ -340,6 +360,7 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
       apiKey,
       model,
       baseUrl: modelBaseUrl,
+      signal: abortController.signal,
       resumeState,
       onCheckpoint: async (state) => {
         if (leaseLost) throw new Error("Execution lease was lost");
@@ -401,6 +422,25 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     persistPartial(true);
     await partialWriteChain;
     if (leaseLost) throw new Error("Execution lease was lost before completion");
+    // User-initiated cancellation: the agent loop stopped at the next safe
+    // point. Finalise the job and run as cancelled, persist a short message,
+    // and return without running the normal completion flow.
+    if (result.status === "cancelled") {
+      const now = new Date().toISOString();
+      try {
+        await admin.from("jd_automation_runs").update({
+          status: "cancelled", completed_at: now, updated_at: now,
+          result_json: { error_code: "user_cancelled", message: "Execution was cancelled by the workspace administrator.", execution_job_id: jobId },
+        }).eq("id", runId).eq("school_id", schoolId);
+        await admin.rpc("jd_finish_execution_job", {
+          p_job_id: jobId, p_lease_token: leaseToken, p_terminal_status: "cancelled",
+          p_error_code: "user_cancelled", p_error_message: "Execution was cancelled by the workspace administrator.",
+        });
+      } catch { /* best-effort finalisation; the run record already shows cancellation_requested */ }
+      await admin.rpc("jd_ack_execution_message", { p_job_id: jobId, p_queue_message_id: message.message_id }).catch(() => {});
+      await admin.from("jd_execution_checkpoints").delete().eq("job_id", jobId).eq("school_id", schoolId).catch(() => {});
+      return { job_id: jobId, status: "cancelled" };
+    }
     const hadToolFailure = events.some((event: any) => event.status === "failed" || event.status === "outcome_unknown");
     const finalStatus = result.status === "partially_completed" || hadToolFailure || recoveredIncomplete ? "partially_completed" : "completed";
     // Visual workspace is derived from persisted tenant-scoped records only.
@@ -528,6 +568,25 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     await admin.from("jd_execution_checkpoints").delete().eq("job_id", jobId).eq("school_id", schoolId);
     return { job_id: jobId, status: finalStatus };
   } catch (error) {
+    // User-initiated cancellation: the abort signal was triggered because the
+    // run moved to cancellation_requested/cancelled. Finalise as cancelled
+    // instead of retrying.
+    if (abortController.signal.aborted) {
+      const now = new Date().toISOString();
+      try {
+        await admin.from("jd_automation_runs").update({
+          status: "cancelled", completed_at: now, updated_at: now,
+          result_json: { error_code: "user_cancelled", message: "Execution was cancelled by the workspace administrator.", execution_job_id: jobId },
+        }).eq("id", runId).eq("school_id", schoolId);
+        await admin.rpc("jd_finish_execution_job", {
+          p_job_id: jobId, p_lease_token: leaseToken, p_terminal_status: "cancelled",
+          p_error_code: "user_cancelled", p_error_message: "Execution was cancelled by the workspace administrator.",
+        });
+      } catch { /* best-effort finalisation */ }
+      await admin.rpc("jd_ack_execution_message", { p_job_id: jobId, p_queue_message_id: message.message_id }).catch(() => {});
+      await admin.from("jd_execution_checkpoints").delete().eq("job_id", jobId).eq("school_id", schoolId).catch(() => {});
+      return { job_id: jobId, status: "cancelled" };
+    }
     const detail = error instanceof Error ? error.message : "Execution failed";
     if (leaseLost) return { job_id: jobId, status: "lease_lost" };
     if (isNonRetryableExecutionEvidenceError(error)) {
@@ -645,6 +704,7 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
     return { job_id: jobId, status: retryResult?.status || "retry_scheduled" };
   } finally {
     clearInterval(heartbeat);
+    clearInterval(cancellationPoll);
   }
 }
 

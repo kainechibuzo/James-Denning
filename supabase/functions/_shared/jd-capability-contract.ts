@@ -33,6 +33,11 @@ const effects: Record<string, {effect:string; boundary:string}> = {
   delegate_to_specialist_agent: {effect:"workforce_orchestration",boundary:"Returns one bounded specialist report inside the conversation. The specialist has no tools, approvals, hiring, spending or deployment authority; for market research, strategy and outreach JD runs a few live web searches first and the report cites them. Search snippets are leads to confirm, not verified facts, and JD verifies the report independently."},
   deploy_specialist_workforce: {effect:"workforce_orchestration",boundary:"Runs bounded read-only specialist assignments inside the conversation. Specialists cannot approve, hire, spend, deploy or create agents, and every deliverable requires independent JD verification before completion. Release-gated."},
   propose_agent_definition: {effect:"saved_internal_record",boundary:"Saves a validated specialist proposal as an immutable registry draft for independent human review. Not evaluated, published, executable, hireable or billable."},
+  get_jd_capability_inventory: {effect:"read_only",boundary:"Returns JD's registered capability inventory for the current user's role. Reads tool definitions only; does not write, approve, publish or contact anything outside the app."},
+  create_website_preview: {effect:"preview_only",boundary:"Creates an isolated HTML/CSS website preview in chat. Does not publish, host, provision a backend or connect services."},
+  create_site_project: {effect:"saved_internal_record",boundary:"Saves website, web app or store project files to JD Cloud as a draft. Does not publish to the public internet; publish separately with publish_site_project."},
+  publish_site_project: {effect:"public_publish",boundary:"Publishes a saved website project to a public web address on james-denning.com.ng, making it accessible on the public internet. Contact forms on the published site save messages to JD Cloud."},
+  create_hiring_role: {effect:"public_publish",boundary:"Creates or updates a hiring role saved as a private draft; when the user explicitly requests publish, it is published to the public careers page."},
 };
 const readers = new Set([
   "get_approved_business_context", "get_people_intelligence", "get_performance_intelligence", "get_operations_intelligence", "get_workforce_roster", "get_published_workforce_specialists",

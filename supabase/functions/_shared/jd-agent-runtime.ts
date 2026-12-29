@@ -3167,6 +3167,9 @@ export async function runAgent(input: {
   onToolEvent?: (event: Record<string, unknown>) => Promise<void>;
   onTextDelta?: (delta: string) => void;
   onUsagePhase?: (phase: "active" | "external_wait") => Promise<void>;
+  /** Abort signal for user-initiated cancellation. When aborted, the run stops
+    at the next safe point and returns status "cancelled". */
+  signal?: AbortSignal;
   /** JD's SerpAPI key and limits (webSearchSettings); searches are off without a key. */
   webSearch?: { key: string; perRun: number; businessDaily: number; platformDaily: number } | null;
   /** The business the chat belongs to: scopes its saved notes and its daily search allowance. */
@@ -3422,10 +3425,22 @@ export async function runAgent(input: {
     tool_choice: linkedSpecialistRole ? { type: "function", name: "delegate_to_specialist_agent" } : forcedChoice() || "auto",
     parallel_tool_calls: linkedSpecialistRole ? false : true,
     store: false,
+    signal: input.signal,
   });
 
   const maxToolRounds = 8;
   for (let turn = 0; turn <= maxToolRounds; turn += 1) {
+    // User-initiated cancellation: stop at the next safe point. The worker
+    // aborts the signal when the run moves to cancellation_requested/cancelled.
+    if (input.signal?.aborted) {
+      const partial = [continuationText, responseOutputText(response)].filter(Boolean).join("\n\n");
+      return {
+        text: scrubNoteKeys(partial, noteKeys) || "Execution was cancelled by the workspace administrator.",
+        status: "cancelled", truncated: false,
+        toolEvents: [...completedCalls], responseId: response?.id || null,
+        tokenUsage, modelRequests, model: typeof response?.model === "string" ? response.model : input.model, provider: "google",
+      };
+    }
     const output = Array.isArray(response.output) ? response.output : [];
     const calls = output.filter((item: any) => item.type === "function_call");
     if (response.status === "incomplete" && calls.length) {
@@ -3434,7 +3449,7 @@ export async function runAgent(input: {
         conversationInput.push(...output.filter((item: any) => item?.type !== "function_call"), { role: "user", content: "The previous response ended before its tool call was complete. Do not reuse or execute any partial tool-call arguments. Continue with a complete, valid tool call if needed, or provide a direct final answer." });
         await persistCheckpoint();
         response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144,
-    tool_choice: "auto", parallel_tool_calls: true, store: false });
+    tool_choice: "auto", parallel_tool_calls: true, store: false, signal: input.signal });
         continue;
       }
       const partial = [continuationText, responseOutputText(response)].filter(Boolean).join("\n\n");
@@ -3460,14 +3475,14 @@ export async function runAgent(input: {
           forcedRetries.set(forcedName, attempts + 1);
           conversationInput.push({ role: "user", content: `The previous reply did not make the required tool call (${forcedName}). Make that tool call now, or explain plainly why it cannot run and what happens next.` });
           await persistCheckpoint();
-          response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: forced, parallel_tool_calls: true, store: false });
+          response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: forced, parallel_tool_calls: true, store: false, signal: input.signal });
           continue;
         }
         calledTools.add(forcedName);
         const nextForced = forcedChoice();
         if (nextForced) {
           await persistCheckpoint();
-          response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: nextForced, parallel_tool_calls: true, store: false });
+          response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144, tool_choice: nextForced, parallel_tool_calls: true, store: false, signal: input.signal });
           continue;
         }
       }
@@ -3478,7 +3493,7 @@ export async function runAgent(input: {
         conversationInput.push(...output, { role: "user", content: "Continue the previous response from exactly where it stopped. Do not repeat earlier paragraphs, headings or list items. Previous partial response:\n" + continuationText + "\nFinish the remaining requested content and provide a clear ending." });
         await persistCheckpoint();
         response = await requestModel({ model: input.model, instructions, input: conversationInput, tools: offeredTools(), max_output_tokens: 6144,
-    tool_choice: "auto", parallel_tool_calls: true, store: false });
+    tool_choice: "auto", parallel_tool_calls: true, store: false, signal: input.signal });
         continue;
       }
       const fullText = [continuationText, text].filter(Boolean).join("\n\n");
