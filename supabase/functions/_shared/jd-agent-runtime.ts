@@ -23,7 +23,7 @@ import { validResearchKey } from "./jd-research-provider.mjs";
 import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLimits, cloudPlanPrice, nextCloudPlan } from "./jd-cloud-plans.mjs";
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
 import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
-import { cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, siteSlugBase } from "./jd-sites.mjs";
+import { appConfigFromFiles, cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, siteSlugBase } from "./jd-sites.mjs";
 import { hasModelControlTokens } from "./jd-model-text.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
@@ -868,7 +868,7 @@ const tools: ToolSpec[] = [
   },
   {
     name: "create_site_project",
-    description: "Create or update a multi-file website or codebase project for this business. The owner sees it in the Code editor, can edit the files, preview it, publish a website to a James-Denning web address and export the code as a ZIP. Put every text file in files (any language: html, css, js, ts, jsx, tsx, json, md, py, sql, yml, sh, svg, xml and so on). For a website always include index.html (the page), styles.css (all styles) and app.js (interactions); for other codebases include README.md and the real source files. To build a full app with its own database, also include app.json (a manifest listing each table with columns, required fields, unique groups and statuses) and use window.JDApp in app.js to list, add, update and remove rows; multi-page apps use normal links such as about.html and they become ?page=about.html inside the published app. Write real, custom, finished work for this exact business, never lorem ipsum, placeholder brands or generic template text. A website should include a contact or sign-up form with <form data-jd-form> and named inputs so messages save to JD Cloud. Also pass notes: 2 to 5 short notes (title and body) in plain words that explain the codebase to the owner: what each file does, how the parts fit, how to change common things and how the form saves leads. Never write code in the chat reply. To update an existing project, pass site_id and only the files you add or change: files you leave out stay as they are. For a large website, call create_site_project more than once: the first call MUST include index.html, styles.css and app.js together, then the extra pages with site_id. Pass notes again only when the notes change.",
+    description: "Create or update a multi-file website or codebase project for this business. The owner sees it in the Code editor, can edit the files, preview it, publish a website to a James-Denning web address and export the code as a ZIP. Put every text file in files (any language: html, css, js, ts, jsx, tsx, json, md, py, sql, yml, sh, svg, xml and so on). For a website always include index.html (the page), styles.css (all styles) and app.js (interactions); for other codebases include README.md and the real source files. To build a full app with its own database, also include app.json (a manifest of tables with columns, required fields, unique groups, statuses, and per-table access rules {read,create,update,delete} using public, auth, owner, admin or none; set \"auth\":{\"enabled\":true} for customer accounts) and use window.JDApp in app.js for data (list, get, add, update, remove) and accounts (JDApp.auth.signUp, signIn, signInAdmin, signOut, currentUser, isAdmin). For a store set products read public and create/update/delete admin, orders create auth with read owner and update/delete admin; signed-in app admins use their JAMES-DENNING login. Multi-page apps use normal links such as about.html and they become ?page=about.html inside the published app. Write real, custom, finished work for this exact business, never lorem ipsum, placeholder brands or generic template text. A website should include a contact or sign-up form with <form data-jd-form> and named inputs so messages save to JD Cloud. Also pass notes: 2 to 5 short notes (title and body) in plain words that explain the codebase to the owner: what each file does, how the parts fit, how to change common things and how the form saves leads. Never write code in the chat reply. To update an existing project, pass site_id and only the files you add or change: files you leave out stay as they are. For a large website, call create_site_project more than once: the first call MUST include index.html, styles.css and app.js together, then the extra pages with site_id. Pass notes again only when the notes change.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
@@ -902,6 +902,8 @@ const tools: ToolSpec[] = [
           const merged = [...previous.filter((f: any) => !incoming.has(f.path.toLowerCase())), ...checked.files];
           const finalFiles = cleanSiteFiles(merged);
           if (finalFiles.error) throw new Error(finalFiles.error);
+          const appCheck = appConfigFromFiles(finalFiles.files);
+          if (appCheck.error) throw new Error(appCheck.error);
           const { error } = await ctx.admin.from("jd_sites").update({ title, files: finalFiles.files, ...(args.notes !== undefined ? { notes } : {}), updated_at: now }).eq("id", siteId).eq("school_id", ctx.schoolId);
           if (error) throw new Error("Could not save the website project");
           return { created: false, updated: true, type: "site_project", id: String(existing.id), title, slug: existing.slug, files: finalFiles.files.map((f: any) => f.path), notes: notes.length, published: false, note: "Project updated. The owner can preview, publish or export it in the Code editor." };
@@ -918,6 +920,8 @@ const tools: ToolSpec[] = [
           if (biz?.id) businessId = String(biz.id);
         }
       } catch { businessId = null; }
+      const appCheck = appConfigFromFiles(checked.files);
+      if (appCheck.error) throw new Error(appCheck.error);
       const base = siteSlugBase(title);
       let slug = base;
       for (let n = 2; n <= 80; n += 1) {
@@ -949,6 +953,8 @@ const tools: ToolSpec[] = [
       if (!id) throw new Error("Say which website project to publish.");
       const { data: site } = await ctx.admin.from("jd_sites").select("id,title,slug,files,status").eq("id", id).eq("school_id", ctx.schoolId).maybeSingle();
       if (!site) throw new Error("That website project was not found in this workspace");
+      const appCheck = appConfigFromFiles(site.files);
+      if (appCheck.error) throw new Error(appCheck.error);
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
       const compiled = compileSitePages(site.files, { endpoint: `${supabaseUrl}/functions/v1/jd-site`, slug: site.slug });
       const html = compiled.pages["index.html"] || Object.values(compiled.pages)[0] || "";
@@ -3322,7 +3328,7 @@ export async function runAgent(input: {
     ]),
     "Your visible answer is for a non-technical business owner. Use everyday words. Do not output source code, code fences, raw JSON, database names, tool names, function names, variable names, saved-note keys, UUIDs, SQL, API routes, HTTP codes or stack traces. Never expose internal execution labels. If something fails, say what the user needs to know and what happens next in plain language. Explain approvals as simple decisions and clearly distinguish proposed, approved and completed work.",
     "Be useful first: lead with the deliverable or the direct answer, then add only the context that matters. Mention what you checked, and any remaining blockers, briefly and after the answer.",
-    "For websites, landing pages, web apps and code projects, use create_site_project with multi-file code (index.html, styles.css, app.js and any extra files) and use publish_site_project when the user asks to publish or go live. Keep each create_site_project call small: the first call MUST include all three files together — index.html, styles.css and app.js. Only after that add extra pages in a second call with site_id (only the new files). To build a full app with its own database, include app.json (manifest of tables, columns, required, unique, statuses) and call window.JDApp in app.js; multi-page links such as about.html become ?page=about.html inside the published app. Never paste HTML, CSS, JavaScript or code in a chat reply: say briefly what the site has and that it is ready in the Code editor. Users only see code in the Code editor when they choose to open it.",
+    "For websites, landing pages, web apps and code projects, use create_site_project with multi-file code (index.html, styles.css, app.js and any extra files) and use publish_site_project when the user asks to publish or go live. Keep each create_site_project call small: the first call MUST include all three files together — index.html, styles.css and app.js. Only after that add extra pages in a second call with site_id (only the new files). To build a full app with its own database and user accounts (including a full online store), include app.json (up to 10 tables, 30 columns each: columns, required, unique, statuses, and access {read,create,update,delete} with public, auth, owner, admin or none; auth {enabled:true, minPasswordLength}) and call window.JDApp in app.js for data and window.JDApp.auth (signUp, signIn, signInAdmin, signOut, currentUser, isAdmin). For a store: products read public, create/update/delete admin; orders create auth, read owner (admins see every row), update/delete admin, with statuses such as pending, paid, shipped, cancelled and a cart in the page; customers sign up/in at checkout and see their own orders, while the workspace owner or manager signs in with their JAMES-DENNING email and password via signInAdmin to manage products and orders. Multi-page links such as about.html become ?page=about.html inside the published app. Never paste HTML, CSS, JavaScript or code in a chat reply: say briefly what the site has and that it is ready in the Code editor. Users only see code in the Code editor when they choose to open it.",
     "When a reply is a JSON envelope (choice, form or connector prompt), return ONLY the JSON object and nothing else. Never add a Recommended next steps section, Markdown or other text around an envelope reply; its options are the next steps.",
     RESPONSE_INSTRUCTIONS,
   ].join("\n");
