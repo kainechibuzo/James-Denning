@@ -3,7 +3,7 @@
 // a form message from a published site in JD Cloud.
 // Signed-in actions: "get", "save", "publish" for the caller's workspace.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { cleanSiteFiles, cleanSiteNotes, compileSite, siteSlugBase } from "../_shared/jd-sites.mjs";
+import { cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, siteSlugBase, cleanAppConfig, appConfigFromFiles } from "../_shared/jd-sites.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -56,10 +56,16 @@ Deno.serve(async (req: Request) => {
   if (action === "public") {
     const slug = clean(b.slug, 80).toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(slug)) return json({ ok: false, error: "not_found" }, 404);
-    const { data: site, error } = await admin.from("jd_sites").select("title,compiled_html,status").eq("slug", slug).eq("status", "published").maybeSingle();
+    const pageReq = clean(b.page, 90);
+    const safePage = /^[A-Za-z0-9._/-]+\.html?$/i.test(pageReq) ? pageReq : "index.html";
+    const { data: site, error } = await admin.from("jd_sites").select("title,compiled_html,compiled_pages,status").eq("slug", slug).eq("status", "published").maybeSingle();
     if (error) return json({ ok: false, error: "lookup_failed" }, 500);
-    if (!site || typeof site.compiled_html !== "string" || !site.compiled_html) return json({ ok: false, error: "not_found" }, 404);
-    return json({ ok: true, site: { title: site.title, html: site.compiled_html } });
+    if (!site) return json({ ok: false, error: "not_found" }, 404);
+    let html = "";
+    if (site.compiled_pages && typeof site.compiled_pages === "object") html = String(site.compiled_pages[safePage] || "");
+    if (!html && typeof site.compiled_html === "string" && (safePage === "index.html" || safePage === "index.htm")) html = site.compiled_html;
+    if (!html) return json({ ok: false, error: "not_found" }, 404);
+    return json({ ok: true, site: { title: site.title, html } });
   }
 
   if (action === "lead") {
@@ -92,6 +98,109 @@ Deno.serve(async (req: Request) => {
       } catch { /* the lead is saved either way */ }
     }
     return json({ ok: true });
+  }
+
+  if (action === "app") {
+    if (!(await limited(req, "app", 120, 60))) return json({ ok: false, error: "rate_limited" }, 429);
+    const slug = clean(b.slug, 80).toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(slug)) return json({ ok: false, error: "not_found" }, 404);
+    const { data: site } = await admin.from("jd_sites").select("id,title,school_id,business_id,status,app_config").eq("slug", slug).eq("status", "published").maybeSingle();
+    if (!site || !site.app_config) return json({ ok: false, error: "not_found" }, 404);
+    let businessId: string | null = site.business_id ? String(site.business_id) : null;
+    if (!businessId) {
+      const { data: biz } = await admin.from("jd_businesses").select("id").eq("school_id", site.school_id).eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (biz?.id) businessId = String(biz.id);
+      else {
+        const { data: nb } = await admin.from("jd_businesses").insert({ school_id: site.school_id, name: String(site.title || "App"), industry: "general", description: "", status: "active", pinned: false, settings: {}, created_via: "manual" }).select("id").single();
+        if (nb?.id) businessId = String(nb.id);
+      }
+    }
+    if (!businessId) return json({ ok: false, error: "no_business" }, 500);
+    const cfg = site.app_config as { tables?: any[] };
+    const tables = Array.isArray(cfg.tables) ? cfg.tables : [];
+    const tableKey = clean(b.table, 40).toLowerCase();
+    const tcfg = tables.find((t: any) => String(t?.key || "").toLowerCase() === tableKey);
+    if (!tcfg) return json({ ok: false, error: "unknown_table" }, 400);
+    const columns: string[] = Array.isArray(tcfg.columns) ? tcfg.columns.map((c: any) => String(c).toLowerCase()) : [];
+    const required: string[] = Array.isArray(tcfg.required) ? tcfg.required : [];
+    const statuses: string[] = Array.isArray(tcfg.statuses) ? tcfg.statuses : [];
+    const defaultStatus = String(tcfg.defaultStatus || (statuses[0] || ""));
+    const uniqueGroups: string[][] = Array.isArray(tcfg.unique) ? tcfg.unique : [];
+    const systemKey = `site_${slug}_${tableKey}`;
+    let { data: cloudTable } = await admin.from("jd_cloud_tables").select("id,row_count").eq("school_id", site.school_id).eq("system_key", systemKey).maybeSingle();
+    if (!cloudTable) {
+      const cols = columns.map((c) => ({ key: c, label: c, type: "text" }));
+      const { data: created } = await admin.from("jd_cloud_tables").insert({ school_id: site.school_id, business_id: businessId, system_key: systemKey, name: String(tcfg.name || tableKey), description: `App data for ${slug}`, columns: cols, row_count: 0 }).select("id,row_count").single();
+      cloudTable = created;
+    }
+    if (!cloudTable?.id) return json({ ok: false, error: "table_create_failed" }, 500);
+    const tableId = String(cloudTable.id);
+    const op = String(b.op || "list").toLowerCase();
+    const now = new Date().toISOString();
+    const cleanData = (raw: any) => {
+      const out: Record<string, string> = {};
+      for (const c of columns) {
+        const v = raw && Object.prototype.hasOwnProperty.call(raw, c) ? raw[c] : "";
+        out[c] = typeof v === "string" ? v.trim().slice(0, 500) : (v == null ? "" : String(v).trim().slice(0, 500));
+      }
+      if (statuses.length && columns.includes("status")) {
+        if (!statuses.includes(out.status)) out.status = defaultStatus || statuses[0] || out.status;
+      }
+      return out;
+    };
+    const validate = (d: Record<string, string>, existing: any[]) => {
+      for (const r of required) if (!String(d[r] || "").trim()) return `Missing required field: ${r}`;
+      for (const group of uniqueGroups) {
+        const cols = group.filter((c) => columns.includes(c));
+        if (!cols.length) continue;
+        const key = cols.map((c) => d[c]).join("\u0001");
+        if (existing.some((r: any) => cols.map((c) => String((r.data || {})[c] || "")).join("\u0001") === key)) return "That value already exists.";
+      }
+      return null;
+    };
+    if (op === "list") {
+      const { data: rows } = await admin.from("jd_cloud_rows").select("id,data,created_at,updated_at").eq("table_id", tableId).order("created_at", { ascending: true }).limit(2000);
+      const out = (rows || []).map((r: any) => ({ id: String(r.id), ...(r.data || {}), created_at: r.created_at, updated_at: r.updated_at }));
+      return json({ ok: true, rows: out });
+    }
+    if (op === "add") {
+      const { count } = await admin.from("jd_cloud_rows").select("id", { count: "exact", head: true }).eq("table_id", tableId);
+      if ((count || 0) >= 2000) return json({ ok: false, error: "This table is full (2000 rows)." }, 400);
+      const raw = b.data && typeof b.data === "object" && !Array.isArray(b.data) ? b.data : {};
+      const d = cleanData(raw);
+      const { data: existing } = await admin.from("jd_cloud_rows").select("data").eq("table_id", tableId);
+      const err = validate(d, existing || []);
+      if (err) return json({ ok: false, error: err }, 400);
+      const { data: row, error: insErr } = await admin.from("jd_cloud_rows").insert({ school_id: site.school_id, business_id: businessId, table_id: tableId, data: d, source: "app", source_ref: `app:${slug}` }).select("id,data,created_at,updated_at").single();
+      if (insErr || !row) return json({ ok: false, error: "Could not save the record." }, 500);
+      await admin.from("jd_cloud_tables").update({ row_count: (count || 0) + 1, updated_at: now }).eq("id", tableId);
+      return json({ ok: true, row: { id: String(row.id), ...(row.data || {}) } });
+    }
+    if (op === "update") {
+      const id = clean(b.id, 80);
+      if (!id) return json({ ok: false, error: "Missing record id." }, 400);
+      const { data: existingRow } = await admin.from("jd_cloud_rows").select("id,data").eq("id", id).eq("table_id", tableId).maybeSingle();
+      if (!existingRow) return json({ ok: false, error: "Record not found." }, 404);
+      const raw = b.data && typeof b.data === "object" && !Array.isArray(b.data) ? b.data : {};
+      const merged = { ...(existingRow.data || {}), ...raw };
+      const d = cleanData(merged);
+      const { data: others } = await admin.from("jd_cloud_rows").select("data").eq("table_id", tableId).neq("id", id);
+      const err = validate(d, others || []);
+      if (err) return json({ ok: false, error: err }, 400);
+      const { data: row, error: upErr } = await admin.from("jd_cloud_rows").update({ data: d, updated_at: now }).eq("id", id).eq("table_id", tableId).select("id,data,updated_at").single();
+      if (upErr || !row) return json({ ok: false, error: "Could not update the record." }, 500);
+      return json({ ok: true, row: { id: String(row.id), ...(row.data || {}) } });
+    }
+    if (op === "remove") {
+      const id = clean(b.id, 80);
+      if (!id) return json({ ok: false, error: "Missing record id." }, 400);
+      const { error: delErr } = await admin.from("jd_cloud_rows").delete().eq("id", id).eq("table_id", tableId);
+      if (delErr) return json({ ok: false, error: "Could not delete the record." }, 500);
+      const { count } = await admin.from("jd_cloud_rows").select("id", { count: "exact", head: true }).eq("table_id", tableId);
+      await admin.from("jd_cloud_tables").update({ row_count: count || 0, updated_at: now }).eq("id", tableId);
+      return json({ ok: true });
+    }
+    return json({ ok: false, error: "Unsupported app operation." }, 400);
   }
 
   // Signed-in actions below.
@@ -143,10 +252,13 @@ Deno.serve(async (req: Request) => {
     if (!UUID.test(id)) return json({ ok: false, error: "Save the website first." }, 400);
     const { data: site } = await admin.from("jd_sites").select("id,title,slug,files,notes,status").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
     if (!site) return json({ ok: false, error: "Website not found" }, 404);
-    const html = compileSite(site.files, { endpoint: `${url}/functions/v1/jd-site`, slug: site.slug });
+    const appCheck = appConfigFromFiles(site.files);
+    if (appCheck.error) return json({ ok: false, error: appCheck.error }, 400);
+    const compiled = compileSitePages(site.files, { endpoint: `${url}/functions/v1/jd-site`, slug: site.slug });
+    const html = compiled.pages["index.html"] || Object.values(compiled.pages)[0] || "";
     if (!html) return json({ ok: false, error: "Add an index.html page before publishing." }, 400);
     const now = new Date().toISOString();
-    const { data: updated, error } = await admin.from("jd_sites").update({ compiled_html: html, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,published_at,updated_at").single();
+    const { data: updated, error } = await admin.from("jd_sites").update({ compiled_html: html, compiled_pages: compiled.pages, app_config: compiled.app, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,published_at,updated_at").single();
     if (error || !updated) return json({ ok: false, error: "Could not publish the website" }, 500);
     return json({ ok: true, site: shape(updated) });
   }

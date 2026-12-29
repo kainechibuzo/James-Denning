@@ -111,6 +111,15 @@ export function compileSitePreview(files: SiteFile[]): string {
     if (/\.css$/i.test(f.path)) html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `<style>\n${f.content}\n</style>\n</head>`) : `<style>\n${f.content}\n</style>\n${html}`;
     else if (/\.js$/i.test(f.path)) html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `<script>\n${f.content}\n</script>\n</body>`) : `${html}\n<script>\n${f.content}\n</script>`;
   }
+  // In the editor preview, give window.JDApp a harmless in-memory stub when app.json is present, so app code does not crash.
+  const hasAppJson = list.some((f) => String(f.path || "").toLowerCase() === "app.json");
+  if (hasAppJson) {
+    const stub = `<script>window.JDApp={tables:[],list:async function(){return [];},add:async function(t,d){return Object.assign({id:"preview"},d||{});},update:async function(t,id,d){return Object.assign({id:id},d||{});},remove:async function(){return {ok:true};}};</script>`;
+    html = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (h) => `${h}${stub}`) : `${stub}${html}`;
+  }
+  // Neutralise multi-page links in the preview so they do not navigate away.
+  html = html.replace(/\?page=[A-Za-z0-9._/-]+/g, "#").replace(/data-jd-page="[^"]*"/g, "");
+
   // Scripts may run, but the preview is isolated from the app and the network.
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; font-src data: https:; connect-src 'none'; frame-src 'none'; form-action 'none'">`;
   if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, (head) => `${head}${csp}`);
