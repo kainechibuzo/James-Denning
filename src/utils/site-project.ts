@@ -111,10 +111,28 @@ export function compileSitePreview(files: SiteFile[]): string {
     if (/\.css$/i.test(f.path)) html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `<style>\n${f.content}\n</style>\n</head>`) : `<style>\n${f.content}\n</style>\n${html}`;
     else if (/\.js$/i.test(f.path)) html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `<script>\n${f.content}\n</script>\n</body>`) : `${html}\n<script>\n${f.content}\n</script>`;
   }
-  // In the editor preview, give window.JDApp a harmless in-memory stub when app.json is present, so app code does not crash.
-  const hasAppJson = list.some((f) => String(f.path || "").toLowerCase() === "app.json");
-  if (hasAppJson) {
-    const stub = `<script>window.JDApp={tables:[],list:async function(){return [];},add:async function(t,d){return Object.assign({id:"preview"},d||{});},update:async function(t,id,d){return Object.assign({id:id},d||{});},remove:async function(){return {ok:true};}};</script>`;
+  // In the editor preview, give window.JDApp an in-memory stub shaped like the
+  // real published SDK (tables, data methods and customer/auth methods).
+  const appEntry = list.find((f) => String(f.path || "").toLowerCase() === "app.json");
+  if (appEntry) {
+    let appTables: Array<{ key: string; name: string; columns: string[] }> = [];
+    let authEnabled = false;
+    try {
+      const parsed = JSON.parse(appEntry.content) as { auth?: unknown; tables?: unknown };
+      const authObj = parsed?.auth && typeof parsed.auth === "object" ? parsed.auth as { enabled?: unknown } : null;
+      authEnabled = parsed?.auth === true || authObj?.enabled === true;
+      if (Array.isArray(parsed?.tables)) {
+        appTables = parsed.tables.slice(0, 10).map((raw) => {
+          const t = raw && typeof raw === "object" ? raw as { key?: unknown; name?: unknown; columns?: unknown; access?: unknown } : {};
+          const columns = Array.isArray(t.columns) ? t.columns.map((c) => String(typeof c === "string" ? c : (c as { key?: unknown } | null)?.key || "").toLowerCase()).filter(Boolean) : [];
+          const access = t.access && typeof t.access === "object" ? t.access as Record<string, unknown> : null;
+          if (access && Object.values(access).some((v) => ["auth", "owner", "admin"].includes(String(v || "").toLowerCase()))) authEnabled = true;
+          return { key: String(t.key || "").toLowerCase(), name: String(t.name || t.key || ""), columns };
+        }).filter((t) => t.key);
+      }
+    } catch { /* invalid app.json is shown by the save/publish validation */ }
+    const stubData = JSON.stringify({ tables: appTables, authEnabled }).replace(/</g, "\\u003c");
+    const stub = `<script>(function(){var data=${stubData};var tables=data.tables;var rows={};tables.forEach(function(t){rows[t.key]=[];});var user=null;var nextId=1;function tableRows(t){return rows[t]||null;}window.JDApp={ready:Promise.resolve(),slug:"preview",config:{slug:"preview",auth:{enabled:data.authEnabled,minPasswordLength:8}},tables:tables,list:async function(t){var list=tableRows(t);if(!list)throw new Error("Unknown table: "+t);return list.slice();},get:async function(t,id){var list=tableRows(t)||[];return list.find(function(r){return r.id===id;})||null;},add:async function(t,d){var list=tableRows(t);if(!list)throw new Error("Unknown table: "+t);var row=Object.assign({},d,{id:"preview-"+(nextId++)});list.push(row);return row;},update:async function(t,id,d){var list=tableRows(t)||[];var i=list.findIndex(function(r){return r.id===id;});if(i<0)throw new Error("Record not found.");list[i]=Object.assign({},list[i],d,{id:id});return list[i];},remove:async function(t,id){var list=tableRows(t)||[];var i=list.findIndex(function(r){return r.id===id;});if(i>=0)list.splice(i,1);return {ok:true};},auth:{signUp:async function(input){input=input||{};user={id:"preview-user",email:String(input.email||"preview@example.com"),name:String(input.name||"Preview user"),role:"customer"};return user;},signIn:async function(input){input=input||{};user={id:"preview-user",email:String(input.email||"preview@example.com"),name:"Preview user",role:"customer"};return user;},signInAdmin:async function(input){input=input||{};user={id:"preview-admin",email:String(input.email||"owner@example.com"),name:"Preview admin",role:"admin"};return user;},signOut:async function(){user=null;},currentUser:async function(){return user;},isAdmin:async function(){return Boolean(user&&user.role==="admin");}}};})();</script>`;
     html = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (h) => `${h}${stub}`) : `${stub}${html}`;
   }
   // Neutralise multi-page links in the preview so they do not navigate away.
