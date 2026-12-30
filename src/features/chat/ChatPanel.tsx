@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
 import { newRequestId } from "../../data/client";
 import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
@@ -32,6 +32,24 @@ function messageJobStatus(message: any): string | undefined {
   return json?.job_status ?? json?.status ?? json?.job?.status ?? json?.run?.status;
 }
 
+/** Activity line for Phase 7: shows current job progress with live timer. */
+function ActivityLine({ label, details, seconds }: { label: string; details?: string; seconds: number }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="flex items-center gap-2 text-[14px] text-muted">
+      <Activity size={14} className="text-muted" />
+      <span className="font-medium">{label}</span>
+      <span className="font-mono">{seconds}s</span>
+      <button type="button" onClick={() => setExpanded(!expanded)} className="text-muted hover:text-ink" aria-label={expanded ? "Collapse details" : "Show details"}>
+        {expanded ? "▲" : "▾"}
+      </button>
+      {expanded && details && (
+        <pre className="mt-1 max-h-[240px] overflow-auto rounded-lg border border-line bg-sunken p-2 font-mono text-[11px]">{details}</pre>
+      )}
+    </div>
+  );
+}
+
 function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   jobId: string;
   job: Job;
@@ -43,7 +61,6 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   const unknown = job.status === "unknown";
   const activity = job.activity ?? [];
   const [seconds, setSeconds] = useState(0);
-  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     if (!active) return;
     setSeconds(0);
@@ -54,7 +71,6 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   const isBuildTask = activity.some((line) =>
     /build|website|company|business|launch|store/i.test(line)
   );
-  const hasDetails = activity.length > 0 || seconds > 0;
 
   return (
     <div className="jd-job-row" data-job={jobId} role="status" aria-label={active ? "JD is thinking" : `JD: ${humanise(job.status)}`}>
@@ -68,24 +84,18 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
               Thinking
               {seconds >= 2 && <span className="text-xs font-normal">{seconds}s</span>}
             </span>
-            <span className="min-w-0 text-sm">
-              {activity.length === 0
+            <ActivityLine
+              label={activity.length === 0
                 ? (isBuildTask ? "We are currently working on your site. Please exercise patience." : "Reading your request and planning the answer…")
                 : activity[activity.length - 1]}
-            </span>
-            {hasDetails && (
-              <button type="button" aria-label="Show details" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="text-xs text-muted hover:text-ink">›</button>
-            )}
+              details={activity.length ? activity.join("\n") : undefined}
+              seconds={seconds}
+            />
             <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={onStop}>Stop</Button>
           </>
         ) : <Status value={job.status} />}
         {unknown && <Button size="sm" className="ml-auto" onClick={onCheckAgain}>Check again</Button>}
       </div>
-      {active && expanded && (
-        <pre className="scroll-thin mt-1 max-h-60 overflow-auto rounded-xl bg-sunken p-2.5 font-mono text-[11px] leading-relaxed text-muted">
-          {activity.length ? activity.join("\n") : "Reading your request and planning the answer…"}
-        </pre>
-      )}
       {failed && (
         <div className="mt-2 flex items-start gap-2 rounded-xl border border-bad/15 bg-surface/75 px-3 py-2.5 text-xs leading-relaxed text-muted">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-bad" aria-hidden="true" />
@@ -118,6 +128,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   const [stopping, setStopping] = useState<string>();
   const [listening, setListening] = useState(false);
   const [sendError, setSendError] = useState<string>();
+  const [activitySeconds, setActivitySeconds] = useState(0);
   // Launch-card payloads recovered from job steps for messages saved before
   // toolOutput was persisted (keyed by job id).
   const [recovered, setRecovered] = useState<Record<string, any[]>>({});
@@ -203,6 +214,13 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
     timer = setTimeout(poll, 300);
     return () => { stopped = true; clearTimeout(timer); };
   }, [activeKey, invoke, load, onSettled]);
+
+  // Live activity timer: increments while any job is active, stops when idle.
+  useEffect(() => {
+    if (activeKey === "") return;
+    const t = setInterval(() => setActivitySeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [activeKey]);
 
   // Map persisted automation steps into tool events so launch-card payloads
   // (toolOutput) can be recovered for messages saved before toolOutput was
@@ -363,13 +381,13 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
             if (m.role === "user") return (
               <div key={m.id} className="group flex flex-col items-end">
                 {isBuildButtonMessage(m.text) ? (
-                  <div className="max-w-[85%] rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">
+                  <div className="max-w-[80%] rounded-[16px] rounded-br-md bg-sunken px-3 py-4 text-[14px] text-ink">
                     <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs text-muted mb-2">
                       <ArrowRight size={12} aria-hidden /> Build: {describeControlPrompt(m.text)?.name ?? "this business"}
                     </div>
                   </div>
                 ) : (
-                  <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-md bg-ink px-4 py-2.5 text-[15px] text-bg">{m.text}</div>
+                  <div className="max-w-[80%] whitespace-pre-wrap break-words rounded-[16px] bg-sunken px-3 py-4 text-[14px] text-ink">{m.text}</div>
                 )}
                 <div className="flex items-center opacity-70 transition focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                   <span className="mr-1 text-[11px] text-muted">{when(m.createdAt)}</span>
@@ -400,17 +418,21 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                 </header>
                 {streaming ? (
                   <>
-                    {partial && <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{hideRawHtml(partial)}</div>}
-                    <p className="text-xs text-muted">
-                      {liveJob?.activity?.some((line: string) => /build|website|company|business|launch|store/i.test(line))
-                        ? "We are currently working on your site. Please exercise patience."
-                        : "JD is still writing…"}
-                    </p>
+                    {partial && <div className="whitespace-pre-wrap break-words text-[16px] leading-[1.55] max-w-[70ch]">{hideRawHtml(partial)}</div>}
+                    {liveJob && liveJob.activity && liveJob.activity.length > 0 ? (
+                      <ActivityLine
+                        label={liveJob.activity[liveJob.activity.length - 1]}
+                        details={liveJob.activity.join("\n")}
+                        seconds={activitySeconds}
+                      />
+                    ) : (
+                      <p className="text-xs text-muted">JD is still writing…</p>
+                    )}
                   </>
                 ) : (
                   <>
                     {m.text && (() => {
-                      const rec = splitRecommendations(m.text);
+                      const rec = splitRecommendations(m.text, m.content_json?.nextSteps);
                       return (
                         <>
                           {rec.body && <RichText text={rec.body} />}
@@ -500,15 +522,17 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
             {toolHits.map((c: any) => <li key={c.id}><button className="w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-sunken" onClick={() => setDraft(draft.replace(/@[\w-]*$/, `@${c.name} `))}>{c.name} <span className="text-xs text-muted">{humanise(c.grant)}</span></button></li>)}
           </ul>
         )}
-        <div className="rounded-3xl border border-line bg-surface p-2 shadow-lg focus-within:border-ink">
+        <div className="rounded-[20px] border border-line bg-surface p-3 shadow-lg focus-within:border-ink">
           {files.length > 0 && (
             <ul className="flex flex-wrap gap-1 px-2 pt-1">
               {files.map((f) => <li key={f.key} className={cn("flex items-center gap-1 rounded-full py-0.5 pl-3 text-xs", f.state === "failed" ? "bg-bad-soft text-bad" : "bg-sunken")}>{f.name} · {f.note ?? f.state}<IconButton icon={X} size={12} className="size-6" label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((y) => y.key !== f.key))} /></li>)}
             </ul>
           )}
-          <textarea aria-label="Message JD" rows={Math.min(6, Math.max(2, draft.split("\n").length))} value={draft} onChange={(e) => setDraft(e.target.value)}
+          <textarea aria-label="Message JD" value={draft} onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
-            placeholder="Describe the outcome you want… (@ for connected tools)" className="w-full resize-none bg-transparent px-3 py-2 text-[15px] outline-none" />
+            placeholder="Describe the outcome you want… (@ for connected tools)" className="w-full resize-none bg-transparent px-3 py-1.5 text-[14px] outline-none"
+            style={{ minHeight: "28px", maxHeight: "160px", overflowY: "auto" }}
+          />
           <div className="flex flex-wrap items-center gap-1">
             <label className="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:bg-sunken focus-within:outline-2" title="Attach files">
               <Paperclip size={16} /><span className="sr-only">Attach files</span>

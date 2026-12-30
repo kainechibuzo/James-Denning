@@ -101,7 +101,7 @@ function Block({ lines }: { lines: string[] }) {
 export function RichText({ text }: { text: string }) {
   const shown = hideRawHtml(text);
   return (
-    <div className="space-y-2 text-[15px] leading-relaxed">
+    <div className="space-y-2 text-[16px] leading-[1.55] max-w-[70ch]">
       {shown.split(/(```[\s\S]*?```|\$\$[\s\S]*?\$\$)/g).map((chunk, i) => {
         if (chunk.startsWith("```")) { const [first, ...rest] = chunk.slice(3, -3).split("\n"); return <Code key={i} lang={first.trim()} code={rest.join("\n").replace(/\n$/, "")} />; }
         if (chunk.startsWith("$$")) return math(chunk.slice(2, -2), true, i);
