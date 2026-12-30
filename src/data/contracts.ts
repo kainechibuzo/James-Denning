@@ -78,6 +78,8 @@ export const OPS = {
   hireConvert: b("hiring.hire.create", true, "jd-admin"), quotaEntry: b("hiring.quota.add", true, "jd-admin"), hireEnd: b("hiring.hire.end", true, "jd-admin"),
   publicRole: b("role", false, "public-careers"), publicApply: b("submit", true, "public-careers"),
   publicThread: b("thread", false, "public-careers"), publicMessage: b("message", true, "public-careers"),
+  // Review Centre (workspace approvals via jd-automation)
+  reviewCentre: b("approvals.list", false, "jd-automation"), reviewDecide: b("approvals.decide", true, "jd-automation"),
   // Admin records (jd-admin edge function)
   notifications: b("notifications.get", false, "jd-admin"), notificationsSave: b("notifications.save", true, "jd-admin"), notificationsTest: b("notifications.test", true, "jd-admin"),
   inbox: b("inbox.list", false, "jd-admin"), inboxRead: b("inbox.read", true, "jd-admin"),

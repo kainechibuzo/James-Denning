@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CheckCircle2, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useApp, useAction, useQuery } from "../data/context";
 import { routeAllowed, type Role, type RouteId } from "../config/access";
 import { Button, Empty, Form, IconButton, Modal, when } from "../ui/kit";
@@ -10,6 +10,7 @@ const named = <T extends Record<string, any>>(load: () => Promise<T>, key: keyof
 const chat = () => import("../features/chat/ChatHome");
 const work = () => import("../features/Work");
 const admin = () => import("../features/Admin");
+const ReviewCentre = () => import("../features/ReviewCentre").then((m) => ({ default: m.ReviewCentre }));
 
 const VIEWS: Record<RouteId, React.ComponentType> = {
   "jd-chat": named(chat, "ChatHome"),
@@ -32,12 +33,13 @@ const VIEWS: Record<RouteId, React.ComponentType> = {
   settings: named(() => import("../features/Settings"), "SettingsView"),
   "org-create": named(() => import("../features/Settings"), "OrgCreate"),
   "org-create-details": named(() => import("../features/Settings"), "OrgCreate"),
+  "review-centre": lazy(ReviewCentre),
 };
 
 type Item = [RouteId, string, LucideIcon];
 export const NAV: [string, Item[]][] = [
   ["Work", [["jd-chat", "JD Assistant", MessageSquare], ["chats", "Conversations", MessagesSquare], ["projects", "Projects", FolderKanban], ["businesses", "Businesses", Building2], ["specialists", "Specialists", Users], ["team", "Team room", NotebookPen], ["organization", "Organization", Building2], ["jd-operations", "Operations", Activity]]],
-  ["Administration", [["admin-dashboard", "Overview", Gauge], ["hiring", "Hiring", BriefcaseBusiness], ["jd-skills", "Skills", Puzzle], ["mail-logs", "Email logs", Mail], ["notifications", "Notifications", SlidersHorizontal], ["permissions", "Permissions", KeyRound], ["audit-log", "Audit trail", ScrollText], ["admin-tools", "Admin tools", Wrench]]],
+  ["Administration", [["admin-dashboard", "Overview", Gauge], ["review-centre", "Review Centre", CheckCircle2], ["hiring", "Hiring", BriefcaseBusiness], ["jd-skills", "Skills", Puzzle], ["mail-logs", "Email logs", Mail], ["notifications", "Notifications", SlidersHorizontal], ["permissions", "Permissions", KeyRound], ["audit-log", "Audit trail", ScrollText], ["admin-tools", "Admin tools", Wrench]]],
   ["Workspace", [["billing", "Billing", CreditCard], ["settings", "Settings", Settings]]],
 ];
 
