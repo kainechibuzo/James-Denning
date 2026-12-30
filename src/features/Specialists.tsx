@@ -18,7 +18,7 @@ export function Specialists() {
   const [stop, setStop] = useState<any>();
   const [addWork, setAddWork] = useState<any>();
   const canHire = role === "admin" || role === "owner";
-  const control = async (id: string, command: string, extra: object = {}) => { const r = await act.run("hireControl", { id, command, ...extra }, "Request recorded"); if (r) await runs.reload(); return r; };
+  const control = async (hire: { id: string; requestId?: string | null }, command: string, extra: object = {}) => { const r = await act.run("hireControl", { id: hire.id, hireId: hire.id, requestId: hire.requestId ?? hire.id, command, ...extra }, "Request recorded"); if (r) await runs.reload(); return r; };
 
   return (
     <Page eyebrow="AI workforce" title="Specialists" intro="Nine roles. Each hire is quoted first and runs only after approval." wide
@@ -57,7 +57,7 @@ export function Specialists() {
                       <Button size="sm" variant="ghost" icon={MessageSquare} onClick={() => go("jd-chat", { prompt: `About the ${roleName(r.role)} work: “${r.brief}” — ` })}>Discuss in chat</Button>
                       {canHire && r.kind === "plan" && r.status !== "cancelled" && (
                         <>
-                          {r.status === "paused" ? <Button size="sm" icon={Play} onClick={() => control(r.id, "resume")}>Resume</Button> : <Button size="sm" icon={Pause} onClick={() => control(r.id, "pause")}>Pause</Button>}
+                          {r.status === "paused" ? <Button size="sm" icon={Play} onClick={() => control(r, "resume")}>Resume</Button> : <Button size="sm" icon={Pause} onClick={() => control(r, "pause")}>Pause</Button>}
                           <Button size="sm" icon={Plus} onClick={() => setAddWork(r)}>Add work</Button>
                           <Button size="sm" variant="danger" icon={Square} onClick={() => setStop(r)}>Stop</Button>
                         </>
@@ -82,8 +82,8 @@ export function Specialists() {
         <p className="whitespace-pre-wrap text-sm">{report.body}</p>
         <Button icon={FileDown} onClick={() => textPdf("report.pdf", report.title, report.body)}>Download PDF</Button>
       </Modal>}
-      {stop && <Confirm title="Stop this plan?" danger confirmLabel="Stop plan" busy={act.busy} body="No further reports will be produced. Delivered reports remain." onClose={() => setStop(undefined)} onConfirm={async () => { if (await control(stop.id, "stop")) setStop(undefined); }} />}
-      {addWork && <Modal title="Add work" onClose={() => setAddWork(undefined)}><Form fields={[{ name: "item", label: "Work item", type: "textarea", required: true }]} busy={act.busy} onSubmit={async (v) => { if (await control(addWork.id, "add_work", v)) setAddWork(undefined); }} /></Modal>}
+      {stop && <Confirm title="Stop this plan?" danger confirmLabel="Stop plan" busy={act.busy} body="No further reports will be produced. Delivered reports remain." onClose={() => setStop(undefined)} onConfirm={async () => { if (await control(stop, "stop")) setStop(undefined); }} />}
+      {addWork && <Modal title="Add work" onClose={() => setAddWork(undefined)}><Form fields={[{ name: "item", label: "Work item", type: "textarea", required: true }]} busy={act.busy} onSubmit={async (v) => { if (await control(addWork, "add_work", v)) setAddWork(undefined); }} /></Modal>}
     </Page>
   );
 }

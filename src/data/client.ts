@@ -224,6 +224,7 @@ function normalizeLive(op: Op, data: any): any {
         ...data,
         items: hires.map((h: any) => ({
           id: h.id ?? h.hire_id,
+          requestId: h.requestId ?? h.request_id ?? null,
           kind: h.kind ?? (h.repeating || h.cadence === "continuous" ? "plan" : "run"),
           role: h.role ?? h.specialist ?? h.specialist_role ?? "",
           status: h.status ?? "pending",
@@ -561,6 +562,98 @@ function normalizeLive(op: Op, data: any): any {
     }
     case "publicMessage": {
       // Real public-careers message {ok:true,message}
+      return data;
+    }
+    case "siteGet":
+    case "siteSave":
+    case "sitePublish": {
+      // Real jd-site: {ok, site: {id, title, slug, files, notes, status, url, updatedAt}}
+      return data;
+    }
+    case "sitePublic": {
+      // Real jd-site public: {ok, site: {title, html}}
+      return data;
+    }
+    case "teamGet": {
+      // Real jd-team get: {ok, canManage, you, members, messages, memos, invites, key}
+      return {
+        ...data,
+        members: Array.isArray(data.members) ? data.members.map((m: any) => ({ ...camelizeRow(m), isYou: m.isYou ?? m.is_you ?? false })) : [],
+        messages: Array.isArray(data.messages) ? data.messages.map((m: any) => ({ id: m.id, authorId: m.authorId ?? m.author_id, authorName: m.authorName ?? m.author_name, body: m.body, at: m.at ?? m.created_at, mine: m.mine ?? false })) : [],
+        memos: Array.isArray(data.memos) ? data.memos.map((m: any) => ({ id: m.id, title: m.title, body: m.body, authorName: m.authorName ?? m.created_by_name ?? m.author_name ?? "", updatedAt: m.updatedAt ?? m.updated_at ?? m.created_at })) : [],
+        invites: Array.isArray(data.invites) ? data.invites.map((i: any) => ({ id: i.id, email: i.email, role: i.role, status: i.status, createdAt: i.createdAt ?? i.created_at })) : [],
+      };
+    }
+    case "overview": {
+      // Real operations.overview: {counts: {"Open tasks": N, ...}, recent: [{id, action, actor, at}]}
+      return data;
+    }
+    case "hiring": {
+      // Real hiring.pipeline.get: {roles: [{id, title, status, ...}], applications: [...], hires: [...], quotas: [...]}
+      const roles = Array.isArray(data.roles) ? data.roles : [];
+      const apps = Array.isArray(data.applications) ? data.applications : [];
+      return {
+        ...data,
+        roles: roles.map((r: any) => camelizeRow(r)),
+        applications: apps.map((a: any) => camelizeRow(a)),
+      };
+    }
+    case "inbox": {
+      // Real inbox.list: {items: [{id, text, at, read, route}]}
+      const items = Array.isArray(data.items) ? data.items : [];
+      return {
+        ...data,
+        items: items.map((n: any) => ({
+          id: n.id, text: n.text, at: n.at ?? n.created_at, read: n.read ?? !!n.read_at, route: n.route ?? n.link_page ?? null,
+        })),
+      };
+    }
+    case "audit": {
+      // Real audit.list: {items: [{id, at, actor, action, entity, ...}]}
+      return data;
+    }
+    case "notifications": {
+      // Real notifications.get: {settings: {...}}
+      return data;
+    }
+    case "hireQuote": {
+      // Real agent.hire.quote: {rounds, rateMinorPerHour, roundSeconds, dailyCapSeconds, endsAt, plan, estimatedAmountMinor, currency, credits, sufficient}
+      return data;
+    }
+    case "hireControl": {
+      // Real agent.hire.control: {hire: {hire_id, status, ...}, round}
+      return data;
+    }
+    case "runReport": {
+      // Real agent.hire.report: {title, body, at} or {error}
+      return data;
+    }
+    case "cloudQuote": {
+      // Real cloud.plan.quote: pass through
+      return data;
+    }
+    case "platformRevenue":
+    case "platformKpi":
+    case "platformForecast":
+    case "platformHealth": {
+      // Business platform analytics: pass through (UI reads specific fields)
+      return data;
+    }
+    case "platform": {
+      // Real list: {items: [...]}
+      const items = Array.isArray(data.items) ? data.items : [];
+      return { ...data, items: items.map((r: any) => camelizeRow(r)) };
+    }
+    case "platformIntegrations": {
+      // Real integration.catalog: {integrations, service_checks, service_alerts}
+      return data;
+    }
+    case "connectorOAuthProviders": {
+      // Real providers: {providers: [...]}
+      return data;
+    }
+    case "connectorOAuthStart": {
+      // Real start: {authorization_url, expires_at}
       return data;
     }
     case "settings": {
