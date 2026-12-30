@@ -99,6 +99,11 @@ export function Billing() {
             ))}
           </div>
 
+          <div className="mt-8 max-w-3xl mx-auto rounded-xl border border-line bg-surface p-6 flex items-center gap-4">
+            <span className="text-ink font-display text-3xl">3×</span>
+            <p className="text-sm text-muted">Pro gives you 30 specialist rounds — 3 times the usage of Starter (10 rounds) — plus advanced AI models and priority support.</p>
+          </div>
+
           <div className="mt-8 max-w-3xl mx-auto">
             <h2 className="font-display text-xl mb-4">Payment history</h2>
             <Table empty="No payments" head={["Item", "Amount", "State", "Date"]} rows={d.payments.map((p: any) => ({ key: p.id, cells: [p.item, naira(p.amount), <Status value={p.status} />, when(p.createdAt)] }))} />

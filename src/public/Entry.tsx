@@ -43,11 +43,6 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
         "legalName": "JAMES-DENNING",
         "url": "https://james-denning.com.ng/",
         "logo": "https://james-denning.com.ng/jd-mark.svg",
-        "founder": {
-          "@type": "Person",
-          "name": "Kaine Chibuzo",
-          "jobTitle": "Founder",
-        },
         "contactPoint": {
           "@type": "ContactPoint",
           "contactType": "customer service",
@@ -61,17 +56,6 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
         "foundingDate": "2026",
         "industry": "Software Development / Business Operations",
         "serviceType": ["Business Operations", "AI Operations Assistant", "Workspace Management", "E-commerce Store Builder", "Customer Relationship Management"],
-      },
-      {
-        "@context": "https://schema.org",
-        "@type": "Person",
-        "name": "Kaine Chibuzo",
-        "jobTitle": "Founder",
-        "worksFor": {
-          "@type": "Organization",
-          "name": "JAMES-DENNING",
-        },
-        "url": "https://james-denning.com.ng/",
       },
       {
         "@context": "https://schema.org",
@@ -134,7 +118,7 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
             <div className="rise">
               <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Organization Operations Platform</p>
               <h1 className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]">Turn your idea into a business.<br /><em className="text-accent">Operated by JD.</em></h1>
-              <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. Founded by Kaine Chibuzo, JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
+              <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
                 {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
@@ -171,21 +155,6 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
                 </div>
               );
             })}
-          </div>
-        </section>
-
-        <section className="mt-16 rounded-2xl border border-line bg-surface p-6 sm:p-8">
-          <div className="flex flex-col lg:flex-row items-start lg:items-center gap-8">
-            <div className="flex-shrink-0">
-              <img src="/jd-logo-white.png" alt="JAMES-DENNING" className="w-24 h-24 rounded-2xl object-cover" />
-            </div>
-            <div className="flex-1">
-              <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Founder</p>
-              <h2 className="mt-2 font-display text-3xl leading-tight">JAMES-DENNING was founded by Kaine Chibuzo</h2>
-              <p className="mt-4 text-lg text-muted">
-                Kaine Chibuzo started JAMES-DENNING with a simple belief: small teams shouldn't need enterprise infrastructure to operate. JD handles planning, specialist coordination, and audit trails—while you keep the final signature on every consequential action. From idea validation to online stores, customer accounts, hiring, billing, and audit trails, JAMES-DENNING gives small teams the infrastructure to operate without the overhead.
-              </p>
-            </div>
           </div>
         </section>
 
