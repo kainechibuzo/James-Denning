@@ -15,6 +15,43 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 const allowedDataImage = (value) => /^data:image\/(?:png|gif|jpe?g|webp);base64,[a-z0-9+/=]+$/i.test(value);
 const REAL_HTML_TAG = /<(?:html|head|body|main|header|footer|nav|section|article|aside|div|span|h[1-6]|p|a|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|img|svg|canvas|video|audio|picture|source|style|figure|figcaption|blockquote|pre|code|strong|em|b|i|u|small|mark|br|hr|label|button|details|summary)\b/i;
 
+const PREVIEW_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+const FONT_HOST = /^https:\/\/fonts\.googleapis\.com\//i;
+
+const sanitizeCss = (css) => String(css || "")
+  .replace(/@import\b[^;<{}]*(?:;|(?=<)|$)/gi, (match) => (/fonts\.googleapis\.com/i.test(match) ? match : ""))
+  .replace(/url\(\s*(?:(["'])(.*?)\1|([^)]*))\s*\)/gi, (_m, _q, quoted, bare) => {
+    const value = String(quoted ?? bare ?? "").trim();
+    return allowedDataImage(value) ? `url("${value}")` : "none";
+  });
+
+const sanitizeBody = (body) => body
+  .replace(/<!--[\s\S]*?-->/g, "")
+  .replace(/<(iframe|object|embed|form|base)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+  .replace(/<(?:iframe|object|embed|form|base|meta|input|textarea|select|option)\b[^>]*\/?>/gi, "")
+  .replace(/\s+on[a-z][\w:-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+  .replace(/\s+(href|xlink:href|src|srcset|poster|action|formaction)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (_m, attribute, doubleQuoted, singleQuoted, bare) => {
+    const value = doubleQuoted ?? singleQuoted ?? bare ?? "";
+    const name = String(attribute).toLowerCase();
+    if ((name === "href" || name === "xlink:href") && value.startsWith("#")) return ` ${name}="${escapeHtml(value)}"`;
+    if (name === "src" && allowedDataImage(value)) return ` src="${value}"`;
+    return "";
+  })
+  .trim();
+
+const sanitizeHead = (head) => {
+  const title = head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "";
+  const styles = [...head.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((m) => `<style>${sanitizeCss(m[1])}</style>`).join("");
+  const links = [...head.matchAll(/<link\b[^>]*>/gi)]
+    .map((m) => m[0])
+    .filter((tag) => /rel\s*=\s*["']?stylesheet/i.test(tag))
+    .map((tag) => tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1] || "")
+    .filter((href) => FONT_HOST.test(href))
+    .map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`)
+    .join("");
+  return { title: title.replace(/\s+/g, " ").trim(), styles, links };
+};
+
 export function createWebsitePreview({ title, html } = {}) {
   const cleanTitle = typeof title === "string" ? title.trim().replace(/\s+/g, " ").slice(0, 100) : "";
   const source = typeof html === "string" ? html.trim() : "";
@@ -24,33 +61,34 @@ export function createWebsitePreview({ title, html } = {}) {
   if (source.length < 100) return { error: "Give the website preview a complete HTML frontend." };
   if (source.length > WEBSITE_PREVIEW_HTML_LIMIT) return { error: `Keep the website preview under ${WEBSITE_PREVIEW_HTML_LIMIT} characters.` };
 
-  const body = source
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<\/?(?:html|head|body)\b[^>]*>/gi, "")
+  // Split the model's document into head content (title, styles, font links) and body content.
+  const headMatch = source.match(/<head\b[^>]*>([\s\S]*?)<\/head\s*>/i);
+  const bodyMatch = source.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i);
+  let headHtml = headMatch ? headMatch[1] : "";
+  let bodyHtml = bodyMatch ? bodyMatch[1] : source
     .replace(/<!doctype[^>]*>/gi, "")
-    .replace(/<(?:script|iframe|object|embed|form|base|meta|link|input|textarea|select|option)\b[^>]*\/?>/gi, "")
-    .replace(/\s+on[a-z][\w:-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/@import\b[^;<{}]*(?:;|(?=<)|$)/gi, "")
-    .replace(/url\(\s*(?:(["'])(.*?)\1|([^)]*))\s*\)/gi, (_match, _quote, quoted, bare) => {
-      const value = String(quoted ?? bare ?? "").trim();
-      return allowedDataImage(value) ? `url("${value}")` : "none";
-    })
-    .replace(/\s+(href|xlink:href|src|srcset|poster|action|formaction)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi, (_match, attribute, doubleQuoted, singleQuoted, bare) => {
-      const value = doubleQuoted ?? singleQuoted ?? bare ?? "";
-      const name = String(attribute).toLowerCase();
-      if ((name === "href" || name === "xlink:href") && value.startsWith("#")) return ` ${name}="${escapeHtml(value)}"`;
-      if (name === "src" && allowedDataImage(value)) return ` src="${value}"`;
-      return "";
-    })
-    .trim();
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, "")
+    .replace(/<\/?(?:html|body)\b[^>]*>/gi, "");
+  // Fragments may carry <title> or <style> inside the body; move them into the head.
+  if (!headMatch) {
+    const titleInBody = bodyHtml.match(/<title\b[^>]*>[\s\S]*?<\/title>/i);
+    if (titleInBody) { headHtml += titleInBody[0]; bodyHtml = bodyHtml.replace(titleInBody[0], ""); }
+    const styleInBody = [...bodyHtml.matchAll(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi)];
+    for (const m of styleInBody) { headHtml += m[0]; bodyHtml = bodyHtml.replace(m[0], ""); }
+  } else {
+    // Inline <style>/<title> wrongly placed in body still move to head.
+    const styleInBody = [...bodyHtml.matchAll(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi)];
+    for (const m of styleInBody) { headHtml += m[0]; bodyHtml = bodyHtml.replace(m[0], ""); }
+  }
+  const body = sanitizeBody(bodyHtml);
+  const head = sanitizeHead(headHtml);
 
   if (!REAL_HTML_TAG.test(body)) return { error: "The website preview needs real HTML markup." };
-  const visibleText = body.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "").replace(/<[^>]+>/g, "").trim();
+  const visibleText = body.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "").replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "").replace(/<[^>]+>/g, "").trim();
   if (!visibleText && !/<(?:img|svg|canvas|video)\b/i.test(body)) return { error: "The website preview needs visible HTML content." };
 
-  const policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-  const document = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escapeHtml(cleanTitle)}</title></head><body>${body}</body></html>`;
+  const pageTitle = escapeHtml(head.title || cleanTitle);
+  const document = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_POLICY}"><title>${pageTitle}</title>${head.links}${head.styles}</head><body>${body}</body></html>`;
   return {
     created: true,
     type: "website_preview",

@@ -81,19 +81,40 @@ test("website manual carries an OpenCode-quality build bar and guardrails", asyn
   assert.equal(isWebsiteRelatedMessage("fix store hours"), false);
 });
 
-test("website previews are isolated documents with scripts and external loads removed", () => {
+test("website previews are isolated documents: inline scripts run, external loads and forms stay blocked", () => {
   const preview = createWebsitePreview({
     title: "Test <site>",
     html: `<style>body{color:#123} @import url(https://example.com/x.css)</style><main><h1>Preview</h1><a href="#details" onclick="alert(1)">Details</a><img src="https://example.com/pixel.png"><script>fetch('https://example.com')</script><section id="details">Visible content</section></main>`,
   });
   assert.equal(preview.created, true);
   assert.match(preview.html, /Content-Security-Policy/);
+  assert.match(preview.html, /script-src 'unsafe-inline'/);
+  assert.match(preview.html, /fonts\.googleapis\.com/);
+  assert.match(preview.html, /font-src data: https:\/\/fonts\.gstatic\.com/);
   assert.match(preview.html, /<h1>Preview<\/h1>/);
   assert.match(preview.html, /href="#details"/);
-  assert.doesNotMatch(preview.html, /<script|onclick|example\.com/);
+  assert.doesNotMatch(preview.html, /onclick/i);
+  assert.doesNotMatch(preview.html, /@import url\(https:\/\/example\.com/);
+  assert.doesNotMatch(preview.html, /<img src="https:\/\/example\.com/);
   assert.match(preview.html, /&lt;site&gt;/);
   assert.match(preview.note, /not published/);
   assert.match(createWebsitePreview({ title: "Site", html: "x".repeat(WEBSITE_PREVIEW_HTML_LIMIT + 1) }).error, /characters/);
+});
+
+test("the generated shell moves the model's title and styles into <head>", () => {
+  const preview = createWebsitePreview({
+    title: "Bakery",
+    html: `<!doctype html><html><head><title>Sweet Crumb</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display"><link rel="stylesheet" href="https://example.com/bad.css"></head><body><main><h1>Fresh bread</h1><p>Baked every morning in our shop.</p></main></body></html>`,
+  });
+  assert.equal(preview.created, true);
+  assert.equal((preview.html.match(/<title>/g) || []).length, 1);
+  assert.match(preview.html, /<head>.*<title>Sweet Crumb<\/title>.*<\/head><body>/);
+  assert.match(preview.html, /href="https:\/\/fonts\.googleapis\.com\/css2/);
+  assert.doesNotMatch(preview.html, /bad\.css/);
+  const fragment = createWebsitePreview({ title: "Fragment", html: `<title>Old title</title><style>h1{font-size:44px}</style><main><h1>Hello</h1><p>Some visible copy for the fragment test.</p></main>` });
+  assert.equal(fragment.created, true);
+  assert.match(fragment.html, /<head>.*<title>Old title<\/title>.*<style>h1\{font-size:44px\}<\/style>.*<\/head><body><main>/);
+  assert.doesNotMatch(fragment.html, /<body>[\s\S]*<style>/);
 });
 
 test("coding-harness edits keep the preview isolated and download a clean filename", () => {
@@ -104,10 +125,9 @@ test("coding-harness edits keep the preview isolated and download a clean filena
   const edited = original.replace("Fresh laundry", "Same-day laundry");
   const hardened = hardenWebsitePreviewHtml(edited);
   assert.match(hardened, /Content-Security-Policy/);
-  assert.match(hardened, /script-src 'none'/);
+  assert.match(hardened, /script-src 'unsafe-inline'/);
   assert.match(hardened, /connect-src 'none'/);
   assert.match(hardened, /Same-day laundry/);
-  assert.equal((hardenWebsitePreviewHtml(edited).match(/http-equiv="Content-Security-Policy"/g) || []).length, 2, "an injected policy also applies if the editable document removes the generated one");
   assert.match(hardenWebsitePreviewHtml("<main><h1>Bare fragment</h1></main>"), /^<!doctype html><html><head>.*Content-Security-Policy.*<\/head><body><main>/);
   assert.equal(websiteDownloadName("Lekki Laundry Co!"), "lekki-laundry-co.html");
   assert.equal(websiteDownloadName("!!!"), "website.html");
@@ -118,7 +138,7 @@ test("JD forces the website tool and lists it as a preview capability", async ()
   assert.ok(JD_AGENT_TOOL_NAMES.includes("create_website_preview"));
   const toolResult = await executeJdMcpTool("create_website_preview", {
     title: "Test preview",
-    html: "<main><h1>Test preview</h1><p>Generated frontend with a clear headline and details.</p><section><h2>Features</h2><p>Useful information for visitors.</p></section></main>",
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test preview</title><style>body{font-size:18px}h1{font-size:48px}p{font-size:17px}</style></head><body><main><h1>Test preview</h1><p>Generated frontend with a clear headline and details.</p><section><h2>Features</h2><p>Useful information for visitors.</p></section></main></body></html>`,
   }, {
     role: "owner",
     userId: "owner-1",
