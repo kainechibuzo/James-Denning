@@ -94,7 +94,6 @@ const roleAllowed = (context: AgentContext, roles: string[]) =>
 /** The business a JD Cloud tool works on: the one named, else the chat's own. */
 async function chatBusiness(args: Record<string, unknown>, ctx: AgentContext): Promise<string | null> {
   if (typeof args.business_id === "string" && /^[0-9a-f-]{36}$/i.test(args.business_id)) return args.business_id;
-  if (!ctx.conversationId) return null;
   try {
     const { data } = await ctx.admin.from("jd_conversations").select("business_id").eq("id", ctx.conversationId).eq("school_id", ctx.schoolId).maybeSingle();
     return data?.business_id ? String(data.business_id) : null;

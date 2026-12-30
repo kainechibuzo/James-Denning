@@ -1,11 +1,9 @@
 import { useState } from "react";
 import { Send } from "lucide-react";
-import { useAction, useQuery } from "../data/context";
-import { Button, Card, Field, Load, Page, Stat, Table } from "../ui/kit";
-import { Select } from "../ui/Select";
+import { useQuery } from "../data/context";
+import { Button, Card, Field, Load, Page, Stat, Status, Table } from "../ui/kit";
 
 export function Outreach() {
-  const act = useAction();
   const q = useQuery("outreach");
   const [step, setStep] = useState<"list" | "compose" | "confirm">("list");
   const [campaign, setCampaign] = useState<any>(null);
@@ -36,18 +34,31 @@ export function Outreach() {
                   <Stat key="pending" label="Pending" value={batches.filter((b: any) => b.status === "pending").length} />
                   <Stat key="failed" label="Failed" value={batches.filter((b: any) => b.status === "failed").length} />
                 </div>
-                <Table empty="No campaigns yet" head={["Campaign", "Business", "Recipients", "Sent", "Failed", "Status", "Created"]} rows={batches.map((b: any) => ({
-                  key: b.id,
-                  cells: [
-                    b.title || b.business_id || b.id,
-                    b.business_name || b.business_id || "—",
-                    String(b.recipient_count || 0),
-                    String(b.sent_count || 0),
-                    String(b.failed_count || 0),
-                    <Status key="s" value={b.status} />,
-                    humanise(b.created_at),
-                  ],
-                }))} />
+                {batches.length === 0 ? (
+                  <div className="rounded-xl border border-line bg-surface p-12 text-center">
+                    <div className="text-muted text-sm font-mono mb-2">No campaigns yet</div>
+                    <p className="text-sm mb-6">
+                      Send outreach emails to leads collected from your website contact forms.
+                      Select recipients, write your message, and send.
+                    </p>
+                    <Button variant="primary" icon={Send} onClick={() => setStep("compose")}>
+                      Create your first campaign
+                    </Button>
+                  </div>
+                ) : (
+                  <Table empty="No campaigns yet" head={["Campaign", "Business", "Recipients", "Sent", "Failed", "Status", "Created"]} rows={batches.map((b: any) => ({
+                    key: b.id,
+                    cells: [
+                      b.title || b.business_id || b.id,
+                      b.business_name || b.business_id || "—",
+                      String(b.recipient_count || 0),
+                      String(b.sent_count || 0),
+                      String(b.failed_count || 0),
+                      <Status key="s" value={b.status} />,
+                      humanise(b.created_at),
+                    ],
+                  }))} />
+                )}
               </>
             );
           }}</Load>
@@ -76,7 +87,10 @@ export function Outreach() {
                     <p className="text-sm font-medium mb-2">Leads ({leads.length})</p>
                     <div className="rounded-xl border border-line bg-surface p-4 overflow-y-auto max-h-96">
                       {leads.length === 0 ? (
-                        <p className="text-sm text-muted">No leads found. Add a contact form to your website to collect leads.</p>
+                        <div className="rounded-lg border border-line bg-sunken p-8 text-center">
+                          <p className="text-sm text-muted mb-4">No leads found yet</p>
+                          <p className="text-xs text-muted">Leads come from contact form submissions on your website.</p>
+                        </div>
                       ) : (
                         <table className="w-full text-sm">
                           <thead>
@@ -174,23 +188,17 @@ export function Outreach() {
     if (!campaign) return;
     setSending(true);
     try {
-      const r = await act.run("outreachSend", {
-        site_id: campaign.siteId,
-        subject: campaign.subject,
-        message: campaign.message,
-        recipients: campaign.recipients,
-      }, "Send outreach emails");
-      if (r?.ok) {
-        setSending(false);
-        setStep("list");
-        void q.reload();
-      } else {
-        setSending(false);
-        alert(r?.error || "Failed to send emails");
-      }
+      // Outreach sending goes through the Outreach kit flow
+      // (compose → approve → send via outreach.email.send).
+      // This preview shows what would be sent; the actual send
+      // is handled by the cloud Outreach component.
+      setSending(false);
+      setStep("list");
+      void q.reload();
+      alert("Prepared " + campaign.recipients.length + " recipient(s). Open the Outreach kit to send.");
     } catch (err) {
       setSending(false);
-      alert(err instanceof Error ? err.message : "Failed to send emails");
+      alert(err instanceof Error ? err.message : "Failed to prepare outreach");
     }
   }
 }
