@@ -217,6 +217,35 @@ export async function handleSpecialistHires({ payload, admin, actorId, profile, 
       }
       return json({ hire: await latest(hire.hire_id, hire), round, dispatchError });
     }
+    if (action === "agent.hire.control") {
+      // UI bridge: { id, command } where command is pause/resume/stop/add_work.
+      // Looks up the request_id from the hire_id so the caller only needs one identifier.
+      const command = String(payload.command || "");
+      const validCommands = ["pause", "resume", "stop", "add_work"];
+      if (!validCommands.includes(command)) return json({ error: "Choose pause, resume, stop or add_work." }, 400);
+      const hireId = payload.hireId || payload.id;
+      if (!isUuid(hireId)) return json({ error: "A valid hire identifier is required." }, 400);
+      let requestId = payload.requestId;
+      if (!isUuid(requestId)) {
+        const { data: lookupHire } = await admin.from("jd_specialist_hires")
+          .select("request_id").eq("id", hireId).eq("school_id", profile.school_id).maybeSingle();
+        requestId = lookupHire?.request_id;
+      }
+      if (!isUuid(requestId)) return json({ error: "Could not find the hire request." }, 404);
+      if (command === "add_work") {
+        if (!["owner", "admin"].includes(profile.role)) return json({ error: "Only a workspace owner or admin can add work to a hire." }, 403);
+        const checked = hireWorkItems(payload.item ? [{ item: payload.item }] : payload.work);
+        if (checked.error) return json({ error: checked.error }, 400);
+        const hire = await rpc("jd_specialist_hire_add_work", { p_actor: actorId, p_request: requestId, p_hire: hireId, p_items: checked.items });
+        const due = hire.status === "active" && hire.next_run_at && Date.parse(hire.next_run_at) <= Date.now();
+        const round = due ? await dispatchNow(hire.hire_id) : null;
+        return json({ hire: await shown(round ? await latest(hire.hire_id, hire) : hire), round });
+      }
+      const hire = await rpc("jd_specialist_hire_set_status", { p_actor: actorId, p_request: requestId, p_hire: hireId, p_action: command });
+      const due = command === "resume" && hire.status === "active" && hire.next_run_at && Date.parse(hire.next_run_at) <= Date.now();
+      const round = due ? await dispatchNow(hire.hire_id) : null;
+      return json({ hire: await shown(round ? await latest(hire.hire_id, hire) : hire), round });
+    }
     if (["agent.hire.pause", "agent.hire.resume", "agent.hire.stop"].includes(action)) {
       if (payload.confirm !== true || !isUuid(payload.requestId) || !isUuid(payload.hireId)) {
         return json({ error: "Explicit confirmation, a request identifier and the hire are required." }, 400);
