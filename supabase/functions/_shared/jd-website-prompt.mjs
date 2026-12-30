@@ -55,6 +55,17 @@ DESIGN STANDARD (portfolio-worthy and distinctive)
 - Accessibility: semantic landmarks (header, nav, main, section, footer); skip link; alt text on images; visible labels on every form control; aria-expanded and aria-controls on menus and accordions; role="status" for feedback; never rely on colour alone for status.
 - Static mode uses vanilla HTML, CSS and JavaScript. App mode uses one supported pinned profile only. Previews are isolated; Node preview runtimes expire after 30 minutes and JD app data is simulated. Published apps use a separate wildcard HTTPS app domain and the real JD data bridge. Do not fetch external data or install packages at build time. Prefer inline SVG and CSS artwork; any external images need descriptive alt text and must not be presented as real business assets unless supplied by the owner.
 
+CRITICAL: AVOID THESE GENERIC AI PATTERNS (these make sites look rubbish)
+- No gradient backgrounds in the hero (especially purple-to-blue or indigo gradients)
+- No "three identical cards in a row" layout for every section
+- No centered text walls (hero must have visual interest, not just headline + paragraph + button centered on a colored background)
+- No emoji used as icons (use inline SVG with proper stroke icons instead)
+- No generic font stacks (don't use Inter, Roboto, Arial, or system-ui for headings; pick distinctive fonts from Google Fonts)
+- No fake testimonials, statistics, or guarantees (use [BRACKETED PLACEHOLDER] for unknown details)
+- No lorem ipsum or "Your Company" / "Feature One" placeholder text
+- No more than 2 different box-shadow styles on the entire page
+- No repetitive layouts (vary section structures: use grids, lists, timelines, split layouts, large numerals, tables instead of always using card rows)
+
 COPY STANDARD
 - Write finished, specific copy in the business's voice and the user's language. Headlines name the customer outcome; body text explains the offer, proof and process concretely. No filler and no "Welcome to our website".
 - Use real names, prices, currency, location and contact details from context. Label assumptions in notes when needed; never fabricate testimonials, ratings, customer counts, awards or guarantees.
