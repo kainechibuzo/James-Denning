@@ -1,4 +1,5 @@
-const PREVIEW_CSP = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+export const PREVIEW_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+export const PREVIEW_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
 const MODEL_CONTROL_TOKEN_BODY = String.raw`<\|[^<>\n]{0,120}\|>|<\/?(?:tool_call|tool_calls|tool_call_begin|tool_call_end|tool_response|thinking|analysis|h:analysis)\b(?:\s[^<>]{0,120})?>?`;
 const MODEL_CONTROL_TOKEN = new RegExp(MODEL_CONTROL_TOKEN_BODY, "gi");
 const MODEL_CONTROL_TOKEN_TEST = new RegExp(MODEL_CONTROL_TOKEN_BODY, "i");
@@ -15,7 +16,7 @@ export function stripModelControlTokens(value: string): string {
 /** Keep edited previews isolated even when the user removes the generated CSP meta tag. */
 export function hardenWebsitePreviewHtml(html: string): string {
   const source = typeof html === "string" ? html : "";
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
+  const meta = PREVIEW_CSP_META;
   if (/<head\b[^>]*>/i.test(source)) {
     return source.replace(/<head\b[^>]*>/i, (head) => `${head}${meta}`);
   }
@@ -23,6 +24,32 @@ export function hardenWebsitePreviewHtml(html: string): string {
     return source.replace(/<html\b[^>]*>/i, (tag) => `${tag}<head>${meta}</head>`);
   }
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${meta}</head><body>${source}</body></html>`;
+}
+
+/** Ensure preview HTML is a complete document with our CSP meta first in <head>. */
+export function ensurePreviewDocument(html: string): string {
+  let source = typeof html === "string" ? html.trim() : "";
+  if (!/<html\b/i.test(source)) {
+    source = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>${source}</body></html>`;
+  }
+  source = source.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>/gi, "");
+  source = source.replace(/<head\b[^>]*>/i, (head) => `${head}${PREVIEW_CSP_META}`);
+  return source;
+}
+
+/** Build the document used by the editable preview: CSP meta first, fonts, optional bridge. */
+export function buildEditorPreviewDocument(html: string, options: { edit: boolean; bridge: string; fontLink: string }): string {
+  let source = ensurePreviewDocument(html);
+  if (!/<head\b/i.test(source)) {
+    source = source.replace(/<html\b[^>]*>/i, (tag) => `${tag}<head>${PREVIEW_CSP_META}${options.fontLink}</head>`);
+  } else if (!/fonts\.googleapis\.com/i.test(source)) {
+    source = source.replace(/<head\b[^>]*>/i, (head) => `${head}${options.fontLink}`);
+  }
+  if (options.edit) {
+    if (/<\/body>/i.test(source)) source = source.replace(/<\/body>/i, `${options.bridge}</body>`);
+    else source = `${source}${options.bridge}`;
+  }
+  return source;
 }
 
 export function websiteDownloadName(title: string): string {
@@ -40,25 +67,36 @@ export const STARTER_WEBSITE: { title: string; html: string } = {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My Website</title>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; color: #17191c; background: #f7f5f0; }
-    header { padding: 56px 24px; text-align: center; background: #101214; color: #fff; }
-    h1 { margin: 0 0 12px; font-size: 40px; }
-    p { margin: 0 auto; max-width: 560px; line-height: 1.6; }
-    main { max-width: 880px; margin: 32px auto; padding: 0 24px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    section { background: #fff; border: 1px solid #e5e0d6; border-radius: 14px; padding: 20px; }
-    h2 { margin: 0 0 8px; font-size: 18px; }
+    :root { --ink: #1b1a17; --paper: #f4efe6; --accent: #b4491e; --muted: #6f6a61; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Instrument Sans", ui-sans-serif, system-ui, sans-serif; color: var(--ink); background: var(--paper); line-height: 1.6; }
+    .wrap { width: min(1080px, calc(100% - 40px)); margin: 0 auto; }
+    header { padding: 28px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid rgba(27, 26, 23, .12); }
+    .mark { font-family: "DM Serif Display", Georgia, serif; font-size: 24px; }
+    .tag { font-size: 13px; color: var(--muted); }
+    .hero { padding: 96px 0 64px; display: grid; gap: 24px; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); align-items: end; }
+    h1 { margin: 0; font-family: "DM Serif Display", Georgia, serif; font-weight: 400; font-size: clamp(40px, 6vw, 76px); line-height: .98; letter-spacing: -0.02em; }
+    .lead { margin: 0; font-size: 19px; max-width: 46ch; color: var(--muted); }
+    .note { border-left: 2px solid var(--accent); padding: 4px 0 4px 16px; font-size: 14px; color: var(--ink); }
+    .foot { padding: 32px 0; font-size: 13px; color: var(--muted); }
+    @media (max-width: 760px) { .hero { grid-template-columns: 1fr; padding: 64px 0 40px; } }
   </style>
 </head>
 <body>
-  <header>
-    <h1>My Website</h1>
-    <p>Describe what you sell and who you help. Ask JD to change this code, or edit it here.</p>
-  </header>
-  <main>
-    <section><h2>What we do</h2><p>One clear sentence about your offer.</p></section>
-    <section><h2>Why choose us</h2><p>One reason a customer should trust you.</p></section>
-    <section><h2>Contact</h2><p>Add your phone, email or WhatsApp.</p></section>
-  </main>
+  <div class="wrap">
+    <header>
+      <span class="mark">My Website</span>
+      <span class="tag">A start page, ready to make yours</span>
+    </header>
+    <main class="hero">
+      <h1>Say what you sell in one clear line.</h1>
+      <div>
+        <p class="lead">Tell the visitor who this is for and why it helps. Ask JD in chat to build the full site for your business.</p>
+        <p class="note">Double-click the headline to edit it, or select any element to change its style.</p>
+      </div>
+    </main>
+    <p class="foot">Replace this text with your real offer and the way customers reach you.</p>
+  </div>
 </body>
 </html>`,
 };

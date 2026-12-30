@@ -41,9 +41,9 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
 }) {
   const failed = job.status === "failed";
   const unknown = job.status === "unknown";
-  const kind = failed ? "failed" : unknown ? "warn" : active ? "active" : "idle";
   const activity = job.activity ?? [];
   const [seconds, setSeconds] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     if (!active) return;
     setSeconds(0);
@@ -51,55 +51,49 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
     return () => clearInterval(timer);
   }, [active]);
 
-  // Detect if this is a website/build task
   const isBuildTask = activity.some((line) =>
     /build|website|company|business|launch|store/i.test(line)
   );
+  const hasDetails = activity.length > 0 || seconds > 0;
 
   return (
-    <div className="jd-job-card" data-kind={kind} data-job={jobId} role="status" aria-label={active ? "JD is thinking" : `JD: ${humanise(job.status)}`}>
-      {active && <span className="jd-job-progress" aria-hidden="true" />}
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="jd-job-row" data-job={jobId} role="status" aria-label={active ? "JD is thinking" : `JD: ${humanise(job.status)}`}>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
         {active ? (
-          <span className="inline-flex items-center gap-2 text-sm font-medium">
-            <span className="flex gap-1" aria-hidden="true">
-              {[0, 1, 2].map((i) => <span key={i} className="jd-job-dot-pulse size-1.5 rounded-full bg-ink/70" style={{ animationDelay: `${i * 160}ms` }} />)}
+          <>
+            <span className="inline-flex items-center gap-2">
+              <span className="flex gap-1" aria-hidden="true">
+                {[0, 1, 2].map((i) => <span key={i} className="jd-job-dot-pulse size-1.5 rounded-full bg-ink/70" style={{ animationDelay: `${i * 160}ms` }} />)}
+              </span>
+              Thinking
+              {seconds >= 2 && <span className="text-xs font-normal">{seconds}s</span>}
             </span>
-            Thinking
-            {seconds >= 2 && <span className="text-xs font-normal text-muted">{seconds}s</span>}
-          </span>
+            <span className="min-w-0 text-sm">
+              {activity.length === 0
+                ? (isBuildTask ? "We are currently working on your site. Please exercise patience." : "Reading your request and planning the answer…")
+                : activity[activity.length - 1]}
+            </span>
+            {hasDetails && (
+              <button type="button" aria-label="Show details" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="text-xs text-muted hover:text-ink">›</button>
+            )}
+            <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={onStop}>Stop</Button>
+          </>
         ) : <Status value={job.status} />}
-        {active && <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={onStop}>Stop</Button>}
         {unknown && <Button size="sm" className="ml-auto" onClick={onCheckAgain}>Check again</Button>}
       </div>
-      {active && (
-        <div className="mt-2.5 space-y-1">
-          {activity.length > 0 ? (
-            <ul className="space-y-1 text-xs text-muted">
-              {activity.map((line, index) => (
-                <li key={`${index}-${line}`} className="flex items-start gap-2">
-                  <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full bg-accent", index === activity.length - 1 && "jd-job-dot-pulse")} aria-hidden="true" />
-                  <span className="min-w-0 break-words">{line}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-muted">
-              {isBuildTask
-                ? "We are currently working on your site. Please exercise patience."
-                : "Reading your request and planning the answer…"}
-            </p>
-          )}
-        </div>
+      {active && expanded && (
+        <pre className="scroll-thin mt-1 max-h-60 overflow-auto rounded-xl bg-sunken p-2.5 font-mono text-[11px] leading-relaxed text-muted">
+          {activity.length ? activity.join("\n") : "Reading your request and planning the answer…"}
+        </pre>
       )}
       {failed && (
-        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-bad/15 bg-surface/75 px-3 py-2.5 text-xs leading-relaxed text-muted">
+        <div className="mt-2 flex items-start gap-2 rounded-xl border border-bad/15 bg-surface/75 px-3 py-2.5 text-xs leading-relaxed text-muted">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-bad" aria-hidden="true" />
           <p>The run failed. Nothing is assumed to have happened; retry the prompt as a new request.</p>
         </div>
       )}
       {unknown && (
-        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-warn/20 bg-surface/75 px-3 py-2.5 text-xs leading-relaxed text-muted">
+        <div className="mt-2 flex items-start gap-2 rounded-xl border border-warn/20 bg-surface/75 px-3 py-2.5 text-xs leading-relaxed text-muted">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
           <p>We couldn’t confirm this run. Check again without resending your prompt.</p>
         </div>
@@ -108,8 +102,8 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   );
 }
 
-export function ChatPanel({ conversationId, onConversation, onSettled, scope = "workspace", scopeId, suggestions, initialPrompt, initialWebsiteEditor, initialMode, onOpenCodeEditor, onOpenSiteProject }:
-  { conversationId?: string; onConversation: (id: string) => void; onSettled?: () => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string; initialWebsiteEditor?: { title: string; html: string }; initialMode?: "ask" | "plan" | "execute"; onOpenCodeEditor?: () => void; onOpenSiteProject?: (id: string) => void }) {
+export function ChatPanel({ conversationId, onConversation, onSettled, scope = "workspace", scopeId, suggestions, initialPrompt, initialWebsiteEditor, initialMode, onOpenCodeEditor, onOpenSiteProject, conversations, onSwitchConversation, onNewConversation }:
+  { conversationId?: string; onConversation: (id: string) => void; onSettled?: () => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string; initialWebsiteEditor?: { title: string; html: string }; initialMode?: "ask" | "plan" | "execute"; onOpenCodeEditor?: () => void; onOpenSiteProject?: (id: string) => void; conversations?: Array<{ id: string; title: string }>; currentConversationId?: string | null; onSwitchConversation?: (id: string | null) => void; onNewConversation?: () => void }) {
   const { invoke, preview, go, role } = useApp();
   const act = useAction();
   const [messages, setMessages] = useState<any[]>([]);
@@ -442,7 +436,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                       const savedEvents = m.content_json?.toolEvents || [];
                       const mergedEvents = jobId && recovered[jobId] ? mergeToolEvents(savedEvents, recovered[jobId]) : savedEvents;
                       return mergedEvents.length ? <LaunchCards events={mergedEvents} role={role} onBuild={onBuild} onEditWebsite={(title, instruction, html) => enqueue(`Update the website code: ${instruction}`, { executionMode: "execute", websiteEditor: { title, html } })}
-                      onWebsiteResult={(title, html) => saveLatestWebsite({ title, html })} onOpenSiteProject={onOpenSiteProject} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} /> : null;
+                      onWebsiteResult={(title, html) => saveLatestWebsite({ title, html })} onOpenSiteProject={onOpenSiteProject} onOpenBusiness={(businessId) => void go("businesses", { id: businessId })} conversations={conversations} currentConversationId={conversationId} onSwitchConversation={onSwitchConversation} onNewConversation={onNewConversation} /> : null;
                     })()}
                     <div className="flex gap-1">
                       <IconButton icon={Copy} size={13} label="Copy reply" onClick={() => navigator.clipboard?.writeText(m.text ?? "")} />

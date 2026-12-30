@@ -1,13 +1,12 @@
 // Company-builder cards shown under JD's reply: the ideas to choose from
 // (each with a Build button), what Build set up, and a JD Cloud plan quote.
 // Built with kit components and Tailwind; no backend-only imports.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Building2, Check, Code2, Download, ExternalLink, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Building2, Check, Code2, ExternalLink } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
+import { WebsitePreview } from "./WebsitePreview";
 import { Button, Card } from "../../ui/kit";
 import { cn } from "../../utils/cn";
-import { hardenWebsitePreviewHtml, websiteDownloadName } from "../../utils/website-preview";
-import SpotlightCard from "./SpotlightCard";
 import {
   buildLaunchControlPrompt, extractLaunchCards,
   type LaunchCardIdeas, type LaunchCardLaunch,
@@ -27,225 +26,13 @@ type LaunchCardsProps = {
   onOpenSpecialists?: () => void;
   onLaunched?: (businessId: string) => void;
   building?: string[];
+  conversations?: Array<{ id: string; title: string }>;
+  currentConversationId?: string | null;
+  onSwitchConversation?: (id: string | null) => void;
+  onNewConversation?: () => void;
 };
 
 const str = (v: unknown, max = 200) => (typeof v === "string" || typeof v === "number" ? String(v).slice(0, max) : "");
-
-const PREVIEW_VIEWPORTS = [
-  { id: "desktop", label: "Desktop", width: null, icon: Monitor },
-  { id: "tablet", label: "Tablet", width: 768, icon: Tablet },
-  { id: "mobile", label: "Mobile", width: 390, icon: Smartphone },
-] as const;
-
-export function CodeEditor({ value, onChange, ariaLabel }: { value: string; onChange: (value: string) => void; ariaLabel: string }) {
-  const gutterRef = useRef<HTMLDivElement>(null);
-  const lineCount = useMemo(() => value.split("\n").length, [value]);
-  const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1).join("\n"), [lineCount]);
-  return (
-    <div className="relative flex min-h-[320px] flex-1 overflow-hidden bg-sunken lg:h-[min(72vh,720px)]">
-      <div ref={gutterRef} aria-hidden className="w-11 shrink-0 select-none overflow-hidden border-r border-line bg-surface/70 px-2 py-3 text-right font-mono text-xs leading-relaxed text-muted">
-        <pre className="m-0 font-mono leading-relaxed">{lineNumbers}</pre>
-      </div>
-      <textarea
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onScroll={(event) => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
-        onKeyDown={(event) => {
-          if (event.key !== "Tab") return;
-          event.preventDefault();
-          const target = event.currentTarget;
-          const start = target.selectionStart;
-          const end = target.selectionEnd;
-          onChange(`${value.slice(0, start)}  ${value.slice(end)}`);
-          requestAnimationFrame(() => { target.selectionStart = target.selectionEnd = start + 2; });
-        }}
-        spellCheck={false}
-        wrap="off"
-        className="scroll-thin h-[320px] min-w-0 flex-1 resize-none overflow-auto border-0 bg-sunken p-3 font-mono text-xs leading-relaxed text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent lg:h-auto"
-      />
-    </div>
-  );
-}
-
-export type WebsiteEditorProps = { website: { title: string; html: string }; onAskJd?: (instruction: string, html: string) => void; onCodeChange?: (title: string, html: string) => void; heading?: string };
-
-export function WebsitePreview({ website, onAskJd, onCodeChange, heading }: WebsiteEditorProps) {
-  const [viewport, setViewport] = useState<(typeof PREVIEW_VIEWPORTS)[number]["id"]>("desktop");
-  const [previewReady, setPreviewReady] = useState(false);
-  const [showCode, setShowCode] = useState(true);
-  const [ask, setAsk] = useState("");
-  const [draftHtml, setDraftHtml] = useState(website.html);
-  const [previewHtml, setPreviewHtml] = useState(() => hardenWebsitePreviewHtml(website.html));
-  const selectedViewport = PREVIEW_VIEWPORTS.find((item) => item.id === viewport) ?? PREVIEW_VIEWPORTS[0];
-  const isEdited = draftHtml !== website.html;
-  const isUpdating = previewHtml !== hardenWebsitePreviewHtml(draftHtml);
-
-  useEffect(() => {
-    setDraftHtml(website.html);
-    setPreviewHtml(hardenWebsitePreviewHtml(website.html));
-  }, [website.html]);
-
-  useEffect(() => {
-    onCodeChange?.(website.title, draftHtml);
-  }, [draftHtml, website.title, onCodeChange]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setPreviewHtml(hardenWebsitePreviewHtml(draftHtml)), 200);
-    return () => window.clearTimeout(timer);
-  }, [draftHtml]);
-
-  const askJd = () => {
-    const instruction = ask.trim();
-    if (!instruction || !onAskJd) return;
-    onAskJd(instruction, draftHtml);
-    setAsk("");
-  };
-
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([draftHtml], { type: "text/html;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = websiteDownloadName(website.title);
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
-  };
-
-  return (
-    <SpotlightCard
-      className="jd-website-preview"
-      theme="light"
-      spotlightColor="var(--accent)"
-      intensity={0.12}
-      spotlightSize={300}
-      softness={0.82}
-      borderGlow={0.08}
-      proximity={0}
-      smoothing={0.2}
-      ambient={false}
-      flare={false}
-      grain={0}
-      style={{
-        "--spotlight-card-surface": "var(--surface)",
-        "--spotlight-card-border": "transparent",
-        "--spotlight-card-shadow": "none",
-      } as React.CSSProperties}
-      role="region"
-      aria-label={`${website.title} website preview`}
-    >
-      <header className="mb-3 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-semibold leading-tight">{heading ?? `${website.title} · website preview`}</h3>
-          <p className="mt-1 text-sm text-muted">Live preview only. It isn’t published or connected to live services.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" icon={Code2} aria-pressed={showCode} onClick={() => setShowCode((open) => !open)}>
-            {showCode ? "Hide code" : "Edit code"}
-          </Button>
-          <Button
-            size="sm"
-            icon={Download}
-            onClick={download}
-            className="transition-transform duration-150 hover:-translate-y-0.5 active:scale-95"
-          >
-            Download HTML
-          </Button>
-        </div>
-      </header>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex flex-wrap gap-1 rounded-xl bg-sunken p-1" role="group" aria-label="Preview viewport">
-          {PREVIEW_VIEWPORTS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-label={`${label} preview`}
-              aria-pressed={viewport === id}
-              onClick={() => setViewport(id)}
-              className={cn(
-                "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent active:scale-[.97]",
-                viewport === id
-                  ? "jd-preview-control-selected bg-ink text-bg"
-                  : "text-muted hover:-translate-y-px hover:bg-surface hover:text-ink",
-              )}
-            >
-              <Icon
-                size={14}
-                aria-hidden
-                className={cn("jd-preview-device-icon", viewport === id && "jd-preview-device-icon-selected")}
-              />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs text-muted" aria-live="polite">
-            {isUpdating ? "Updating preview…" : isEdited ? "Live preview · edited" : "Live preview"}
-          </span>
-          <span key={viewport} className="jd-preview-label-change font-mono text-xs text-muted">
-            {selectedViewport.width ? `Up to ${selectedViewport.width}px` : "Responsive width"}
-          </span>
-        </div>
-      </div>
-      <div className={cn("grid gap-3", showCode && "lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]")}>
-        {showCode && (
-          <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface" aria-label="Website coding harness">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2">
-              <span className="text-xs font-medium">Code editor · HTML / CSS</span>
-              <Button size="sm" variant="ghost" icon={RotateCcw} disabled={!isEdited} onClick={() => setDraftHtml(website.html)}>
-                Reset to JD’s code
-              </Button>
-            </div>
-            <CodeEditor value={draftHtml} onChange={setDraftHtml} ariaLabel="Website HTML code" />
-            <div className="border-t border-line bg-surface p-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  aria-label="Ask JD to change this code"
-                  value={ask}
-                  onChange={(event) => setAsk(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); askJd(); } }}
-                  placeholder="Tell JD what to change in this code…"
-                  className="field min-w-0 flex-1"
-                  disabled={!onAskJd}
-                />
-                <Button size="sm" variant="primary" icon={ArrowUp} disabled={!ask.trim() || !onAskJd} onClick={askJd}>Ask JD</Button>
-              </div>
-              <p className="mt-1.5 text-[11px] text-muted">{draftHtml.length.toLocaleString("en-GB")} characters · JD edits this exact code and updates the preview beside it. Scripts, forms and external loads stay blocked.</p>
-            </div>
-          </section>
-        )}
-        <div className="min-w-0 overflow-hidden rounded-xl border border-line bg-sunken p-2 sm:p-3">
-          <div
-            className="jd-preview-frame relative mx-auto overflow-hidden rounded-lg border border-line bg-surface transition-[width] duration-[400ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
-            style={{ width: selectedViewport.width ? `min(100%, ${selectedViewport.width}px)` : "100%" }}
-          >
-            <span key={viewport} className="jd-preview-frame-pulse absolute inset-0 z-10 rounded-[inherit]" aria-hidden="true" />
-            <div className="flex items-center justify-between gap-3 border-b border-line bg-surface px-3 py-2">
-              <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
-                <span className="size-2 rounded-full bg-bad/70" />
-                <span className="size-2 rounded-full bg-warn/70" />
-                <span className="size-2 rounded-full bg-ok/70" />
-              </div>
-              <span className="min-w-0 truncate text-center text-xs text-muted">{website.title}</span>
-              <span key={viewport} className="jd-preview-label-change shrink-0 text-[11px] text-muted">{selectedViewport.label}</span>
-            </div>
-            <iframe
-              title={`${website.title} website preview`}
-              srcDoc={previewHtml}
-              sandbox=""
-              referrerPolicy="no-referrer"
-              loading="lazy"
-              onLoad={() => setPreviewReady(true)}
-              className={cn(
-                "block h-[min(72vh,720px)] w-full bg-white",
-                previewReady && "jd-preview-iframe-ready",
-              )}
-            />
-          </div>
-        </div>
-      </div>
-    </SpotlightCard>
-  );
-}
 
 /** Three ideas, each with a Build button that sets it up. */
 function IdeaCards({ cards, canBuild, onBuild, building }: {
@@ -511,7 +298,7 @@ function SitePublishedCard({ site }: { site: { title: string; url: string } }) {
   );
 }
 
-export function LaunchCards({ events, role, onBuild, onEditWebsite, onWebsiteResult, onOpenSiteProject, onOpenBusiness, onOpenSpecialists, onLaunched, building = [] }: LaunchCardsProps) {
+export function LaunchCards({ events, role, onBuild, onEditWebsite, onWebsiteResult, onOpenSiteProject, onOpenBusiness, onOpenSpecialists, onLaunched, building = [], conversations, currentConversationId, onSwitchConversation, onNewConversation }: LaunchCardsProps) {
   const cards = useMemo(() => extractLaunchCards(events), [events]);
   const [dismissedQuote, setDismissedQuote] = useState(false);
   const launchedId = cards.launch?.business?.id || "";
@@ -532,7 +319,7 @@ export function LaunchCards({ events, role, onBuild, onEditWebsite, onWebsiteRes
 
   return (
     <div className="space-y-3" aria-label="JD results">
-      {cards.website && <WebsitePreview website={cards.website} onAskJd={onEditWebsite ? (instruction, html) => onEditWebsite(cards.website!.title, instruction, html) : undefined} />}
+      {cards.website && <WebsitePreview website={cards.website} onAskJd={onEditWebsite ? (instruction, html) => onEditWebsite(cards.website!.title, instruction, html) : undefined} conversations={conversations} currentConversationId={currentConversationId} onSwitchConversation={onSwitchConversation} onNewConversation={onNewConversation} />}
       {cards.site && <SiteProjectCard site={cards.site} onOpen={onOpenSiteProject} />}
       {cards.sitePublished && <SitePublishedCard site={cards.sitePublished} />}
       {cards.ideas && <IdeaCards cards={cards.ideas} canBuild={canBuild} onBuild={(text, idea) => { void onBuild?.(text, idea); }} building={building} />}
