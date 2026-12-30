@@ -52,6 +52,175 @@ button { font: inherit; background: var(--accent); color: #fff; border: 0; paddi
   ],
 };
 
+export const REACT_STARTER_SITE: SiteProject = {
+  title: "My React App",
+  notes: [
+    { title: "React + Vite", body: "Build a preview from the Build preview button. JD runs the project in an isolated worker; the browser never runs npm or project commands." },
+    { title: "Components and styles", body: "src/App.tsx contains the interface, src/index.css contains Tailwind styles, and vite.config.ts enables React and Tailwind." },
+    { title: "Supported UI packages", body: "The first worker release pins React, Vite, Tailwind, Lucide, and selected shadcn/Radix primitives. Unsupported packages fail with a visible build message." },
+  ],
+  files: [
+    { path: "index.html", content: `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f4ef" />
+    <title>My React App</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>` },
+    { path: "package.json", content: JSON.stringify({
+      name: "jd-react-app",
+      private: true,
+      version: "0.0.0",
+      type: "module",
+      scripts: { dev: "vite", build: "tsc --project tsconfig.json --noEmit && vite build", preview: "vite preview" },
+      dependencies: {
+        "@radix-ui/react-dialog": "1.3.8",
+        "@radix-ui/react-dropdown-menu": "2.3.3",
+        "@radix-ui/react-label": "2.1.23",
+        "@radix-ui/react-slot": "1.5.6",
+        "@radix-ui/react-tabs": "1.2.8",
+        "class-variance-authority": "0.7.1",
+        clsx: "2.1.1",
+        "lucide-react": "1.96.0",
+        react: "19.3.1",
+        "react-dom": "19.3.1",
+        "tailwind-merge": "3.4.0",
+      },
+      devDependencies: {
+        "@tailwindcss/vite": "4.3.5",
+        "@types/node": "22.19.17",
+        "@types/react": "19.3.4",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.0",
+        tailwindcss: "4.3.5",
+        typescript: "7.1.2",
+        vite: "8.4.6",
+      },
+    }, null, 2) },
+    { path: "tsconfig.json", content: JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        useDefineForClassFields: true,
+        lib: ["ES2022", "DOM", "DOM.Iterable"],
+        module: "ESNext",
+        skipLibCheck: true,
+        moduleResolution: "Bundler",
+        allowImportingTsExtensions: true,
+        resolveJsonModule: true,
+        isolatedModules: true,
+        noEmit: true,
+        jsx: "react-jsx",
+        strict: true,
+        types: ["vite/client"],
+      },
+      include: ["src"],
+    }, null, 2) },
+    { path: "vite.config.ts", content: `import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  build: {
+    cssCodeSplit: false,
+    rollupOptions: { output: { inlineDynamicImports: true } },
+  },
+});` },
+    { path: "src/main.tsx", content: `import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "./index.css";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);` },
+    { path: "src/App.tsx", content: `import { useState } from "react";
+import { ArrowRight, Check, Code2 } from "lucide-react";
+
+export default function App() {
+  const [started, setStarted] = useState(false);
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-6 py-16">
+      <div className="max-w-3xl">
+        <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700">
+          <Code2 aria-hidden className="size-4" />
+          <span>React + TypeScript + Vite</span>
+        </div>
+        <h1 className="max-w-2xl text-5xl font-semibold tracking-tight text-stone-950 sm:text-7xl">
+          A real app starts with a clear first screen.
+        </h1>
+        <p className="mt-6 max-w-xl text-lg leading-8 text-stone-600">
+          This is a working starter, not a finished business website. Ask JD to shape it around your product, audience, and the action visitors should take.
+        </p>
+        <button
+          type="button"
+          onClick={() => setStarted((value) => !value)}
+          className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-xl bg-stone-950 px-5 py-3 font-medium text-white transition hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-950"
+        >
+          {started ? <><Check aria-hidden className="size-4" /> First interaction works</> : <>Test the interaction <ArrowRight aria-hidden className="size-4" /></>}
+        </button>
+      </div>
+    </main>
+  );
+}` },
+    { path: "src/index.css", content: `@import "tailwindcss";
+
+:root {
+  font-family: Aptos, "Segoe UI", sans-serif;
+  color: #1c1917;
+  background: #f5f4ef;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button { cursor: pointer; }
+` },
+  ],
+};
+
+export type SiteBuildProfile = "react-vite" | "next" | "nuxt" | "sveltekit" | "express";
+
+export function siteBuildProfile(files: SiteFile[]): SiteBuildProfile | null {
+  const manifestFile = files.find((file) => file.path.toLowerCase() === "package.json");
+  if (!manifestFile) return null;
+  let manifest: Record<string, unknown>;
+  try { manifest = JSON.parse(manifestFile.content) as Record<string, unknown>; }
+  catch { return null; }
+  const dependencies = {
+    ...(manifest.dependencies && typeof manifest.dependencies === "object" ? manifest.dependencies as Record<string, unknown> : {}),
+    ...(manifest.devDependencies && typeof manifest.devDependencies === "object" ? manifest.devDependencies as Record<string, unknown> : {}),
+  };
+  if (typeof dependencies.next === "string" && dependencies.react && dependencies["react-dom"]) return "next";
+  if (typeof dependencies.nuxt === "string" && dependencies.vue) return "nuxt";
+  if (dependencies["@sveltejs/kit"] && dependencies["@sveltejs/adapter-node"] && dependencies.svelte) return "sveltekit";
+  if (typeof dependencies.express === "string") return "express";
+  const paths = new Set(files.map((file) => file.path.toLowerCase()));
+  return paths.has("index.html")
+    && paths.has("tsconfig.json")
+    && files.some((file) => /^src\/main\.(tsx|jsx|ts|js)$/i.test(file.path))
+    && files.some((file) => /^vite\.config\.(ts|mts|js|mjs)$/i.test(file.path))
+    && dependencies.react
+    && dependencies["react-dom"]
+    && dependencies.vite
+    ? "react-vite"
+    : null;
+}
+
+export function isReactViteSite(files: SiteFile[]): boolean {
+  return siteBuildProfile(files) === "react-vite";
+}
+
 export type LanguageInfo = { id: string; label: string };
 const LANGUAGES: Array<[RegExp, LanguageInfo]> = [
   [/\.(html?|htm)$/i, { id: "html", label: "HTML" }],

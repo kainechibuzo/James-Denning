@@ -2,15 +2,15 @@
 // with a live preview, syntax colouring for many languages, JD's notes,
 // import of existing files or folders, full screen, save, publish and ZIP export.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Code2, Download, ExternalLink, FileUp, FolderUp, Globe, Info, Maximize2, Minimize2, Plus, Save } from "lucide-react";
+import { Check, Code2, Download, ExternalLink, FileUp, FolderUp, Globe, Info, LoaderCircle, Maximize2, Minimize2, Play, Plus, Save, SquareTerminal } from "lucide-react";
 import { useApp } from "../../data/context";
 import { cn } from "../../utils/cn";
-import { compileSitePreview, downloadZip, languageFor, markdownPreview, STARTER_SITE, type SiteFile, type SiteProject } from "../../utils/site-project";
+import { compileSitePreview, downloadZip, languageFor, markdownPreview, REACT_STARTER_SITE, siteBuildProfile, STARTER_SITE, type SiteFile, type SiteProject } from "../../utils/site-project";
 
 const LOCAL_KEY = "jd.siteProject.v3";
-const MAX_FILES = 12;
-const MAX_FILE_CHARS = 90000;
-const MAX_TOTAL_CHARS = 240000;
+const MAX_FILES = 128;
+const MAX_FILE_CHARS = 120000;
+const MAX_TOTAL_CHARS = 1000000;
 const IMPORT_ACCEPT = ".html,.htm,.css,.scss,.js,.mjs,.cjs,.jsx,.ts,.tsx,.json,.md,.markdown,.py,.sql,.yml,.yaml,.sh,.bash,.xml,.svg,.txt,.toml,.env,.java,.go,.rb,.php,.c,.h,.cpp,.rs,.csv";
 
 function loadLocal(): SiteProject | null {
@@ -126,14 +126,18 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
   const { invoke } = useApp();
   const [project, setProject] = useState<SiteProject | null>(null);
   const [activePath, setActivePath] = useState("index.html");
-  const [busy, setBusy] = useState<"save" | "publish" | undefined>();
+  const [busy, setBusy] = useState<"save" | "build" | "publish" | undefined>();
   const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
+  const [builtHtml, setBuiltHtml] = useState("");
+  const [runtimePreviewUrl, setRuntimePreviewUrl] = useState("");
+  const [buildLogs, setBuildLogs] = useState("");
+  const [buildError, setBuildError] = useState("");
   const [dirty, setDirty] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newFile, setNewFile] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
-  const [pane, setPane] = useState<"preview" | "notes">("preview");
+  const [pane, setPane] = useState<"preview" | "notes" | "build">("preview");
   const escAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -185,27 +189,40 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
   const notes = project?.notes ?? [];
   const active = files.find((f) => f.path === activePath) ?? files[0];
   const activeLang = languageFor(active?.path ?? "");
+  const buildProfile = siteBuildProfile(files);
+  const isReactProject = buildProfile === "react-vite";
+  const isBuildableApp = buildProfile !== null;
   const hasHtml = files.some((f) => /\.html?$/i.test(f.path));
-  const compiled = useMemo(() => compileSitePreview(files), [files]);
+  const previewFiles = useMemo(() => builtHtml
+    ? [{ path: "index.html", content: builtHtml }, ...files.filter((f) => f.path.toLowerCase() === "app.json")]
+    : files, [builtHtml, files]);
+  const compiled = useMemo(() => compileSitePreview(isReactProject ? previewFiles : files), [files, isReactProject, previewFiles]);
   const markdown = useMemo(() => (active && activeLang.id === "md" ? markdownPreview(active.content) : ""), [active, activeLang.id]);
 
   const updateFile = (content: string) => {
     if (!project || !active) return;
     const next = { ...project, files: project.files.map((f) => (f.path === active.path ? { ...f, content } : f)) };
-    setProject(next); saveLocal(next); setDirty(true); setNotice(undefined);
+    setProject(next); saveLocal(next); setDirty(true); setNotice(undefined); setBuiltHtml(""); setRuntimePreviewUrl(""); setBuildError(""); setBuildLogs("");
   };
   const updateTitle = (title: string) => {
     if (!project) return;
     const next = { ...project, title };
-    setProject(next); saveLocal(next); setDirty(true);
+    setProject(next); saveLocal(next); setDirty(true); setBuiltHtml("");
   };
   const addFile = () => {
     const path = newFile.trim().replace(/^\.?\//, "");
-    if (!project || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,60}$/.test(path) || path.includes("..")) { setError("Use a name like about.html, app.py or README.md."); return; }
+    if (!project || !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,80}$/.test(path) || path.includes("..")) { setError("Use a name like about.html, src/App.tsx or README.md."); return; }
     if (project.files.some((f) => f.path.toLowerCase() === path.toLowerCase())) { setError("That file already exists."); return; }
     if (project.files.length >= MAX_FILES) { setError(`Use at most ${MAX_FILES} files.`); return; }
     const next = { ...project, files: [...project.files, { path, content: "" }] };
     setProject(next); saveLocal(next); setActivePath(path); setAdding(false); setNewFile(""); setError(undefined); setDirty(true);
+  };
+
+  const startTemplate = (template: SiteProject) => {
+    if (!window.confirm("Start a fresh draft? Your saved website will remain in the workspace, but local unsaved edits will be replaced.")) return;
+    const next = { ...template, files: template.files.map((file) => ({ ...file })), notes: template.notes?.map((note) => ({ ...note })) };
+    setProject(next); saveLocal(next); setActivePath("index.html"); setDirty(true); setNotice("New draft started. Save it before building or publishing.");
+    setError(undefined); setBuiltHtml(""); setRuntimePreviewUrl(""); setBuildError(""); setBuildLogs(""); setPane("preview");
   };
 
   const importFiles = async (list: FileList | null) => {
@@ -233,7 +250,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
     }
     if (merged.length > MAX_FILES) { setError(`That import would make ${merged.length} files. Use at most ${MAX_FILES} files.`); return; }
     const next = { ...project, files: merged };
-    setProject(next); saveLocal(next); setDirty(true);
+    setProject(next); saveLocal(next); setDirty(true); setBuiltHtml(""); setRuntimePreviewUrl("");
     setActivePath(incoming[0].path);
     setNotice(`Imported ${incoming.length} file${incoming.length === 1 ? "" : "s"}${skipped ? ` (${skipped} skipped)` : ""}.`);
   };
@@ -252,6 +269,36 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
     try { await saveProject(); setNotice("Saved to your workspace."); }
     catch (e) { setError((e as Error).message || "Could not save the project."); }
     finally { setBusy(undefined); }
+  };
+  const onBuild = async () => {
+    setBusy("build"); setError(undefined); setNotice(undefined); setBuildError(""); setBuildLogs(""); setBuiltHtml(""); setRuntimePreviewUrl(""); setPane("build");
+    try {
+      const saved = await saveProject();
+      if (!saved?.id) throw new Error("Save the app before building it.");
+      const result = await invoke("siteBuild", { id: saved.id });
+      const build = result?.build;
+      if (build?.status === "failed") {
+        setBuildError(String(build.error || "The project did not build."));
+        setBuildLogs(String(build.logs || ""));
+        return;
+      }
+      if (build?.status !== "completed") {
+        throw new Error(result?.error || "The isolated build worker did not return a preview.");
+      }
+      setBuildLogs(String(build.logs || "")); setBuildError("");
+      if (typeof build.runtimeUrl === "string") {
+        setRuntimePreviewUrl(build.runtimeUrl);
+        setNotice("Build passed. The app is running in an isolated preview; JD data is simulated.");
+      } else if (typeof build.html === "string") {
+        setBuiltHtml(build.html);
+        setNotice("Build passed. Preview is running in an isolated frame; JD data is simulated.");
+      } else {
+        throw new Error("The isolated build worker did not return a preview.");
+      }
+      setPane("preview");
+    } catch (e) {
+      setBuildError((e as Error).message || "Could not build the project.");
+    } finally { setBusy(undefined); }
   };
   const onPublish = async () => {
     setBusy("publish"); setError(undefined); setNotice(undefined);
@@ -285,7 +332,10 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
             <button type="button" onClick={() => fileInput.current?.click()} disabled={!project} title="Import code files" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><FileUp size={14} aria-hidden /> Import files</button>
             <button type="button" onClick={() => folderInput.current?.click()} disabled={!project} title="Import a folder of code" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><FolderUp size={14} aria-hidden /> Import folder</button>
             <button type="button" onClick={onExport} disabled={!project} title="Download the files as a ZIP" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><Download size={14} aria-hidden /> Export ZIP</button>
+            <button type="button" onClick={() => startTemplate(REACT_STARTER_SITE)} disabled={Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><Code2 size={14} aria-hidden /> New React app</button>
+            {isReactProject && <button type="button" onClick={() => startTemplate(STARTER_SITE)} disabled={Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50">New HTML site</button>}
             <button type="button" onClick={() => void onSave()} disabled={!project || Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><Save size={14} aria-hidden /> {busy === "save" ? "Saving…" : "Save"}</button>
+            {isBuildableApp && <button type="button" onClick={() => void onBuild()} disabled={!project || Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-1.5 text-sm text-white hover:opacity-90 disabled:opacity-50">{busy === "build" ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />} {busy === "build" ? "Building…" : "Build preview"}</button>}
             <button type="button" onClick={() => void onPublish()} disabled={!project || Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-sm text-bg hover:opacity-90 disabled:opacity-50"><Globe size={14} aria-hidden /> {busy === "publish" ? "Publishing…" : "Publish"}</button>
             <button type="button" onClick={() => setFullscreen((v) => !v)} aria-label={fullscreen ? "Exit full screen" : "Enter full screen"} title={fullscreen ? "Exit full screen (press Esc twice)" : "Full screen"} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken">
               {fullscreen ? <Minimize2 size={14} aria-hidden /> : <Maximize2 size={14} aria-hidden />}<span className="hidden sm:inline">{fullscreen ? "Exit full screen" : "Full screen"}</span>
@@ -334,8 +384,9 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                 <div className="flex gap-1">
                   <button type="button" onClick={() => setPane("preview")} className={cn("rounded-full px-2.5 py-1 normal-case tracking-normal", pane === "preview" ? "bg-ink text-bg" : "hover:bg-sunken")}>Preview</button>
                   <button type="button" onClick={() => setPane("notes")} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 normal-case tracking-normal", pane === "notes" ? "bg-ink text-bg" : "hover:bg-sunken")}><Info size={12} aria-hidden /> JD notes{notes.length ? ` (${notes.length})` : ""}</button>
+                  {isBuildableApp && <button type="button" onClick={() => setPane("build")} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 normal-case tracking-normal", pane === "build" ? "bg-ink text-bg" : "hover:bg-sunken")}><SquareTerminal size={12} aria-hidden /> Build output</button>}
                 </div>
-                <span>{pane === "preview" ? (hasHtml ? "index.html" : active?.path) : "Codebase notes"}</span>
+                <span>{pane === "preview" ? (isBuildableApp ? buildProfile : hasHtml ? "index.html" : active?.path) : pane === "notes" ? "Codebase notes" : "Isolated worker"}</span>
               </div>
               {pane === "notes" ? (
                 <div className="scroll-thin min-h-[300px] flex-1 space-y-3 overflow-y-auto p-4 lg:h-[min(72vh,720px)]">
@@ -347,6 +398,47 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                     </article>
                   ))}
                 </div>
+              ) : pane === "build" ? (
+                <div className="scroll-thin min-h-[300px] flex-1 overflow-y-auto p-4 lg:h-[min(72vh,720px)]">
+                  {buildError ? (
+                    <div role="alert">
+                      <p className="text-sm font-semibold text-bad">Build failed</p>
+                      <p className="mt-1 text-sm text-muted">{buildError}</p>
+                      {buildLogs && <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-xl border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-ink">{buildLogs}</pre>}
+                    </div>
+                  ) : buildLogs ? (
+                    <div>
+                      <p className="text-sm font-semibold text-ink">Build passed</p>
+                      <pre className="mt-3 overflow-x-auto whitespace-pre-wrap rounded-xl border border-line bg-sunken p-3 font-mono text-xs leading-relaxed text-ink">{buildLogs}</pre>
+                    </div>
+                  ) : (
+                    <div className="grid min-h-[260px] place-items-center text-center">
+                      <div className="max-w-sm">
+                        <SquareTerminal size={24} className="mx-auto text-muted" aria-hidden />
+                        <p className="mt-3 text-sm font-medium">Build output will appear here</p>
+                        <p className="mt-1 text-xs text-muted">JD runs a type check and production build in an isolated worker. The worker must be configured for this workspace.</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : isBuildableApp ? (
+                runtimePreviewUrl ? (
+                  <iframe title={`${buildProfile} app build preview`} src={runtimePreviewUrl} sandbox="allow-scripts allow-forms allow-popups allow-same-origin" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
+                ) : isReactProject && builtHtml ? (
+                  <iframe title="React app build preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
+                ) : (
+                  <div className="grid min-h-[300px] flex-1 place-items-center p-6 text-center">
+                    <div className="max-w-sm">
+                      <Code2 size={24} className="mx-auto text-muted" aria-hidden />
+                      <p className="mt-3 text-sm font-medium">Build this app to preview it</p>
+                      <p className="mt-1 text-xs text-muted">The supported framework runs in an isolated worker. Preview data is simulated; no project code runs in the main app.</p>
+                      <button type="button" onClick={() => void onBuild()} disabled={Boolean(busy)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm text-bg disabled:opacity-50">
+                        {busy === "build" ? <LoaderCircle size={14} className="animate-spin" aria-hidden /> : <Play size={14} aria-hidden />}
+                        {busy === "build" ? "Building…" : "Build preview"}
+                      </button>
+                    </div>
+                  </div>
+                )
               ) : hasHtml ? (
                 <iframe title="Website live preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
               ) : activeLang.id === "md" ? (

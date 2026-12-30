@@ -47,7 +47,7 @@ test("store, app and edit requests get the full build contract", () => {
   const website = websiteTurnGuidance("Build a landing page for SEOBoost AI");
   assert.equal(website?.kind, "website");
   assert.match(website.instruction, /WEBSITE BUILD TURN/);
-  assert.match(website.instruction, /index\.html, styles\.css and app\.js/);
+  assert.match(website.instruction, /supported React\/Vite stack/);
   assert.match(website.instruction, /NEVER ask clarifying questions/);
   for (const prompt of ["store my files safely", "fix store hours", "How do I build a website?", "The website is not working"]) {
     assert.equal(websiteTurnGuidance(prompt), null, prompt);
@@ -64,16 +64,16 @@ test("website manual carries an OpenCode-quality build bar and guardrails", asyn
     "senior product designer",
     "TOOLS AND FILE CONTRACT",
     "WORKFLOW: EXTRACT, PLAN, BUILD, VERIFY, FIX",
-    "Design system in styles.css",
+    "React mode use Tailwind utilities",
     "4.5:1",
     "prefers-reduced-motion",
-    "No frameworks",
+    "React + TypeScript + Vite + Tailwind",
     "Never fabricate",
     "If a tool call returns an error",
     "app.json",
     "window.JDApp",
     "localStorage",
-    "index.html, styles.css and app.js together",
+    "Static mode uses vanilla HTML, CSS and JavaScript.",
     "raw model control tokens",
   ]) assert.ok(WEBSITE_SYSTEM_GUIDE.includes(phrase), phrase);
   assert.equal(isWebsiteRelatedMessage("generate the store"), true);

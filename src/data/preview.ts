@@ -320,6 +320,7 @@ export function createPreviewInvoke(): Invoke {
     teamKeyDelete: () => { teamPreview.key = null; return { ok: true }; },
     siteGet: () => ({ ok: true, site: null }),
     siteSave: (p) => ({ ok: true, site: { id: "preview-site", title: String(p.title || "My Website"), slug: "my-website", status: "draft", url: null, files: p.files ?? [] } }),
+    siteBuild: () => ({ ok: false, error: "Code builds are not run in the design preview. Sign in to use the isolated build worker." }),
     sitePublish: () => ({ ok: false, error: "Publishing is off in the design preview. Sign in to publish." }),
     sitePublic: () => ({ ok: false, error: "not_found" }),
     platform: (p) => ({ items: db.records[p.module] ?? [] }),

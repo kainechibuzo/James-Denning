@@ -2,10 +2,9 @@
 // manifest (app.json) and the compiler that turns a multi-file project into
 // the pages served at /sites/<slug>. Only owner-authored project files are compiled.
 import { hasModelControlTokens } from "./jd-model-text.mjs";
+import { SITE_MAX_FILES, SITE_MAX_FILE_CHARS, SITE_MAX_TOTAL_CHARS } from "./jd-site-build-contract.mjs";
 
-export const SITE_MAX_FILES = 12;
-export const SITE_MAX_FILE_CHARS = 90000;
-export const SITE_MAX_TOTAL_CHARS = 240000;
+export { SITE_MAX_FILES, SITE_MAX_FILE_CHARS, SITE_MAX_TOTAL_CHARS };
 export const SITE_MAX_APP_TABLES = 10;
 export const SITE_MAX_APP_COLUMNS = 30;
 export const APP_ACCESS_OPS = Object.freeze(["read", "create", "update", "delete"]);
@@ -310,6 +309,16 @@ function appSdk(endpoint, slug, config) {
   return `<script>(function(){var endpoint=${safe(String(endpoint))},slug=${safe(String(slug))},tables=${safe(tableList)},config=${safe(sdkConfig)};var session="",seq=0,waiting={};var ready=(function(){if(!window.parent||window.parent===window)return Promise.resolve();return new Promise(function(resolve){var id=++seq;var timer=setTimeout(function(){if(waiting[id]){delete waiting[id];resolve(null);}},1200);waiting[id]=function(value){clearTimeout(timer);resolve(typeof value==="string"?value:null);};window.parent.postMessage({type:"jd-app-storage",id:id,op:"get",key:"session"},"*");});})().then(function(token){session=token||"";});window.addEventListener("message",function(e){if(e.source!==window.parent)return;var d=e.data;if(!d||d.type!=="jd-app-storage-result"||!waiting[d.id])return;var fn=waiting[d.id];delete waiting[d.id];fn(d.value);});function persist(value){session=value||"";if(window.parent&&window.parent!==window)window.parent.postMessage({type:"jd-app-storage",id:++seq,op:value?"set":"remove",key:"session",value:value||""},"*");}function api(action,op,table,payload,extra){return ready.then(function(){var body=Object.assign({action:action,slug:slug,op:op,session:session},payload||{},extra||{});if(table)body.table=table;return fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(res){return res.json().catch(function(){return {};}).then(function(out){if(!res.ok||!out||!out.ok){var err=new Error((out&&out.error)||"Something went wrong. Please try again.");err.status=res.status;err.code=out&&out.code;throw err;}return out;});});});}function appRequest(op,table,payload){return api("app",op,table,payload);}function authCall(op,payload,extra){return api("app-auth",op,null,payload,extra);}window.JDApp={ready:ready,slug:slug,config:config,tables:tables,list:function(table){return appRequest("list",table,{}).then(function(o){return o.rows||[];});},get:function(table,id){return appRequest("get",table,{id:id}).then(function(o){return o.row||null;});},add:function(table,data){return appRequest("add",table,{data:data}).then(function(o){return o.row;});},update:function(table,id,data){return appRequest("update",table,{id:id,data:data}).then(function(o){return o.row;});},remove:function(table,id){return appRequest("remove",table,{id:id}).then(function(o){return o;});},auth:{signUp:function(input){input=input||{};return authCall("signup",{email:input.email,password:input.password,name:input.name}).then(function(o){persist(o.session);return o.user;});},signIn:function(input){input=input||{};return authCall("signin",{email:input.email,password:input.password}).then(function(o){persist(o.session);return o.user;});},signInAdmin:function(input){input=input||{};return authCall("signin",{email:input.email,password:input.password},{admin:true}).then(function(o){persist(o.session);return o.user;});},signOut:function(){return authCall("signout",{}).catch(function(){}).then(function(){persist("");});},currentUser:function(){return ready.then(function(){if(!session)return null;return authCall("me",{}).then(function(o){return o.user||null;}).catch(function(err){if(err&&(err.status===401||err.code==="not_signed_in")){persist("");return null;}throw err;});});},isAdmin:function(){return window.JDApp.auth.currentUser().then(function(user){return Boolean(user&&user.role==="admin");});}}};var handler=function(e){var a=e.target&&e.target.closest?e.target.closest("a[data-jd-page]"):null;if(!a)return;e.preventDefault();var page=a.getAttribute("data-jd-page");if(page&&window.parent&&window.parent!==window){window.parent.postMessage({type:"jd-site-page",page:page},"*");}};document.addEventListener("click",handler);})();</script>`;
 }
 
+export function createAppSdkScript(endpoint, slug, config) {
+  if (!config || !Array.isArray(config.tables)) return "";
+  return appSdk(endpoint, slug, config);
+}
+
+export function createSiteLeadFormScript(endpoint, slug) {
+  const safe = (value) => JSON.stringify(String(value)).replace(/</g, "\\u003c");
+  return `<script>(function(){var endpoint=${safe(endpoint)},slug=${safe(slug)};document.addEventListener("submit",function(e){var form=e.target;if(!form||!form.matches||!form.matches("form[data-jd-form],form[data-jd-lead]"))return;e.preventDefault();var data={};new FormData(form).forEach(function(value,key){if(typeof value==="string"&&Object.keys(data).length<12)data[key]=value.slice(0,500);});var button=form.querySelector("[type=submit]");if(button)button.disabled=true;fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"lead",slug:slug,data:data})}).then(function(response){return response.json().then(function(body){if(!response.ok||!body||body.ok!==true)throw new Error("submit_failed");var message=document.createElement("p");message.setAttribute("role","status");message.textContent=form.getAttribute("data-success")||"Thanks! We received your message.";form.replaceChildren(message);});}).catch(function(){if(button)button.disabled=false;var status=form.querySelector("[role=status]");if(!status){status=document.createElement("p");status.setAttribute("role","alert");form.appendChild(status);}status.textContent="We could not send your message. Please try again.";});},true);})();</script>`;
+}
+
 function inlinePage(entryContent, list, find, endpoint, slug, sdk) {
   let html = entryContent;
   const used = new Set();
@@ -359,7 +368,7 @@ function inlinePage(entryContent, list, find, endpoint, slug, sdk) {
   });
   if (sdk) html = /<body\b[^>]*>/i.test(html) ? html.replace(/<body\b[^>]*>/i, (tag) => `${tag}\n${sdk}`) : `${sdk}\n${html}`;
   if (endpoint && slug) {
-    const handler = `<script>(function(){var endpoint=${JSON.stringify(String(endpoint))},slug=${JSON.stringify(String(slug))};document.querySelectorAll("form[data-jd-form],form[data-jd-lead]").forEach(function(form){form.addEventListener("submit",function(e){e.preventDefault();var data={};new FormData(form).forEach(function(v,k){if(typeof v==="string")data[k]=v.slice(0,500);});var btn=form.querySelector("[type=submit]");if(btn)btn.disabled=true;fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"lead",slug:slug,data:data})}).then(function(r){return r.json();}).then(function(j){var msg=form.getAttribute("data-success")||"Thanks! We received your message.";if(j&&j.ok){form.innerHTML='<p role="status" style="margin:0;font-weight:600">'+msg+'</p>';}else{if(btn)btn.disabled=false;}}).catch(function(){if(btn)btn.disabled=false;});});});})();</script>`;
+    const handler = createSiteLeadFormScript(endpoint, slug);
     html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${handler}</body>`) : `${html}\n${handler}`;
   }
   return html;

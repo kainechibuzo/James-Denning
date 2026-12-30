@@ -24,7 +24,9 @@ import { CLOUD_PAID_PLANS, CLOUD_PLANS, CLOUD_PLAN_CHARGING_ENABLED, cloudPlanLi
 import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY, cleanIdeas, cloudColumns, launchManagerBrief, launchPlanParts, launchTables, launchTurnGuidance } from "./jd-launch.mjs";
 import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
 import { WEBSITE_SYSTEM_GUIDE, isWebsiteRelatedMessage } from "./jd-website-prompt.mjs";
-import { appConfigFromFiles, cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, rejectPlaceholderContent, siteSlugBase } from "./jd-sites.mjs";
+import { appConfigFromFiles, cleanSiteFiles, cleanSiteNotes, compileSitePages, ensureSiteAppTables, rejectPlaceholderContent, siteSlugBase } from "./jd-sites.mjs";
+import { abortNodeSiteRuntime, activateNodeSiteRuntime, deactivateNodeSiteRuntime, isReactViteProject, requestNodeSiteRuntime, requestReactSiteBuild } from "./jd-site-build.mjs";
+import { detectSiteProjectProfile } from "./jd-site-build-contract.mjs";
 import { checkSiteHtmlQuality, siteQualityRetryMessage } from "./jd-site-quality.mjs";
 import { hasModelControlTokens } from "./jd-model-text.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
@@ -891,7 +893,7 @@ const tools: ToolSpec[] = [
   },
   {
     name: "create_site_project",
-    description: "Create or update a multi-file website, web app, online store or codebase project for this business. Follow the WEBSITE, APP & STORE BUILD MANUAL in the instructions. Put every text file in files (any language). For a website always include index.html (complete semantic page), styles.css (full original design system) and app.js (interactions) TOGETHER in the first create_site_project call; these three files are required together. Add app.json in the same first call for a store, app or any site with accounts or stored data: {\"title\",\"auth\":{\"enabled\":true,\"minPasswordLength\":8},\"tables\":[{\"key\",\"name\",\"columns\",\"required\",\"unique\",\"statuses\",\"defaultStatus\",\"access\":{\"read\",\"create\",\"update\",\"delete\"}}]} with up to 10 tables, 30 columns each, 2-30 lowercase char keys, flat string values, and access scopes public, auth, owner, admin or none. In app.js use window.JDApp after await JDApp.ready: list/get/add/update/remove and JDApp.auth.signUp/signIn/signInAdmin/signOut/currentUser/isAdmin. Never use localStorage, sessionStorage, cookies or frameworks. For a store: products read public with create/update/delete admin; orders create auth, read owner, update/delete admin, with cart, customer auth and an owner admin dashboard. Multi-page links such as about.html become ?page=about.html. Write real, custom, finished work for this exact business; never lorem ipsum, placeholders, fake testimonials or statistics. Include a lead form <form data-jd-form data-success=...> with named inputs. Pass 2 to 5 plain-language notes explaining the files and how to change them to the owner. Never write code in chat. To update, pass site_id and only the files you add or change: files left out stay as they are. Only after the first core call add extra pages with site_id and only the new files. Pass notes again only when the notes change.",
+    description: "Create or update a multi-file website, web app, online store or codebase project for this business. Use complete HTML/CSS/JavaScript for content-first sites. For apps, choose a supported pinned profile that fits: React/Vite, Next.js, Nuxt, SvelteKit or Express. Runnable Node apps must use the exact framework/package versions in the build manual; unsupported codebases can be saved/exported but cannot be built or deployed by this worker. Add app.json in the same first call for apps with accounts or stored data: {\"title\",\"auth\":{\"enabled\":true,\"minPasswordLength\":8},\"tables\":[{\"key\",\"name\",\"columns\",\"required\",\"unique\",\"statuses\",\"defaultStatus\",\"access\":{\"read\",\"create\",\"update\",\"delete\"}}]} with up to 10 tables, 30 columns each, flat string values, and access scopes public, auth, owner, admin or none. Use window.JDApp from browser-side code after await JDApp.ready for stored data and auth; never expose credentials in a server component. Never use localStorage, sessionStorage, cookies, unsupported packages, secrets or unapproved external backends. Write real, custom, finished work; never lorem ipsum, placeholders, fake testimonials or statistics. Include a lead form <form data-jd-form data-success=...> for public contact leads. Pass 2 to 5 plain-language notes explaining the files and how to change them to the owner. Never write code in chat. To update, pass site_id and only the files you add or change; files left out stay as they are. Only after the first core call add extra pages/files with site_id. Pass notes again only when the notes change.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager","staff","finance","hr","contractor","viewer"],
@@ -900,7 +902,7 @@ const tools: ToolSpec[] = [
       properties: {
         site_id: { type: "string", description: "Existing website project id to update. Leave out to create a new project." },
         title: { type: "string", minLength: 2, maxLength: 120, description: "The website or business name." },
-        files: { type: "array", minItems: 1, maxItems: 12, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 90 }, content: { type: "string", maxLength: 90000 } }, required: ["path", "content"], additionalProperties: false } },
+        files: { type: "array", minItems: 1, maxItems: 128, items: { type: "object", properties: { path: { type: "string", minLength: 1, maxLength: 90 }, content: { type: "string", maxLength: 120000 } }, required: ["path", "content"], additionalProperties: false }, description: "At most 128 text files and 1,000,000 characters total." },
         notes: { type: "array", maxItems: 8, items: { type: "object", properties: { title: { type: "string", maxLength: 100 }, body: { type: "string", maxLength: 2500 } }, required: ["title", "body"], additionalProperties: false }, description: "Short plain-language notes explaining the codebase to its owner: what each file does, how the parts fit and how to change common things." },
       },
       required: ["title", "files"],
@@ -912,7 +914,7 @@ const tools: ToolSpec[] = [
       const placeholderErr = rejectPlaceholderContent(checked.files);
       if (placeholderErr) throw new Error(placeholderErr.error);
       const indexForQuality = checked.files.find((f: any) => String(f.path).toLowerCase() === "index.html");
-      if (indexForQuality) {
+      if (indexForQuality && !isReactViteProject(checked.files)) {
         const quality = checkSiteHtmlQuality(String(indexForQuality.content || ""));
         if (!quality.ok && claimSiteQualityRetry(ctx, "create_site_project")) {
           throw new Error(siteQualityRetryMessage(quality.failed));
@@ -968,7 +970,7 @@ const tools: ToolSpec[] = [
   },
   {
     name: "publish_site_project",
-    description: "Publish a saved website project to the public web address https://james-denning.com.ng/sites/<slug>. Only call this when the user asks to publish, deploy or go live with their website. Contact forms on the published site save messages to JD Cloud.",
+    description: "Publish a saved website project to the public web address https://james-denning.com.ng/sites/<slug>. Only call this when the user asks to publish, deploy or go live with their website. React/Vite is built to static output; supported Node apps require the configured isolated Linux runtime and wildcard domain. Contact forms on the published site save messages to JD Cloud.",
     risk: "low",
     strict: false,
     roles: ["owner","admin","manager"],
@@ -983,20 +985,124 @@ const tools: ToolSpec[] = [
     execute: async (args, ctx) => {
       const id = typeof args.site_id === "string" && /^[0-9a-f-]{36}$/i.test(args.site_id) ? args.site_id : "";
       if (!id) throw new Error("Say which website project to publish.");
-      const { data: site } = await ctx.admin.from("jd_sites").select("id,title,slug,files,status").eq("id", id).eq("school_id", ctx.schoolId).maybeSingle();
+      const { data: site } = await ctx.admin.from("jd_sites").select("id,title,slug,school_id,business_id,files,status,runtime_url,runtime_profile,compiled_html,compiled_pages,app_config,published_at,updated_at").eq("id", id).eq("school_id", ctx.schoolId).maybeSingle();
       if (!site) throw new Error("That website project was not found in this workspace");
       const appCheck = appConfigFromFiles(site.files);
       if (appCheck.error) throw new Error(appCheck.error);
       const publishPlaceholderErr = rejectPlaceholderContent(site.files);
       if (publishPlaceholderErr) throw new Error(publishPlaceholderErr.error);
+      const profile = detectSiteProjectProfile(site.files);
+      if (!profile && site.files.some((file: any) => String(file?.path || "").toLowerCase() === "package.json")) {
+        throw new Error("This codebase does not match a supported runnable profile. Use the pinned React/Vite, Next.js, Nuxt, SvelteKit or Express profile.");
+      }
       const supabaseUrl = Deno.env.get("SUPABASE_URL");
-      const compiled = compileSitePages(site.files, { endpoint: `${supabaseUrl}/functions/v1/jd-site`, slug: site.slug });
+      const workerOptions = {
+        workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+        workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+      };
+      if (profile && profile !== "react-vite") {
+        if (appCheck.config) {
+          const ensured = await ensureSiteAppTables(ctx.admin, {
+            schoolId: ctx.schoolId, siteId: site.id, slug: site.slug, title: site.title, businessId: site.business_id || null, config: appCheck.config,
+          });
+          if (ensured.error) throw new Error(ensured.error);
+        }
+        const prepared = await requestNodeSiteRuntime(site.files, {
+          action: "prepare",
+          siteId: String(site.id),
+          slug: String(site.slug),
+          appConfig: appCheck.config,
+          endpoint: `${supabaseUrl}/functions/v1/jd-site`,
+          ...workerOptions,
+        });
+        if (!prepared.ok) throw new Error(prepared.error);
+        let runtimeUrl: string | null = null;
+        try {
+          const runtime = new URL(prepared.runtimeUrl);
+          const base = new URL(Deno.env.get("JD_SITE_RUNTIME_PUBLIC_BASE_URL") || "");
+          const local = ["localhost", "127.0.0.1", "::1"].includes(base.hostname);
+          const suffix = `.${base.hostname.toLowerCase()}`;
+          const label = runtime.hostname.toLowerCase().endsWith(suffix) ? runtime.hostname.slice(0, -suffix.length) : "";
+          if (runtime.protocol === base.protocol && runtime.port === base.port
+            && (runtime.protocol === "https:" || (local && runtime.protocol === "http:"))
+            && !runtime.username && !runtime.password && !runtime.search && !runtime.hash
+            && ["", "/"].includes(runtime.pathname)
+            && /^(?:p-[0-9a-f]{32}|[a-z0-9][a-z0-9-]{1,60})$/i.test(label)) {
+            runtimeUrl = runtime.href.replace(/\/$/, "");
+          }
+        } catch { runtimeUrl = null; }
+        if (!runtimeUrl || !prepared.runtimeId) {
+          await abortNodeSiteRuntime({ runtimeId: prepared.runtimeId }, workerOptions);
+          throw new Error("The runtime worker did not return a valid deployment.");
+        }
+        const now = new Date().toISOString();
+        const { error } = await ctx.admin.from("jd_sites").update({
+          compiled_html: null,
+          compiled_pages: {},
+          app_config: appCheck.config,
+          runtime_url: runtimeUrl,
+          runtime_profile: profile,
+          status: "published",
+          published_at: now,
+          updated_at: now,
+        }).eq("id", id).eq("school_id", ctx.schoolId);
+        if (error) {
+          await abortNodeSiteRuntime({ runtimeId: prepared.runtimeId }, workerOptions);
+          throw new Error("Could not save the Node application publication.");
+        }
+        const activated = await activateNodeSiteRuntime(
+          { runtimeId: prepared.runtimeId, siteId: String(site.id), slug: String(site.slug) },
+          workerOptions,
+        );
+        if (!activated.ok) {
+          const { error: rollbackError } = await ctx.admin.from("jd_sites").update({
+            compiled_html: site.compiled_html,
+            compiled_pages: site.compiled_pages || {},
+            app_config: site.app_config,
+            runtime_url: site.runtime_url,
+            runtime_profile: site.runtime_profile,
+            status: site.status,
+            published_at: site.published_at,
+            updated_at: site.updated_at,
+          }).eq("id", id).eq("school_id", ctx.schoolId);
+          await abortNodeSiteRuntime({ runtimeId: prepared.runtimeId }, workerOptions);
+          if (rollbackError) throw new Error("Runtime activation failed and the published site could not be restored. Contact support.");
+          throw new Error("The Node application was built but could not be activated.");
+        }
+        return { published: true, type: "site_published", id: String(site.id), title: site.title, slug: site.slug, url: `https://james-denning.com.ng/sites/${site.slug}`, runtime_profile: profile, build_status: "passed", forms_saved_to: "JD Cloud" };
+      }
+      let filesToCompile = site.files;
+      let buildPassed = false;
+      if (isReactViteProject(site.files)) {
+        const built = await requestReactSiteBuild(site.files, {
+          workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+          workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+        });
+        if (!built.ok) throw new Error(built.error);
+        filesToCompile = [
+          { path: "index.html", content: built.html },
+          ...site.files.filter((file: any) => String(file?.path || "").toLowerCase() === "app.json"),
+        ];
+        buildPassed = true;
+      }
+      const compiled = compileSitePages(filesToCompile, { endpoint: `${supabaseUrl}/functions/v1/jd-site`, slug: site.slug });
       const html = compiled.pages["index.html"] || Object.values(compiled.pages)[0] || "";
       if (!html) throw new Error("The website project has no index.html page");
+      if (compiled.app) {
+        const ensured = await ensureSiteAppTables(ctx.admin, {
+          schoolId: ctx.schoolId, siteId: site.id, slug: site.slug, title: site.title, businessId: site.business_id || null, config: compiled.app,
+        });
+        if (ensured.error) throw new Error(ensured.error);
+      }
       const now = new Date().toISOString();
-      const { error } = await ctx.admin.from("jd_sites").update({ compiled_html: html, compiled_pages: compiled.pages, app_config: compiled.app, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", ctx.schoolId);
+      const { error } = await ctx.admin.from("jd_sites").update({ compiled_html: html, compiled_pages: compiled.pages, app_config: compiled.app, runtime_url: null, runtime_profile: null, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", ctx.schoolId);
       if (error) throw new Error("Could not publish the website");
-      return { published: true, type: "site_published", id: String(site.id), title: site.title, slug: site.slug, url: `https://james-denning.com.ng/sites/${site.slug}`, forms_saved_to: "JD Cloud" };
+      let cleanupWarning: string | undefined;
+      if (site.runtime_url) {
+        const deactivated = await deactivateNodeSiteRuntime({ siteId: String(site.id), slug: String(site.slug) }, workerOptions);
+        if (!deactivated.ok || deactivated.deactivated !== true) cleanupWarning = "The published static site is live, but its previous Node runtime may need cleanup.";
+      }
+      return { published: true, type: "site_published", id: String(site.id), title: site.title, slug: site.slug, url: `https://james-denning.com.ng/sites/${site.slug}`, forms_saved_to: "JD Cloud", ...(buildPassed ? { build_status: "passed" } : {}), ...(cleanupWarning ? { warning: cleanupWarning } : {}) };
     },
   },
   {
@@ -3357,7 +3463,7 @@ export async function runAgent(input: {
     "When using JD Connect, discover available tools first. Read-only tools may execute immediately. Any write-capable connector tool creates a pending approval; explain that nothing was sent or changed until an authorised manager approves it.",
     "The authenticated workspace and permissions are fixed by the server. Never ask the user to supply a workspace ID.",
     "Use authorised read tools for relevant checks. The explicitly registered task, business-memory and review-request tools may persist their described internal records when requested or appropriate to the confirmed task; do not imply all such records need a draft approval. Create private document drafts only when the user explicitly asks for a file. Never send or publish those files, or make unrelated record changes.",
-    "For long answers, be complete and structured. If the response hits the output-token limit, continue from the exact stopping point without repeating content. For document, spreadsheet and presentation requests, create files in stages: first agree the file list in your response, then call create_business_document_draft for exactly one file per round, review each saved result before creating the next, and keep names consistent. Never claim a file was saved until the document tool confirms it. For DOCX, provide Markdown content; for XLSX use JSON {sheets:[{name,rows:[[cell,...]]}]}; for PPTX use JSON {slides:[{title,bullets:[...]}]}. Keep spreadsheet cells to strings, numbers or booleans. When a saved draft includes a download_url, put the bare HTTPS URL on its own line so the chat can make it clickable. When drafting an email, produce a polished subject line and complete message; never claim it was sent. (Website, web app and store projects follow the separate WEBSITE, APP & STORE BUILD MANUAL below, which requires index.html, styles.css and app.js together in the first create_site_project call.)",
+    "For long answers, be complete and structured. If the response hits the output-token limit, continue from the exact stopping point without repeating content. For document, spreadsheet and presentation requests, create files in stages: first agree the file list in your response, then call create_business_document_draft for exactly one file per round, review each saved result before creating the next, and keep names consistent. Never claim a file was saved until the document tool confirms it. For DOCX, provide Markdown content; for XLSX use JSON {sheets:[{name,rows:[[cell,...]]}]}; for PPTX use JSON {slides:[{title,bullets:[...]}]}. Keep spreadsheet cells to strings, numbers or booleans. When a saved draft includes a download_url, put the bare HTTPS URL on its own line so the chat can make it clickable. When drafting an email, produce a polished subject line and complete message; never claim it was sent. (Website, web app and store projects follow the separate WEBSITE, APP & STORE BUILD MANUAL below, which selects static HTML for content-first pages and the supported React/Vite project files for interactive apps.)",
     "Talk like a sharp, warm assistant, not a form. Match the user's language, tone and level of formality; understand slang, typos and short informal messages charitably (for example 'so hyd boi' or 'how far' are greetings). For greetings, thanks or small talk, reply in 1 to 3 friendly sentences that show you know this workspace, then give the next steps list; do not call tools for a greeting. Do not write a bullet list of options in the body of a greeting or small-talk reply.",
     "End every reply with a short section titled **Recommended next steps** with 2 or 3 bullet points. Write each bullet in the user's own voice as a short thing they could ask you next, 3 to 9 words, no quotes (for example: Draft a hiring role for my first team member; Set up a JD Cloud table for customers; Create tasks for my launch checklist). Base them on the conversation and only offer actions you can do with the tools you can call now. The section is the only list of next steps: do not repeat the same suggestions as bullets in the body above it. Skip the section only for a bare 'ok' or 'thanks' or a short clarifying question.",
     ...(hasBusiness ? [] : [
@@ -3378,9 +3484,9 @@ export async function runAgent(input: {
     try {
       const { data: latestSite } = await input.context.admin.from("jd_sites").select("id,title,slug,files").eq("school_id", input.context.schoolId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
       if (latestSite && Array.isArray(latestSite.files) && latestSite.files.length) {
-        const files = latestSite.files.map((f: any) => ({ path: String(f?.path || ""), content: String(f?.content || "").slice(0, 90000) }));
+        const files = latestSite.files.map((f: any) => ({ path: String(f?.path || ""), content: String(f?.content || "").slice(0, 120000) }));
         const total = files.reduce((n: number, f: any) => n + f.content.length, 0);
-        if (total <= 170000) editorContext += `\n\n[JD WEBSITE PROJECT]\nsite_id: ${latestSite.id}\ntitle: ${latestSite.title}\nslug: ${latestSite.slug}\nfiles: ${JSON.stringify(files)}\n[/JD WEBSITE PROJECT]\n\nTo change this website, call create_site_project with site_id "${latestSite.id}", the same title, and only the files you add or change. Files you leave out stay as they are. For a large website, create it in more than one call: first index.html, styles.css and app.js, then extra pages with site_id.`;
+        if (total <= 170000) editorContext += `\n\n[JD WEBSITE PROJECT]\nsite_id: ${latestSite.id}\ntitle: ${latestSite.title}\nslug: ${latestSite.slug}\nfiles: ${JSON.stringify(files)}\n[/JD WEBSITE PROJECT]\n\nTo change this project, call create_site_project with site_id "${latestSite.id}", the same title, and only the files you add or change. Files you leave out stay as they are. For a static site, shared styles.css and app.js remain available. For a React app, preserve the existing React/Vite structure and only add or update the requested files.`;
       }
     } catch { /* website project context is optional */ }
   }

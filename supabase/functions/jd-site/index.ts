@@ -9,6 +9,11 @@ import {
   appAccessAllowed, appCanCreate, appConfigFromFiles, appTableAccess, cleanAppRow,
   cleanSiteFiles, cleanSiteNotes, compileSitePages, ensureSiteAppTables, siteSlugBase, validateAppRow,
 } from "../_shared/jd-sites.mjs";
+import {
+  abortNodeSiteRuntime, activateNodeSiteRuntime, isReactViteProject,
+  deactivateNodeSiteRuntime, requestNodeSiteRuntime, requestReactSiteBuild,
+} from "../_shared/jd-site-build.mjs";
+import { detectSiteProjectProfile } from "../_shared/jd-site-build-contract.mjs";
 import { hasModelControlTokens } from "../_shared/jd-model-text.mjs";
 import {
   createAppSessionToken, hashAppPassword, hashAppSessionToken, normaliseAppEmail, verifyAppPassword,
@@ -55,9 +60,25 @@ const siteUrl = (slug: string) => `https://james-denning.com.ng/sites/${slug}`;
 const shape = (row: any) => ({
   id: String(row.id), title: String(row.title || "My Website"), slug: String(row.slug),
   files: Array.isArray(row.files) ? row.files : [], notes: Array.isArray(row.notes) ? row.notes : [], status: String(row.status || "draft"),
+  runtimeUrl: typeof row.runtime_url === "string" ? row.runtime_url : null,
   url: row.status === "published" ? siteUrl(String(row.slug)) : null,
   updatedAt: row.updated_at || null,
 });
+function validRuntimeUrl(value: unknown) {
+  try {
+    const runtime = new URL(String(value || ""));
+    const base = new URL(Deno.env.get("JD_SITE_RUNTIME_PUBLIC_BASE_URL") || "");
+    const local = ["localhost", "127.0.0.1", "::1"].includes(base.hostname);
+    if (runtime.protocol !== base.protocol || runtime.port !== base.port || (runtime.protocol !== "https:" && !(local && runtime.protocol === "http:")) || runtime.username || runtime.password || runtime.search || runtime.hash || !["", "/"].includes(runtime.pathname)) return null;
+    const suffix = `.${base.hostname.toLowerCase()}`;
+    if (!runtime.hostname.toLowerCase().endsWith(suffix)) return null;
+    const label = runtime.hostname.slice(0, -suffix.length);
+    if (!/^(?:p-[0-9a-f]{32}|[a-z0-9][a-z0-9-]{1,60})$/i.test(label)) return null;
+    return runtime.href.replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
 const appUserShape = (user: any) => ({
   id: String(user.id), email: String(user.email || ""), name: String(user.name || ""), role: String(user.role || "customer"),
 });
@@ -99,9 +120,14 @@ Deno.serve(async (req: Request) => {
     if (!SLUG_RE.test(slug)) return json({ ok: false, error: "not_found" }, 404);
     const pageReq = clean(b.page, 90);
     const safePage = /^[A-Za-z0-9._/-]+\.html?$/i.test(pageReq) ? pageReq : "index.html";
-    const { data: site, error } = await admin.from("jd_sites").select("title,compiled_html,compiled_pages,status").eq("slug", slug).eq("status", "published").maybeSingle();
+    const { data: site, error } = await admin.from("jd_sites").select("title,compiled_html,compiled_pages,status,runtime_url").eq("slug", slug).eq("status", "published").maybeSingle();
     if (error) return json({ ok: false, error: "lookup_failed" }, 500);
     if (!site) return json({ ok: false, error: "not_found" }, 404);
+    if (site.runtime_url) {
+      const runtimeUrl = validRuntimeUrl(site.runtime_url);
+      if (!runtimeUrl) return json({ ok: false, error: "runtime_unavailable" }, 503);
+      return json({ ok: true, site: { title: site.title, html: "", runtimeUrl } });
+    }
     let html = "";
     if (site.compiled_pages && typeof site.compiled_pages === "object") html = String(site.compiled_pages[safePage] || "");
     if (!html && typeof site.compiled_html === "string" && (safePage === "index.html" || safePage === "index.htm")) html = site.compiled_html;
@@ -374,7 +400,7 @@ Deno.serve(async (req: Request) => {
 
   if (action === "get") {
     const id = clean(b.id, 60);
-    let query = admin.from("jd_sites").select("id,title,slug,files,notes,status,published_at,updated_at").eq("school_id", who.schoolId);
+    let query = admin.from("jd_sites").select("id,title,slug,files,notes,status,runtime_url,runtime_profile,published_at,updated_at").eq("school_id", who.schoolId);
     query = UUID.test(id) ? query.eq("id", id) : query.order("updated_at", { ascending: false });
     const { data: site, error } = await query.limit(1).maybeSingle();
     if (error) return json({ ok: false, error: "Could not load the website" }, 500);
@@ -395,9 +421,9 @@ Deno.serve(async (req: Request) => {
     const id = clean(b.id, 60);
     const now = new Date().toISOString();
     if (UUID.test(id)) {
-      const { data: existing } = await admin.from("jd_sites").select("id,slug,status").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
+      const { data: existing } = await admin.from("jd_sites").select("id,slug,status,runtime_url,runtime_profile").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
       if (!existing) return json({ ok: false, error: "Website not found" }, 404);
-      const { data: saved, error } = await admin.from("jd_sites").update({ title, files: checked.files, ...(b.notes !== undefined ? { notes } : {}), updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,published_at,updated_at").single();
+      const { data: saved, error } = await admin.from("jd_sites").update({ title, files: checked.files, ...(b.notes !== undefined ? { notes } : {}), updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,runtime_url,runtime_profile,published_at,updated_at").single();
       if (error || !saved) return json({ ok: false, error: "Could not save the website" }, 500);
       return json({ ok: true, site: shape(saved) });
     }
@@ -411,20 +437,144 @@ Deno.serve(async (req: Request) => {
       if (!clash) break;
       slug = `${base}-${n}`;
     }
-    const { data: created, error } = await admin.from("jd_sites").insert({ school_id: who.schoolId, business_id: businessId, title, slug, files: checked.files, notes, status: "draft", created_by: who.id, updated_at: now }).select("id,title,slug,files,notes,status,published_at,updated_at").single();
+    const { data: created, error } = await admin.from("jd_sites").insert({ school_id: who.schoolId, business_id: businessId, title, slug, files: checked.files, notes, status: "draft", created_by: who.id, updated_at: now }).select("id,title,slug,files,notes,status,runtime_url,runtime_profile,published_at,updated_at").single();
     if (error || !created) return json({ ok: false, error: "Could not save the website" }, 500);
     return json({ ok: true, site: shape(created) });
+  }
+
+  if (action === "build") {
+    if (!WRITE_ROLES.includes(who.role)) return json({ ok: false, error: "You do not have permission to build this website." }, 403);
+    const id = clean(b.id, 60);
+    if (!UUID.test(id)) return json({ ok: false, error: "Save the project before building it." }, 400);
+    const { data: site } = await admin.from("jd_sites").select("id,slug,files").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
+    if (!site) return json({ ok: false, error: "Website not found" }, 404);
+    const profile = detectSiteProjectProfile(site.files);
+    if (profile === "react-vite") {
+      const built = await requestReactSiteBuild(site.files, {
+        workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+        workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+      });
+      if (!built.ok && built.kind === "build_failed") {
+        return json({ ok: true, build: { status: "failed", error: built.error, logs: built.logs } });
+      }
+      if (!built.ok) return json({ ok: false, error: built.error }, built.kind === "invalid" ? 400 : 503);
+      return json({ ok: true, build: { status: "completed", html: built.html, logs: built.logs, profile } });
+    }
+    const appCheck = appConfigFromFiles(site.files);
+    if (appCheck.error) return json({ ok: false, error: appCheck.error }, 400);
+    const built = await requestNodeSiteRuntime(site.files, {
+      action: "preview",
+      appConfig: appCheck.config,
+      endpoint: `${url}/functions/v1/jd-site`,
+      workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+      workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+    });
+    if (!built.ok && built.kind === "build_failed") {
+      return json({ ok: true, build: { status: "failed", error: built.error, logs: built.logs } });
+    }
+    if (!built.ok) return json({ ok: false, error: built.error }, built.kind === "invalid" ? 400 : 503);
+    const previewUrl = validRuntimeUrl(built.runtimeUrl);
+    if (!previewUrl) return json({ ok: false, error: "The preview runtime returned an invalid URL." }, 503);
+    return json({ ok: true, build: { status: "completed", runtimeUrl: previewUrl, logs: built.logs, profile: built.profile } });
   }
 
   if (action === "publish") {
     if (!PUBLISH_ROLES.includes(who.role)) return json({ ok: false, error: "Ask an owner or manager to publish the website." }, 403);
     const id = clean(b.id, 60);
     if (!UUID.test(id)) return json({ ok: false, error: "Save the website first." }, 400);
-    const { data: site } = await admin.from("jd_sites").select("id,title,slug,school_id,business_id,files,notes,status").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
+    const { data: site } = await admin.from("jd_sites").select("id,title,slug,school_id,business_id,files,notes,status,runtime_url,runtime_profile,compiled_html,compiled_pages,app_config,published_at,updated_at").eq("id", id).eq("school_id", who.schoolId).maybeSingle();
     if (!site) return json({ ok: false, error: "Website not found" }, 404);
     const appCheck = appConfigFromFiles(site.files);
     if (appCheck.error) return json({ ok: false, error: appCheck.error }, 400);
-    const compiled = compileSitePages(site.files, { endpoint: `${url}/functions/v1/jd-site`, slug: site.slug });
+    const profile = detectSiteProjectProfile(site.files);
+    if (!profile && site.files.some((file: any) => String(file?.path || "").toLowerCase() === "package.json")) {
+      return json({ ok: false, error: "This codebase does not match a supported runnable profile." }, 400);
+    }
+    if (profile && profile !== "react-vite") {
+      if (appCheck.config) {
+        const ensured = await ensureSiteAppTables(admin, {
+          schoolId: who.schoolId, siteId: site.id, slug: site.slug, title: site.title, businessId: site.business_id || null, config: appCheck.config,
+        });
+        if (ensured.error) return json({ ok: false, error: ensured.error }, 500);
+      }
+      const prepared = await requestNodeSiteRuntime(site.files, {
+        action: "prepare",
+        siteId: String(site.id),
+        slug: String(site.slug),
+        appConfig: appCheck.config,
+        endpoint: `${url}/functions/v1/jd-site`,
+        workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+        workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+      });
+      if (!prepared.ok) {
+        return json({ ok: false, error: prepared.error, ...(prepared.kind === "build_failed" ? { logs: prepared.logs } : {}) }, prepared.kind === "build_failed" ? 422 : prepared.kind === "invalid" ? 400 : 503);
+      }
+      const runtimeUrl = validRuntimeUrl(prepared.runtimeUrl);
+      if (!runtimeUrl || !prepared.runtimeId) {
+        await abortNodeSiteRuntime({ runtimeId: prepared.runtimeId }, {
+          workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+          workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+        });
+        return json({ ok: false, error: "The runtime worker did not return a valid deployment." }, 503);
+      }
+      const now = new Date().toISOString();
+      const { data: updated, error } = await admin.from("jd_sites").update({
+        compiled_html: null,
+        compiled_pages: {},
+        app_config: appCheck.config,
+        runtime_url: runtimeUrl,
+        runtime_profile: profile,
+        status: "published",
+        published_at: now,
+        updated_at: now,
+      }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,runtime_url,runtime_profile,published_at,updated_at").single();
+      if (error || !updated) {
+        await abortNodeSiteRuntime({ runtimeId: prepared.runtimeId }, {
+          workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+          workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+        });
+        return json({ ok: false, error: "Could not publish the Node application." }, 500);
+      }
+      const workerOptions = {
+        workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+        workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+      };
+      const activated = await activateNodeSiteRuntime(
+        { runtimeId: prepared.runtimeId, siteId: String(site.id), slug: String(site.slug) },
+        workerOptions,
+      );
+      if (!activated.ok) {
+        const { error: rollbackError } = await admin.from("jd_sites").update({
+          compiled_html: site.compiled_html,
+          compiled_pages: site.compiled_pages || {},
+          app_config: site.app_config,
+          runtime_url: site.runtime_url,
+          runtime_profile: site.runtime_profile,
+          status: site.status,
+          published_at: site.published_at,
+          updated_at: site.updated_at,
+        }).eq("id", id).eq("school_id", who.schoolId);
+        await abortNodeSiteRuntime({ runtimeId: prepared.runtimeId }, workerOptions);
+        if (rollbackError) return json({ ok: false, error: "Runtime activation failed and the published site could not be restored. Contact support." }, 500);
+        return json({ ok: false, error: "The Node application was built but could not be activated." }, 503);
+      }
+      return json({ ok: true, site: shape(updated) });
+    }
+    let filesToCompile = site.files;
+    if (isReactViteProject(site.files)) {
+      const built = await requestReactSiteBuild(site.files, {
+        workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
+        workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
+      });
+      if (!built.ok) {
+        return json({ ok: false, error: built.error, ...(built.kind === "build_failed" ? { logs: built.logs } : {}) }, built.kind === "build_failed" ? 422 : built.kind === "invalid" ? 400 : 503);
+      }
+      filesToCompile = [
+        { path: "index.html", content: built.html },
+        ...site.files.filter((file: any) => String(file?.path || "").toLowerCase() === "app.json"),
+      ];
+    }
+    const compiled = compileSitePages(filesToCompile, { endpoint: `${url}/functions/v1/jd-site`, slug: site.slug });
     const html = compiled.pages["index.html"] || Object.values(compiled.pages)[0] || "";
     if (!html) return json({ ok: false, error: "Add an index.html page before publishing." }, 400);
     if (compiled.app) {
@@ -434,9 +584,17 @@ Deno.serve(async (req: Request) => {
       if (ensured.error) return json({ ok: false, error: ensured.error }, 500);
     }
     const now = new Date().toISOString();
-    const { data: updated, error } = await admin.from("jd_sites").update({ compiled_html: html, compiled_pages: compiled.pages, app_config: compiled.app, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,published_at,updated_at").single();
+    const { data: updated, error } = await admin.from("jd_sites").update({ compiled_html: html, compiled_pages: compiled.pages, app_config: compiled.app, runtime_url: null, runtime_profile: null, status: "published", published_at: now, updated_at: now }).eq("id", id).eq("school_id", who.schoolId).select("id,title,slug,files,notes,status,runtime_url,runtime_profile,published_at,updated_at").single();
     if (error || !updated) return json({ ok: false, error: "Could not publish the website" }, 500);
-    return json({ ok: true, site: shape(updated) });
+    let runtimeCleanupWarning: string | undefined;
+    if (site.runtime_url) {
+      const deactivated = await deactivateNodeSiteRuntime(
+        { siteId: String(site.id), slug: String(site.slug) },
+        { workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"), workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET") },
+      );
+      if (!deactivated.ok) runtimeCleanupWarning = "The published static site is live, but its previous Node runtime may need cleanup.";
+    }
+    return json({ ok: true, site: shape(updated), ...(runtimeCleanupWarning ? { warning: runtimeCleanupWarning } : {}) });
   }
 
   return json({ ok: false, error: "Unsupported action" }, 400);

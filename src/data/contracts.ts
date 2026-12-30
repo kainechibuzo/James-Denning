@@ -20,7 +20,7 @@ export const OPS = {
   convRename: a("conversation.update", true, "jd-admin"), convArchive: a("conversation.update", true, "jd-admin"), convDelete: a("conversation.update", true, "jd-admin"),
   proposalApprove: b("agent.proposal.approve", true), proposalDecline: b("agent.proposal.decline", true),
   // JD website projects (jd-site)
-  siteGet: a("get", false, "jd-site"), siteSave: a("save", true, "jd-site"), sitePublish: a("publish", true, "jd-site"), sitePublic: a("public", false, "jd-site"),
+  siteGet: a("get", false, "jd-site"), siteSave: a("save", true, "jd-site"), siteBuild: a("build", true, "jd-site"), sitePublish: a("publish", true, "jd-site"), sitePublic: a("public", false, "jd-site"),
   // Team room (jd-team): invites, chat, memos, own agent key
   teamGet: a("get", false, "jd-team"), teamMessage: a("message", true, "jd-team"),
   teamMemoSave: a("memoSave", true, "jd-team"), teamMemoDelete: a("memoDelete", true, "jd-team"),
