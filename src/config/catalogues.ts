@@ -19,14 +19,12 @@ export const CADENCES = [
 ] as const;
 
 export const PLANS = [
-  { key: "builder_1m", price: 9900, months: 1, rounds: 20 },
-  { key: "builder_2m", price: 18900, months: 2, rounds: 40 },
-  { key: "builder_3m", price: 27900, months: 3, rounds: 60 },
-  { key: "builder_12m", price: 99900, months: 12, rounds: 240 },
+  { key: "starter", price: 9000, months: 1, rounds: 10, recommended: false },
+  { key: "pro", price: 20000, months: 1, rounds: 25, recommended: true },
 ];
 export const PACKS = [
+  { key: "work_5", price: 1500, rounds: 5 },
   { key: "work_10", price: 2500, rounds: 10 },
-  { key: "work_40", price: 9000, rounds: 40 },
 ];
 export const CLOUD_PLANS = [
   { key: "free", name: "Free", tables: 5, rows: 1000 },

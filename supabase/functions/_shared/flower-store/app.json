@@ -1,0 +1,25 @@
+{
+  "title": "Bloom & Blossom",
+  "auth": { "enabled": true, "minPasswordLength": 8 },
+  "tables": [
+    {
+      "key": "products",
+      "name": "Products",
+      "columns": ["name", "price", "description", "category", "image", "status"],
+      "required": ["name", "price"],
+      "unique": [["name"]],
+      "statuses": ["active", "hidden"],
+      "defaultStatus": "active",
+      "access": { "read": "public", "create": "admin", "update": "admin", "delete": "admin" }
+    },
+    {
+      "key": "orders",
+      "name": "Store Orders",
+      "columns": ["product_id", "product_name", "quantity", "unit_price", "total", "customer", "customer_email", "phone", "address", "notes", "status"],
+      "required": ["product_name", "quantity", "customer", "total"],
+      "statuses": ["pending", "paid", "shipped", "cancelled"],
+      "defaultStatus": "pending",
+      "access": { "create": "auth", "read": "owner", "update": "admin", "delete": "admin" }
+    }
+  ]
+}

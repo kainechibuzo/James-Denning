@@ -50,6 +50,12 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
     const timer = setInterval(() => setSeconds((value) => value + 1), 1000);
     return () => clearInterval(timer);
   }, [active]);
+
+  // Detect if this is a website/build task
+  const isBuildTask = activity.some((line) =>
+    /build|website|company|business|launch|store/i.test(line)
+  );
+
   return (
     <div className="jd-job-card" data-kind={kind} data-job={jobId} role="status" aria-label={active ? "JD is thinking" : `JD: ${humanise(job.status)}`}>
       {active && <span className="jd-job-progress" aria-hidden="true" />}
@@ -78,7 +84,11 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-muted">Reading your request and planning the answer…</p>
+            <p className="text-xs text-muted">
+              {isBuildTask
+                ? "We are currently working on your site. Please exercise patience."
+                : "Reading your request and planning the answer…"}
+            </p>
           )}
         </div>
       )}
@@ -397,7 +407,11 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                 {streaming ? (
                   <>
                     {partial && <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{hideRawHtml(partial)}</div>}
-                    <p className="text-xs text-muted">JD is still writing…</p>
+                    <p className="text-xs text-muted">
+                      {liveJob?.activity?.some((line: string) => /build|website|company|business|launch|store/i.test(line))
+                        ? "We are currently working on your site. Please exercise patience."
+                        : "JD is still writing…"}
+                    </p>
                   </>
                 ) : (
                   <>
@@ -454,7 +468,11 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                       <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
                     </header>
                     <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{hideRawHtml(partial)}</div>
-                    <p className="text-xs text-muted">JD is still writing…</p>
+                    <p className="text-xs text-muted">
+                      {j.activity?.some((line: string) => /build|website|company|business|launch|store/i.test(line))
+                        ? "We are currently working on your site. Please exercise patience."
+                        : "JD is still writing…"}
+                    </p>
                   </article>
                 );
                 return (

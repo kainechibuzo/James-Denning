@@ -5,6 +5,44 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// ── Resend sender ─────────────────────────────────────────────────────────────
+async function sendViaResend(
+  recipients: string[],
+  subject: string,
+  html: string,
+  apiKey: string,
+  fromEmail: string,
+  fromName: string,
+  attachments: Attachment[] = [],
+): Promise<{ ok: boolean; error?: string }> {
+  const payload: Record<string, unknown> = {
+    from: `${fromName} <${fromEmail}>`,
+    to: recipients,
+    subject,
+    html,
+  };
+  if (attachments.length) {
+    payload.attachments = attachments.map((a) => ({
+      filename: a.name,
+      content: a.content,
+    }));
+  }
+  const resp = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) {
+    let errText = "";
+    try { errText = await resp.text(); } catch { /* ignore */ }
+    return { ok: false, error: `Resend ${resp.status}: ${errText}` };
+  }
+  return { ok: true };
+}
+
 // ── ZeptoMail sender ──────────────────────────────────────────────────────────
 type Attachment = { name: string; content: string; mimeType?: string };
 
@@ -161,20 +199,24 @@ Deno.serve(async (req) => {
       );
     }
 
-    // ── Provider selection: ZeptoMail takes priority if key is configured ──
+    // ── Provider selection: Resend takes priority if key is configured ──
+    const resendKey = Deno.env.get("RESEND_API_KEY");
+    const resendFrom = Deno.env.get("RESEND_FROM_EMAIL") || Deno.env.get("ZEPTO_FROM_EMAIL") || Deno.env.get("SES_FROM_EMAIL") || "team@james-denning.com.ng";
+    const resendName = Deno.env.get("RESEND_FROM_NAME") || "JAMES-DENNING";
+
     const zetpKey  = Deno.env.get("ZEPTO_API_KEY");
     // The sender identity is platform configuration only. Callers must never choose it.
-    const zetpFrom = Deno.env.get("ZEPTO_FROM_EMAIL") || Deno.env.get("SES_FROM_EMAIL") || "";
+    const zetpFrom = Deno.env.get("ZEPTO_FROM_EMAIL") || Deno.env.get("SES_FROM_EMAIL") || resendFrom;
     const zetpName = Deno.env.get("ZEPTO_FROM_NAME") || "JAMES-DENNING";
 
     const awsKey    = Deno.env.get("AWS_ACCESS_KEY_ID");
     const awsSecret = Deno.env.get("AWS_SECRET_ACCESS_KEY");
     const awsRegion = Deno.env.get("AWS_REGION") || "eu-north-1";
-    const sesFrom   = Deno.env.get("SES_FROM_EMAIL") || "";
+    const sesFrom   = Deno.env.get("SES_FROM_EMAIL") || resendFrom;
     const replyTo   = Deno.env.get("EMAIL_REPLY_TO") || "";
-    if (!zetpFrom && !sesFrom) {
+    if (!resendFrom && !zetpFrom && !sesFrom) {
       return new Response(
-        JSON.stringify({ error: "Email sender is not configured. Set ZEPTO_FROM_EMAIL or SES_FROM_EMAIL in Supabase secrets." }),
+        JSON.stringify({ error: "Email sender is not configured. Set RESEND_FROM_EMAIL, ZEPTO_FROM_EMAIL, or SES_FROM_EMAIL in Supabase secrets." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
@@ -182,8 +224,12 @@ Deno.serve(async (req) => {
     let result: { ok: boolean; error?: string };
     let provider: string;
 
-    if (zetpKey) {
-      // ZeptoMail — no sandbox restrictions, works immediately
+    if (resendKey) {
+      // Resend — primary provider, no sandbox restrictions
+      provider = "Resend";
+      result = await sendViaResend(recipients, subject, html, resendKey, resendFrom, resendName, attachments || []);
+    } else if (zetpKey) {
+      // ZeptoMail — fallback
       provider = "ZeptoMail";
       result = await sendViaZeptoMail(recipients, subject, html, zetpKey, zetpFrom, zetpName, attachments || []);
     } else if (awsKey && awsSecret) {
@@ -192,7 +238,7 @@ Deno.serve(async (req) => {
       result = await sendViaSES(recipients, subject, html, awsKey, awsSecret, awsRegion, sesFrom, replyTo);
     } else {
       return new Response(
-        JSON.stringify({ error: "No email provider configured. Add ZEPTO_API_KEY or AWS_ACCESS_KEY_ID to Supabase secrets." }),
+        JSON.stringify({ error: "No email provider configured. Add RESEND_API_KEY, ZEPTO_API_KEY, or AWS_ACCESS_KEY_ID to Supabase secrets." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }

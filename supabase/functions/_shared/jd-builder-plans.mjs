@@ -24,10 +24,8 @@ export const BUILDER_MINIMUM_CHARGE_KOBO = 5_000;
 export const BUILDER_PRODUCT_KEY = "builder";
 
 const PLAN_LIST = Object.freeze([
-  Object.freeze({ planKey: "builder_1m", label: "1 month", periodMonths: 1, amountMinor: 990_000 }),
-  Object.freeze({ planKey: "builder_2m", label: "2 months", periodMonths: 2, amountMinor: 1_890_000 }),
-  Object.freeze({ planKey: "builder_3m", label: "3 months", periodMonths: 3, amountMinor: 2_790_000 }),
-  Object.freeze({ planKey: "builder_12m", label: "12 months", periodMonths: 12, amountMinor: 9_990_000 }),
+  Object.freeze({ planKey: "starter", label: "Starter", periodMonths: 1, amountMinor: 900_000 }),
+  Object.freeze({ planKey: "pro", label: "Pro", periodMonths: 1, amountMinor: 2_000_000 }),
 ]);
 
 /**
@@ -35,10 +33,10 @@ const PLAN_LIST = Object.freeze([
  * and a "savings versus paying monthly" figure. It is never a chargeable
  * amount and never overrides a catalogue price.
  */
-export const BUILDER_MONTHLY_BASELINE_MINOR = 990_000;
+export const BUILDER_MONTHLY_BASELINE_MINOR = 900_000;
 
 /** Current catalogue version. Pending checkouts may still carry an earlier approved amount. */
-export const BUILDER_PLAN_PRICE_VERSION = "builder-work-credit-v1";
+export const BUILDER_PLAN_PRICE_VERSION = "builder-simple-v1";
 
 /**
  * Every amount a persisted Builder payment may still settle at. New checkouts
@@ -62,6 +60,13 @@ export const BUILDER_PLAN_PRICE_VERSIONS = Object.freeze([
       builder_2m: 1_890_000,
       builder_3m: 2_790_000,
       builder_12m: 9_990_000,
+    }),
+  }),
+  Object.freeze({
+    version: "builder-simple-v1",
+    amounts: Object.freeze({
+      starter: 900_000,
+      pro: 2_000_000,
     }),
   }),
 ]);
@@ -108,7 +113,7 @@ export const BUILDER_PLANS = Object.freeze(PLAN_LIST.map((plan) => Object.freeze
 })));
 
 /** Default plan shown first in the picker. */
-export const BUILDER_DEFAULT_PLAN_KEY = "builder_3m";
+export const BUILDER_DEFAULT_PLAN_KEY = "starter";
 
 const PLAN_BY_KEY = new Map(BUILDER_PLANS.map((plan) => [plan.planKey, plan]));
 

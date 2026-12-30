@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAction, useApp, useQuery } from "../data/context";
-import { PACKS, PLANS } from "../config/catalogues";
-import { Button, Card, Confirm, Load, Notice, Page, Stat, Status, Table, UncertainBanner, naira, when } from "../ui/kit";
+import { PLANS } from "../config/catalogues";
+import { Button, Card, Confirm, Load, Notice, Page, Status, Table, UncertainBanner, naira, when } from "../ui/kit";
 import { cn } from "../utils/cn";
 
 export function Billing() {
@@ -43,45 +43,70 @@ export function Billing() {
   };
 
   return (
-    <Page eyebrow="Money" title="Billing" intro="Prepaid, fixed-duration plans in naira. One-time purchase, no auto-renewal. The server sets the price." wide>
+    <Page eyebrow="Money" title="Billing" intro="Choose a plan that fits your needs. Monthly, no hidden fees." wide>
       {verify && <Notice tone={verify.state === "error" ? "bad" : "info"}>{verify.text}</Notice>}
       <UncertainBanner show={act.uncertain} onReadBack={async () => { await q.reload(); act.clearUncertain(); }} />
       {act.error && <Notice tone="bad">{act.error}</Notice>}
       {payError && <Notice tone="bad">{payError}</Notice>}
       <Load q={q}>{(d: any) => (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Stat label="Plan" value={d.trialActive ? "Trial" : d.plan ?? "None"} sub={d.trialActive ? `Ends ${when(d.trial.endsAt)}` : <Status value={d.status === "none" ? "not_connected" : d.status} label={d.status === "none" ? "No active plan" : undefined} />} />
-            <Stat label="Work credits" value={d.credits} sub="1 per delivered specialist round" />
-            <Stat label="Rounds delivered" value={usage.data?.rounds ?? "—"} sub={`${cloud.data?.items.length ?? "—"} businesses in workspace`} />
-          </div>
-          {!d.trialStarted && <Notice tone="ok" title="3-day free trial" action={<Button size="sm" variant="dark" onClick={() => setTrial(true)}>Start trial</Button>}>Starts only when you choose. Plans bought during the trial begin when it ends.</Notice>}
+          {!d.trialStarted && <Notice tone="ok" title="3-day free trial" action={<Button size="sm" variant="dark" onClick={() => setTrial(true)}>Start trial</Button>}>Try JD free for 3 days before choosing a plan.</Notice>}
           {d.trialActive && (
             <>
-              <Notice tone="info">You are on the trial until {when(d.trial.endsAt)}. Work-credit top-ups are available now; a plan you buy now starts when the trial ends.</Notice>
+              <Notice tone="info">You are on the trial until {when(d.trial.endsAt)}.</Notice>
               <Button size="sm" variant="danger" onClick={() => setCancelTrial(true)}>Cancel trial</Button>
             </>
           )}
           {d.checkoutAvailable === false && <Notice tone="warn">Checkout is currently unavailable from the server.</Notice>}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+
+          <div className="grid gap-4 md:grid-cols-2 max-w-3xl mx-auto">
             {PLANS.map((p) => (
-              <div key={p.key} className={cn("flex flex-col rounded-2xl border bg-surface p-5", p.months === 12 ? "border-ink shadow-[5px_5px_0_var(--ink)]" : "border-line")}>
-                <p className="font-mono text-[11px] uppercase text-muted">Builder · {p.months} month{p.months > 1 && "s"}</p>
-                <p className="mt-2 font-display text-4xl">{naira(p.price)}</p>
-                <p className="mt-1 flex-1 text-sm text-muted">{p.rounds} specialist rounds</p>
-                <Button className="mt-4" variant={p.months === 12 ? "primary" : "secondary"} disabled={d.checkoutAvailable === false || act.busy || act.uncertain} onClick={() => buy(p.key)}>Buy {p.months}-month</Button>
+              <div key={p.key} className={cn("flex flex-col rounded-2xl border-2 p-6", p.recommended ? "border-ink bg-surface" : "border-line bg-sunken")}>
+                {p.recommended && <span className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink">Recommended</span>}
+                <h3 className="font-display text-2xl">{p.key === "starter" ? "Starter" : "Pro"}</h3>
+                <p className="mt-1 text-4xl font-semibold">{naira(p.price)}<span className="text-lg text-muted font-normal">/month</span></p>
+                <p className="mt-2 text-sm text-muted">{p.rounds} specialist rounds included</p>
+                <ul className="mt-4 space-y-2 text-sm">
+                  <li className="flex items-start gap-2">
+                    <span className="text-ink">✓</span>
+                    <span>Build websites and stores</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-ink">✓</span>
+                    <span>Hire specialists (research, finance, design, code)</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-ink">✓</span>
+                    <span>JD Cloud data storage</span>
+                  </li>
+                  {p.key === "pro" && (
+                    <>
+                      <li className="flex items-start gap-2">
+                        <span className="text-ink">✓</span>
+                        <span>Advanced AI models</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <span className="text-ink">✓</span>
+                        <span>Priority support</span>
+                      </li>
+                    </>
+                  )}
+                </ul>
+                <Button className="mt-6" variant={p.recommended ? "primary" : "secondary"} disabled={d.checkoutAvailable === false || act.busy || act.uncertain} onClick={() => buy(p.key)}>
+                  {p.recommended ? "Get Pro" : "Get Starter"}
+                </Button>
               </div>
             ))}
           </div>
-          <Card title="Top up work credits" hint="Pacing limits: 2 per hour, 4 per day. Approvals hold one credit; only delivered reports are charged.">
-            <div className="flex flex-wrap gap-2">{PACKS.map((p) => <Button key={p.key} disabled={d.workCreditCheckoutAvailable === false || act.busy} onClick={() => buy(p.key)}>{p.rounds} rounds · {naira(p.price)}</Button>)}</div>
-            {d.policy && <p className="mt-3 text-xs text-muted">{d.policy}</p>}
-          </Card>
-          <h2 className="pt-2 font-display text-2xl">Invoices and payments</h2>
-          <Table empty="No payments" head={["Reference", "Item", "Amount", "State", "Date"]} rows={d.payments.map((p: any) => ({ key: p.id, cells: [<span key="r" className="font-mono text-xs">{p.ref}</span>, p.item, naira(p.amount), <span key="s" className="flex flex-col gap-0.5"><Status value={p.status} />{p.status === "pending" && p.expiresAt && <span className="text-xs text-muted">Open until {when(p.expiresAt)}</span>}</span>, when(p.createdAt)] }))} />
-          <div className="grid gap-3 md:grid-cols-2">
-            <Card title="Employee usage (shadow ledger)" hint="Active-time basis. Not payable, and never part of your platform subscription."><p className="font-display text-4xl">{usage.data?.shadowMinutes ?? "—"} <span className="text-lg text-muted">minutes</span></p></Card>
+
+          <div className="mt-8 max-w-3xl mx-auto">
+            <h2 className="font-display text-xl mb-4">Payment history</h2>
+            <Table empty="No payments" head={["Item", "Amount", "State", "Date"]} rows={d.payments.map((p: any) => ({ key: p.id, cells: [p.item, naira(p.amount), <Status value={p.status} />, when(p.createdAt)] }))} />
+          </div>
+
+          <div className="mt-8 grid gap-3 md:grid-cols-2 max-w-3xl mx-auto">
             <Card title="JD Cloud plans" hint="Quoted and approved per business."><Button onClick={() => go("businesses")}>Open businesses</Button></Card>
+            <Card title="Your usage" hint={`Rounds delivered: ${usage.data?.rounds ?? "—"} · Businesses: ${cloud.data?.items.length ?? "—"}`}><p className="font-display text-4xl">{usage.data?.rounds ?? "—"} <span className="text-lg text-muted">rounds</span></p></Card>
           </div>
         </>
       )}</Load>

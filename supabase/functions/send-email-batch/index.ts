@@ -15,6 +15,43 @@ const corsHeaders = {
 
 type Attachment = { name: string; content: string; mimeType?: string };
 
+async function sendViaResend(
+  recipient: string,
+  subject: string,
+  html: string,
+  apiKey: string,
+  fromEmail: string,
+  fromName: string,
+  attachments: Attachment[] = [],
+): Promise<{ ok: boolean; error?: string }> {
+  const payload: Record<string, unknown> = {
+    from: `${fromName} <${fromEmail}>`,
+    to: [recipient],
+    subject,
+    html,
+  };
+  if (attachments.length) {
+    payload.attachments = attachments.map((a) => ({
+      filename: a.name,
+      content: a.content,
+    }));
+  }
+  const resp = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) {
+    let errText = "";
+    try { errText = await resp.text(); } catch { /* ignore */ }
+    return { ok: false, error: `Resend ${resp.status}: ${errText}` };
+  }
+  return { ok: true };
+}
+
 async function sendViaZeptoMail(
   recipient: string,
   subject: string,
@@ -113,6 +150,9 @@ async function processBatch(
   batchId: string,
   schoolId: string,
   ratePerMin: number,
+  resendKey: string | undefined,
+  resendFrom: string,
+  resendName: string,
   zeptoKey: string | undefined,
   zeptoFrom: string,
   zeptoName: string,
@@ -154,7 +194,9 @@ async function processBatch(
     let result: { ok: boolean; error?: string };
     const attachments: Attachment[] = Array.isArray(row.attachments) ? row.attachments : [];
 
-    if (zeptoKey) {
+    if (resendKey) {
+      result = await sendViaResend(row.to_email, row.subject, row.html, resendKey, resendFrom, resendName, attachments);
+    } else if (zeptoKey) {
       result = await sendViaZeptoMail(row.to_email, row.subject, row.html, zeptoKey, zeptoFrom, zeptoName, attachments);
     } else if (awsKey && awsSecret) {
       result = await sendViaSES(row.to_email, row.subject, row.html, awsKey, awsSecret, awsRegion, sesFrom);
@@ -204,17 +246,21 @@ Deno.serve(async (req) => {
     }
 
 
+    const resendKey = Deno.env.get("RESEND_API_KEY");
+    const resendFrom = Deno.env.get("RESEND_FROM_EMAIL") || Deno.env.get("ZEPTO_FROM_EMAIL") || Deno.env.get("SES_FROM_EMAIL") || "team@james-denning.com.ng";
+    const resendName = Deno.env.get("RESEND_FROM_NAME") || "JAMES-DENNING";
+
     const zeptoKey = Deno.env.get("ZEPTO_API_KEY");
-    const zeptoFrom = Deno.env.get("ZEPTO_FROM_EMAIL") || Deno.env.get("SES_FROM_EMAIL") || "";
+    const zeptoFrom = Deno.env.get("ZEPTO_FROM_EMAIL") || Deno.env.get("SES_FROM_EMAIL") || resendFrom;
     const zeptoName = Deno.env.get("ZEPTO_FROM_NAME") || "JAMES-DENNING";
     const awsKey = Deno.env.get("AWS_ACCESS_KEY_ID");
     const awsSecret = Deno.env.get("AWS_SECRET_ACCESS_KEY");
     const awsRegion = Deno.env.get("AWS_REGION") || "eu-north-1";
-    const sesFrom = Deno.env.get("SES_FROM_EMAIL") || "";
+    const sesFrom = Deno.env.get("SES_FROM_EMAIL") || resendFrom;
 
     const task = processBatch(
       supabaseUrl, serviceRoleKey, batch_id, actor.school_id, rate_per_min,
-      zeptoKey, zeptoFrom, zeptoName, awsKey, awsSecret, awsRegion, sesFrom,
+      resendKey, resendFrom, resendName, zeptoKey, zeptoFrom, zeptoName, awsKey, awsSecret, awsRegion, sesFrom,
     );
 
     // Keep processing after response is returned (survives browser close)
