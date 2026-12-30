@@ -147,8 +147,46 @@ function HireQuote({ b }: { b: any }) {
   const { role, go } = useApp();
   const act = useAction();
   const [local, setState] = useDraft<"" | "queued" | "declined">(b.id, "");
+  const [showInfo, setShowInfo] = useState(false);
   // A status recorded by the server wins over what this browser remembers.
   const state = b.status === "approved" || b.status === "queued" ? "queued" : b.status === "declined" ? "declined" : local;
+
+  if (showInfo) {
+    return (
+      <div className="space-y-4 rounded-2xl border-2 border-ink bg-surface p-6">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><UserPlus size={18} /></span>
+          <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
+        </div>
+        <div className="rounded-xl border border-line bg-sunken p-4">
+          <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted">Specialist work notebook</p>
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Role: {roleName(str(b.role))}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Task: {str(b.task, 400)}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Status: {state}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Credits: {Number(b.credits) || 1} work credit</span>
+            </li>
+          </ul>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setShowInfo(false)}>Back to conversation</Button>
+          <Button variant="primary" size="sm" onClick={() => go("businesses")}>Continue to your site</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-start gap-3">
@@ -156,8 +194,8 @@ function HireQuote({ b }: { b: any }) {
         <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
       </div>
       <StateRail stage={state === "queued" ? "approved" : "proposed"} outcome={state === "declined" ? "cancelled" : undefined} />
-      <UncertainBanner show={act.uncertain} onReadBack={() => { act.clearUncertain(); go("specialists"); }} />
-      {state === "queued" ? <Button size="sm" onClick={() => go("specialists")}>Approved and queued · track it</Button>
+      <UncertainBanner show={act.uncertain} onReadBack={() => { act.clearUncertain(); }} />
+      {state === "queued" ? <Button size="sm" onClick={() => setShowInfo(true)}>Info</Button>
         : state === "declined" ? <p className="text-xs text-muted">Declined. Nothing was started.</p>
         : role === "admin" || role === "owner" ? (
           <div className="flex gap-2">
