@@ -20,7 +20,7 @@ export const CADENCES = [
 
 export const PLANS = [
   { key: "starter", price: 9000, months: 1, rounds: 10, recommended: false },
-  { key: "pro", price: 20000, months: 1, rounds: 25, recommended: true },
+  { key: "pro", price: 20000, months: 1, rounds: 30, recommended: true },
 ];
 export const PACKS = [
   { key: "work_5", price: 1500, rounds: 5 },
