@@ -1026,6 +1026,14 @@ Deno.serve(async (req) => {
   enriched.sort((a:any,b:any)=>String(orderAt(a)).localeCompare(String(orderAt(b))) || (a.role===b.role?String(a.id).localeCompare(String(b.id)):a.role==="user"?-1:1));
   return json({messages:enriched,nextCursor});
  }
+ if(payload.action==="edit-element"){
+  // One selected element: the browser sends only the element HTML, its
+  // short location and its instruction. No whole page and no chat run.
+  const { requestElementEdit } = await import("../_shared/jd-element-edit.mjs");
+  const result = await requestElementEdit({ admin, schoolId: profile.school_id, conversationId: payload.conversationId ?? null, payload });
+  if(!result?.ok) return json({ error: result?.error || "JD could not edit the element. Nothing was changed." }, Number(result?.status) || 502);
+  return json({ ok: true, type: "edit-element", description: result.description, html: result.html });
+ }
  if(payload.action!=="submit") return json({error:"Unsupported action"},400);
  const recorded=await recordChatSubmission({payload,profile,actorId:authData.user.id,admin,needsApproval});
  if(recorded.error)return json({error:recorded.error},recorded.status);

@@ -25,6 +25,7 @@ import { COLUMN_TYPES, IDEA_FIELDS, LAUNCH_LIMITS, LAUNCH_MANAGER, LAUNCH_POLICY
 import { WEBSITE_PREVIEW_HTML_LIMIT, createWebsitePreview, websiteTurnGuidance } from "./jd-website-preview.mjs";
 import { WEBSITE_SYSTEM_GUIDE, isWebsiteRelatedMessage } from "./jd-website-prompt.mjs";
 import { appConfigFromFiles, cleanSiteFiles, cleanSiteNotes, compileSite, compileSitePages, rejectPlaceholderContent, siteSlugBase } from "./jd-sites.mjs";
+import { checkSiteHtmlQuality, siteQualityRetryMessage } from "./jd-site-quality.mjs";
 import { hasModelControlTokens } from "./jd-model-text.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
@@ -318,6 +319,16 @@ async function callConnectedGithubReadTool(
   };
 }
 
+const siteQualityRetried = new WeakMap<object, Set<string>>();
+function claimSiteQualityRetry(ctx: unknown, key: string): boolean {
+  if (!ctx || (typeof ctx !== "object" && typeof ctx !== "function")) return true;
+  const holder = ctx as object;
+  let seen = siteQualityRetried.get(holder);
+  if (!seen) { seen = new Set<string>(); siteQualityRetried.set(holder, seen); }
+  if (seen.has(key)) return false;
+  seen.add(key);
+  return true;
+}
 const tools: ToolSpec[] = [
   {
     name:"get_approved_business_context",risk:"low",roles:["owner","admin"],
@@ -864,7 +875,19 @@ const tools: ToolSpec[] = [
       required: ["title", "html"],
       additionalProperties: false,
     },
-    execute: async (args) => createWebsitePreview({ title: args.title, html: args.html }),
+    execute: async (args, ctx) => {
+      const preview = createWebsitePreview({ title: args.title, html: args.html });
+      if (preview?.created) {
+        const quality = checkSiteHtmlQuality(String(args.html || ""));
+        if (!quality.ok) {
+          if (claimSiteQualityRetry(ctx, "create_website_preview")) {
+            return { error: siteQualityRetryMessage(quality.failed) } as any;
+          }
+          return { ...preview, quality_warnings: quality.failed.map((rule) => rule.label) } as any;
+        }
+      }
+      return preview;
+    },
   },
   {
     name: "create_site_project",
@@ -888,6 +911,13 @@ const tools: ToolSpec[] = [
       if (checked.error) throw new Error(checked.error);
       const placeholderErr = rejectPlaceholderContent(checked.files);
       if (placeholderErr) throw new Error(placeholderErr.error);
+      const indexForQuality = checked.files.find((f: any) => String(f.path).toLowerCase() === "index.html");
+      if (indexForQuality) {
+        const quality = checkSiteHtmlQuality(String(indexForQuality.content || ""));
+        if (!quality.ok && claimSiteQualityRetry(ctx, "create_site_project")) {
+          throw new Error(siteQualityRetryMessage(quality.failed));
+        }
+      }
       const title = String(args.title || "").trim().slice(0, 120) || "My Website";
       if (hasModelControlTokens(title)) throw new Error("The website title contained raw model control tokens.");
       const checkedNotes = cleanSiteNotes(args.notes);

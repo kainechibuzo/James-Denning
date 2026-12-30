@@ -3,7 +3,9 @@
 // describe the same build contract. All limits and SDK names here must match
 // jd-sites.mjs and jd-site/index.ts.
 
-export const WEBSITE_PROMPT_VERSION = "2026-12-29.3";
+import { SITE_GENERATOR_PROMPT } from "./jd-site-design-prompt.mjs";
+
+export const WEBSITE_PROMPT_VERSION = "2026-12-30.1";
 
 // A store/shop request needs a determiner or an explicit compound so ordinary
 // verbs like "store this file" or "fix store hours" never trigger a build.
@@ -80,7 +82,12 @@ Execute the WEBSITE, APP & STORE BUILD MANUAL in this turn:
 2. Make ONE create_site_project call with the complete core files together: index.html, styles.css and app.js. Include app.json in the same call for an app, store or any site with accounts or stored data. Extra pages such as about.html, services.html, pricing.html or contact.html can follow in a second call with site_id and only the new files; shared styles.css and app.js must already cover them.
 3. index.html is a complete semantic document with <html lang>, meta charset, viewport meta, title, meta description, the stylesheet link, real content, lead form and script tag. styles.css holds the full original design system. app.js wires every interaction and, when app.json exists, every JDApp data and auth flow.
 4. Before finishing, check every selector, id, link, form field, JSON comma and access rule for consistency. If the tool reports an error, fix it in a follow-up call with site_id.
-5. Reply with 2 to 4 short plain-language sentences: what you built, its main sections or app features, and the next step (preview, edit or publish). Never mention file contents, code, JSON, tool names or technical terms. Never include a "Recommended next steps" section with questions - only action items the user can tap.`;
+5. Reply with 2 to 4 short plain-language sentences: what you built, its main sections or app features, and the next step (preview, edit or publish). Never mention file contents, code, JSON, tool names or technical terms. Never include a "Recommended next steps" section with questions - only action items the user can tap.
+
+DESIGN WORKFLOW (follow this for the design, copy and checklist):
+${SITE_GENERATOR_PROMPT}
+
+PROJECT OUTPUT CONTRACT FOR create_site_project: the design prompt above describes one HTML document. For this multi-file tool, put the document's CSS in styles.css, its script in app.js, and its Google Fonts <link>, <title> and meta viewport in index.html. Send index.html, styles.css and app.js together in the first call. Keep the DESIGN PLAN, critique and CHECKLIST as internal working notes; do not print them or the code in the chat reply.`;
 
 export const STORE_BUILD_TURN = `STORE CONTRACT (online store, shop or e-commerce site):
 - NEVER ask clarifying questions about the business name, what it sells, prices, location, or any other detail. Choose sensible assumptions and build the store with them. Label assumptions in the notes if needed.
@@ -103,7 +110,12 @@ export const APP_BUILD_TURN = `APP CONTRACT (web app, dashboard, booking or port
 
 export const WEBSITE_EDIT_TURN = `Current turn specialist triage: DIRECT JD HANDLING (website editor update). WEBSITE EDITOR UPDATE - change only what the user asked.
 
-The current HTML is in the [JD WEBSITE EDITOR] block. Apply only the requested change and preserve all other markup, styles, copy, structure, ids and behaviour exactly. Return the complete updated HTML document with create_website_preview using the same title. Keep it self-contained, responsive and accessible; add no scripts, iframes, forms or external resources. Never write, quote, dump, describe or explain HTML or CSS in the chat reply; reply with one short sentence about what changed. Do not ask questions.`;
+The current HTML is in the [JD WEBSITE EDITOR] block. Apply only the requested change and preserve all other markup, styles, copy, structure, ids and behaviour exactly. Return the complete updated HTML document with create_website_preview using the same title. Keep it self-contained, responsive and accessible; add no scripts, iframes, forms or external resources. Never write, quote, dump, describe or explain HTML or CSS in the chat reply; reply with one short sentence about what changed. Do not ask questions.
+
+DESIGN WORKFLOW (follow this when changing the page):
+${SITE_GENERATOR_PROMPT}
+
+OUTPUT CONTRACT FOR THIS TOOL: return ONE complete HTML document starting with <!doctype html> and ending with </html>. Keep the DESIGN PLAN, critique and CHECKLIST as internal working notes; do not print them or the code in the chat reply.`;
 
 /**
  * Decide how JD should handle a website/store/app message in the current turn.
