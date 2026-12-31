@@ -371,7 +371,12 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
               <h2 className="font-display text-5xl sm:text-6xl">What should be <em className="text-accent">true</em> next?</h2>
               <p className="mx-auto mt-3 max-w-md text-sm text-muted">Describe the outcome. JD checks your records, plans, and asks before anything consequential.</p>
               <div className="mx-auto mt-6 flex max-w-xl flex-wrap justify-center gap-2">
-                {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => <Button key={s} onClick={() => enqueue(s)}>{s}</Button>)}
+                {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => (
+  <div key={s} className="flex items-center gap-2 rounded-md border border-line bg-surface p-3 text-left hover:bg-sunken/60 transition-colors">
+    <span className="text-sm text-muted">{s}</span>
+    <ArrowRight size={12} className="text-muted" />
+  </div>
+))}
               </div>
               {onOpenCodeEditor && <CodeEditorHint onOpen={onOpenCodeEditor} />}
             </div>
