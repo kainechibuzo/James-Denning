@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock, Loader2, PlugZap, RefreshCw, ShieldCheck, X, XCircle, HelpCircle, type LucideIcon } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "../utils/cn";
 import { UnavailableError } from "../data/client";
 import { Select } from "./Select";
@@ -98,14 +99,47 @@ export function Page({ title, eyebrow, intro, actions, children, wide }: { title
 }
 
 export function Tabs({ tabs, value, onChange }: { tabs: [string, string, number?][]; value: string; onChange: (v: string) => void }) {
+  const reduce = useReducedMotion();
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const tabsEl = tabsRef.current;
+    if (!tabsEl) return;
+    const activeIndex = tabs.findIndex(([id]) => id === value);
+    if (activeIndex < 0) {
+      setIndicator(null);
+      return;
+    }
+    const activeTab = tabsEl.children[activeIndex] as HTMLElement;
+    const rect = activeTab.getBoundingClientRect();
+    const parentRect = tabsEl.getBoundingClientRect();
+    setIndicator({
+      left: rect.left - parentRect.left,
+      width: rect.width
+    });
+  }, [value, tabs]);
+
   return (
-    <div role="tablist" className="scroll-thin flex gap-1 overflow-x-auto border-b border-line">
-      {tabs.map(([id, label, count]) => (
-        <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)}
-          className={cn("-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm", value === id ? "border-ink font-semibold" : "border-transparent text-muted hover:text-ink")}>
-          {label}{!!count && <span className="rounded-full bg-sunken px-1.5 text-[11px] font-semibold text-muted">{count}</span>}
-        </button>
-      ))}
+    <div ref={tabsRef} role="tablist" className="scroll-thin flex gap-1 overflow-x-auto border-b border-line relative pb-2">
+      {tabs.map(([id, label, count]) => {
+        const isActive = value === id;
+        return (
+          <button key={id} role="tab" aria-selected={isActive} onClick={() => onChange(id)}
+            className={cn("-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm", isActive ? "border-ink font-semibold" : "border-transparent text-muted hover:text-ink")}>
+            {label}{!!count && <span className="rounded-full bg-sunken px-1.5 text-[11px] font-semibold text-muted">{count}</span>}
+          </button>
+        );
+      })}
+      {indicator && (
+        <motion.div
+          className="absolute bottom-[-1px] h-[2px] bg-ink rounded-full pointer-events-none"
+          style={{ bottom: '-1px' }}
+          initial={{ left: indicator.left, width: indicator.width }}
+          animate={{ left: indicator.left, width: indicator.width }}
+          transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 30 }}
+        />
+      )}
     </div>
   );
 }
