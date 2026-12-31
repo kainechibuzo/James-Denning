@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Building2, Check, FlaskConical, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import { CONFIGURED, supabase } from "../data/client";
-import { Button, Field, Notice, Stepper, STAGES } from "../ui/kit";
+import { Button, Field, Notice } from "../ui/kit";
 import SplitText from "../ui/SplitText";
 import Reveal from "../ui/Reveal";
 import SmoothScroll from "../ui/SmoothScroll";
@@ -33,9 +33,7 @@ const STEPS = [
   ["03", "Verify the result", "Specialists execute on the record, and the outcome is confirmed with evidence."],
 ] as const;
 
-export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup") => void; onPreview?: () => void }) {
-  const [stage, setStage] = useState(0);
-  useEffect(() => { const t = setInterval(() => setStage((s) => (s + 1) % 6), 1800); return () => clearInterval(t); }, []);
+export function Landing({ onAuth }: { onAuth: (m: "signin" | "signup") => void }) {
 
   // Inject JSON-LD structured data for SEO (CSP-compliant: added via JS, not inline HTML)
   useEffect(() => {
@@ -96,14 +94,6 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
       document.querySelectorAll('script[type="application/ld+json"]').forEach((el) => el.remove());
     };
   }, []);
-  const captions = [
-    "JD drafts a plan from your records. Nothing has happened yet.",
-    "You keep it. It is now on file, still not running.",
-    "An owner or admin signs off on the exact action.",
-    "Specialists do the work, step by step, on the record.",
-    "The run finished. That alone proves nothing outside.",
-    "Evidence confirms the outcome in the real world.",
-  ];
   const eyebrow = "flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted";
   return (
     <div className="h-full overflow-y-auto bg-bg text-ink">
@@ -118,17 +108,17 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
         </div>
       </header>
       <main className="pb-16">
-        <section className="relative isolate overflow-hidden py-10 lg:py-16">
+        <section className="relative isolate overflow-hidden py-40">
           <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
             <PatternWaves
               preset="silk"
-              color="#e4e7ec"
-              backgroundColor="#0a0b0d"
+              color="#ede8df"
+              backgroundColor="#0c0b0a"
               fade="edges"
               fadeSize={0.7}
               spacing={9}
               speed={0.3}
-              opacity={0.8}
+              opacity={0.15}
               interactive
               cursorSize={60}
               cursorStrength={0.6}
@@ -137,34 +127,22 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
             <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-bg" />
           </div>
           <div className="mx-auto max-w-6xl px-4 sm:px-8">
-          <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
+            <div className="flex flex-col items-start gap-8">
               <Reveal trigger="mount" distance={24} stagger={0.08} className="rise">
-                <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Organization Operations Platform</p>
-                <SplitText tag="h1" className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]" stagger={0.05} duration={0.55} delay={0.1} reveal="words" segments={[
+                <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted">
+                  <span className="h-px w-4 bg-accent" aria-hidden />JAMES-DENNING
+                </p>
+                <SplitText tag="h1" className="mt-4 font-display text-[5rem] sm:text-[6rem] lg:text-[7rem] leading-[0.96] tracking-[-0.025em] text-wrap-balance max-w-[14ch]" stagger={0.05} duration={0.55} delay={0.1} reveal="words" segments={[
                   { text: "Turn your idea into a " },
                   { text: "business.", accent: true }
                 ]} />
-                <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
+                <p className="mt-6 text-[19px] leading-relaxed text-muted max-w-[52ch]">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
                 <div className="mt-8 flex flex-wrap gap-3">
-                  <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
-                  {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
+                  <Button size="lg" variant="primary" className="h-12" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
+                  <a href="#what-you-get" className="text-muted hover:text-accent transition-colors">See how it works<span className="ml-1">→</span></a>
                 </div>
               </Reveal>
-            <div className="rounded-3xl border border-line bg-surface p-6">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-mono text-[11px] uppercase tracking-wider text-muted">How every action is tracked</p>
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
-                  <span className="size-1.5 animate-pulse rounded-full bg-ok" aria-hidden />Live state
-                </span>
-              </div>
-              <p className="my-6 min-h-24 font-display text-3xl leading-tight">{captions[stage]}</p>
-              <Stepper steps={STAGES} activeIndex={stage} />
-              <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-bg p-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sunken text-ink"><ShieldCheck size={17} /></span>
-                <p className="text-sm text-muted"><strong className="font-medium text-ink">Nothing runs without a signature.</strong> Every step is written to the audit trail.</p>
-              </div>
             </div>
-          </div>
           </div>
         </section>
 

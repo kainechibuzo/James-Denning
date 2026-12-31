@@ -221,7 +221,7 @@ export default function App() {
   }} onSignOut={async () => { await supabase?.auth.signOut(); setBoot("ready"); setNeedsProfile(null); }} />;
   else if (!session) view = authView
     ? <AuthScreen mode={authView} onMode={setAuthView} onBack={() => setAuthView(null)} onPreview={openPreview} />
-    : <Landing onAuth={setAuthView} onPreview={CONFIGURED ? undefined : openPreview} />;
+    : <Landing onAuth={setAuthView} />;
   else {
     const can = makeCan(session.role, session.grants);
     const allowed = routeAllowed(nav.route, session.role, can);
