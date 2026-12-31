@@ -3,6 +3,7 @@ import { Archive, ArrowLeft, Columns2, Eye, FolderKanban, MessageSquare, Pencil,
 import { useAction, useApp, useQuery } from "../data/context";
 import { Button, Card, Confirm, Empty, Form, IconButton, Load, Modal, Page, Status, Tabs, UncertainBanner, when } from "../ui/kit";
 import { cn } from "../utils/cn";
+import EdgeGlow from "../ui/EdgeGlow";
 import { ScopedChat } from "./chat/ScopedChat";
 
 export function Chats() {
@@ -45,7 +46,8 @@ export function Projects({ businessId, embedded }: { businessId?: string; embedd
         const items = d.items.filter((p: any) => !p.archived).sort((a: any, b: any) => Number(b.pinned) - Number(a.pinned));
         if (!items.length) return <Empty icon={FolderKanban} title="No projects yet">Describe what you want to build and start from a prompt.</Empty>;
         return <div className="grid gap-3 sm:grid-cols-2">{items.map((p: any) => (
-          <Card key={p.id} className="transition hover:border-ink">
+          <EdgeGlow key={p.id}>
+            <Card className="transition hover:border-ink">
             <div className="flex items-start gap-2">
               <button className="min-w-0 flex-1 text-left" onClick={() => setOpen(p.id)}><h3 className="truncate font-display text-2xl">{p.name}</h3><p className="text-sm text-muted">{p.summary || "No summary"}</p><p className="mt-2 text-xs text-muted">Updated {when(p.updatedAt)}{p.published && " · published"}</p></button>
               <IconButton icon={p.pinned ? PinOff : Pin} label={p.pinned ? "Unpin" : "Pin"} onClick={() => update(p.id, { pinned: !p.pinned })} />
@@ -53,6 +55,7 @@ export function Projects({ businessId, embedded }: { businessId?: string; embedd
               <IconButton icon={Archive} label="Archive" onClick={() => setArchive(p)} />
             </div>
           </Card>
+          </EdgeGlow>
         ))}</div>;
       }}</Load>
       {creating && (

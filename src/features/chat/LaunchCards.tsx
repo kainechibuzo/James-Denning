@@ -7,6 +7,7 @@ import { useAction, useApp } from "../../data/context";
 import { WebsitePreview } from "./WebsitePreview";
 import { Button, Card } from "../../ui/kit";
 import { cn } from "../../utils/cn";
+import EdgeGlow from "../../ui/EdgeGlow";
 import {
   buildLaunchControlPrompt, extractLaunchCards,
   type LaunchCardIdeas, type LaunchCardLaunch,
@@ -69,7 +70,8 @@ function IdeaCards({ cards, canBuild, onBuild, building }: {
           const isChosen = Boolean(chosen) && chosen.toLowerCase() === idea.name.toLowerCase();
           const busy = sending === idea.name;
           return (
-            <li key={idea.name} className="rounded-xl border border-line p-4 flex flex-col gap-3">
+            <li key={idea.name}>
+              <EdgeGlow className="rounded-xl border border-line p-4 flex flex-col gap-3">
               <div className="flex items-start gap-3">
                 <span className="shrink-0 font-mono text-xs text-muted">{index + 1}</span>
                 <div className="min-w-0 flex-1">
@@ -111,6 +113,7 @@ function IdeaCards({ cards, canBuild, onBuild, building }: {
               )}
               {!canBuild && <p className="text-xs text-muted">A workspace owner, admin or manager can build one of these.</p>}
               {error && <p className="mt-1 text-xs text-bad" role="alert">{error}</p>}
+              </EdgeGlow>
             </li>
           );
         })}
@@ -126,7 +129,8 @@ function LaunchSummary({ launch, onOpenBusiness }: { launch: LaunchCardLaunch; o
   const tables = launch.tables.filter((t: any) => t.status !== "not_created");
   const failed = launch.tables.filter((t: any) => t.status === "not_created");
   return (
-    <Card title={`${launch.business.name} is set up`}
+    <EdgeGlow>
+      <Card title={`${launch.business.name} is set up`}
       actions={onOpenBusiness && launch.business.id ? (
         <Button size="sm" icon={Building2} onClick={() => onOpenBusiness(launch.business.id)}>Open {launch.business.name}</Button>
       ) : undefined}>
@@ -154,6 +158,7 @@ function LaunchSummary({ launch, onOpenBusiness }: { launch: LaunchCardLaunch; o
         )}
       </ul>
     </Card>
+    </EdgeGlow>
   );
 }
 
