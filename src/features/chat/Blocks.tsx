@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, FileCheck2, Plug, ShieldAlert, UserPlus } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { roleName } from "../../config/catalogues";
-import { Button, Notice, Status, StateRail, UncertainBanner, humanise, when } from "../../ui/kit";
+import { Button, Notice, Status, Stepper, STAGES, UncertainBanner, humanise, when } from "../../ui/kit";
 import { Select } from "../../ui/Select";
 import { cn } from "../../utils/cn";
 import { RichText } from "./RichText";
@@ -193,7 +193,7 @@ function HireQuote({ b }: { b: any }) {
         <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><UserPlus size={18} /></span>
         <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
       </div>
-      <StateRail stage={state === "queued" ? "approved" : "proposed"} outcome={state === "declined" ? "cancelled" : undefined} />
+      <Stepper steps={STAGES} activeIndex={STAGES.indexOf(state === "queued" ? "approved" : "proposed")} />
       <UncertainBanner show={act.uncertain} onReadBack={() => { act.clearUncertain(); }} />
       {state === "queued" ? <Button size="sm" onClick={() => setShowInfo(true)}>Info</Button>
         : state === "declined" ? <p className="text-xs text-muted">Declined. Nothing was started.</p>

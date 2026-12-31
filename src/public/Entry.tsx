@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Building2, Check, FlaskConical, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import { CONFIGURED, supabase } from "../data/client";
-import { Button, Field, Notice, StateRail } from "../ui/kit";
+import { Button, Field, Notice, Stepper, STAGES } from "../ui/kit";
 import PatternWaves from "../components/PatternWaves.jsx";
 import SideRays from "../ui/SideRays";
-import DitherVeil from "../ui/DitherVeil";
 
 export const Mark = ({ className = "" }: { className?: string }) => (
   <span className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight ${className}`}>
@@ -33,7 +32,6 @@ const STEPS = [
 
 export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup") => void; onPreview?: () => void }) {
   const [stage, setStage] = useState(0);
-  const stages = ["proposed", "saved", "approved", "executing", "completed", "verified"];
   useEffect(() => { const t = setInterval(() => setStage((s) => (s + 1) % 6), 1800); return () => clearInterval(t); }, []);
 
   // Inject JSON-LD structured data for SEO (CSP-compliant: added via JS, not inline HTML)
@@ -153,7 +151,7 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
                 </span>
               </div>
               <p className="my-6 min-h-24 font-display text-3xl leading-tight">{captions[stage]}</p>
-              <StateRail stage={stages[stage]} />
+              <Stepper steps={STAGES} activeIndex={stage} />
               <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-bg p-3">
                 <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sunken text-ink"><ShieldCheck size={17} /></span>
                 <p className="text-sm text-muted"><strong className="font-medium text-ink">Nothing runs without a signature.</strong> Every step is written to the audit trail.</p>
@@ -287,47 +285,30 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
           <SideRays rayColor1="#c2471c" rayColor2="#bea4ff" origin="top-right" intensity={1.5} speed={1.5} followMouse={false} opacity={0.2} density={4} />
         </div>
         <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start" onClick={onBack}>Back</Button>
-        <div className="grid w-full lg:grid-cols-2 lg:gap-8 gap-6 lg:items-start">
-          {/* DitherVeil: on top on mobile, beside the form on desktop */}
-          <div className="lg:min-w-0">
-            <div className="h-64 w-full lg:h-full lg:w-full">
-              <DitherVeil
-                src="/design/jd-tile.png"
-                pattern="floyd"
-                pixelSize={2}
-                revealRadius={160}
-                softness={0.6}
-                linger={1}
-                inkColor="#0a0b0d"
-                paperColor="#e4e7ec"
-              />
-            </div>
-          </div>
-          <div className="rise m-auto w-full max-w-sm space-y-4 lg:m-0 lg:max-w-none">
-            <h1 className="font-display text-5xl">{mode === "signin" ? "Welcome back" : mode === "signup" ? "Create account" : "Reset password"}</h1>
-            {!CONFIGURED ? (
-              <>
-                <Notice tone="warn" title="Sign-in is not configured">Set <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code>, then rebuild. No account can be created until then.</Notice>
-                <Button variant="primary" size="lg" className="w-full" icon={FlaskConical} onClick={onPreview}>Open design preview</Button>
-                <p className="text-center text-xs text-muted">Sample data held in this tab only. Nothing is sent or charged.</p>
-              </>
-            ) : (
-              <>
-                {mode !== "reset" && <>
-                  <Button size="lg" className="w-full" onClick={google}>Continue with Google</Button>
-                  <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
-                </>}
-                <form className="space-y-3" onSubmit={submit}>
-                  <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-                  {mode !== "reset" && <Field label="Password"><input className="field" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
-                  {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-                  <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</Button>
-                </form>
-                {mode === "signin" && <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode("reset")}>Forgot password?</button>}
-                <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
-              </>
-            )}
-          </div>
+        <div className="rise m-auto w-full max-w-sm space-y-4">
+          <h1 className="font-display text-5xl">{mode === "signin" ? "Welcome back" : mode === "signup" ? "Create account" : "Reset password"}</h1>
+          {!CONFIGURED ? (
+            <>
+              <Notice tone="warn" title="Sign-in is not configured">Set <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code>, then rebuild. No account can be created until then.</Notice>
+              <Button variant="primary" size="lg" className="w-full" icon={FlaskConical} onClick={onPreview}>Open design preview</Button>
+              <p className="text-center text-xs text-muted">Sample data held in this tab only. Nothing is sent or charged.</p>
+            </>
+          ) : (
+            <>
+              {mode !== "reset" && <>
+                <Button size="lg" className="w-full" onClick={google}>Continue with Google</Button>
+                <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+              </>}
+              <form className="space-y-3" onSubmit={submit}>
+                <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+                {mode !== "reset" && <Field label="Password"><input className="field" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
+                {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+                <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</Button>
+              </form>
+              {mode === "signin" && <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode("reset")}>Forgot password?</button>}
+              <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
+            </>
+          )}
         </div>
       </main>
     </div>

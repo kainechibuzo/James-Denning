@@ -76,26 +76,10 @@ export function Status({ value, label }: { value: string; label?: string }) {
   );
 }
 
-/** The product's honest state rail. A step lights up only when the server says so. */
-const STAGES = ["proposed", "saved", "approved", "executing", "completed", "verified"];
-export function StateRail({ stage, outcome }: { stage: string; outcome?: "failed" | "cancelled" }) {
-  const at = STAGES.indexOf(stage);
-  return (
-    <ol className="flex flex-wrap items-center gap-y-1 font-mono text-[10px] uppercase tracking-wider" aria-label={`State: ${outcome ?? stage}`}>
-      {STAGES.map((s, i) => {
-        const failedHere = outcome && i === 4;
-        return (
-          <li key={s} className="flex items-center" aria-current={i === at ? "step" : undefined}>
-            {i > 0 && <span className={cn("mx-1.5 h-px w-3", i <= at ? "bg-ink" : "bg-line")} />}
-            <span className={cn("rounded px-1.5 py-0.5", failedHere ? "bg-bad-soft text-bad" : i === at && !outcome ? "bg-ink text-bg" : i < at || (outcome && i <= at) ? "text-ink" : "text-muted/60")}>
-              {failedHere ? outcome : s}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
+export const STAGES = ["proposed", "saved", "approved", "executing", "completed", "verified"] as const;
+
+export type { StepperProps, StepperOrientation } from "./Stepper";
+export { default as Stepper } from "./Stepper";
 
 export function Page({ title, eyebrow, intro, actions, children, wide }: { title: ReactNode; eyebrow?: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (

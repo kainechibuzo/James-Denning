@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FileDown, MessageSquare, Pause, Play, Plus, Square, UserPlus } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
 import { CADENCES, SPECIALISTS, roleName } from "../config/catalogues";
-import { Button, Card, Confirm, Empty, Field, Form, Load, Modal, Notice, Page, StateRail, Status, Tabs, UncertainBanner, when } from "../ui/kit";
+import { Button, Card, Confirm, Empty, Field, Form, Load, Modal, Notice, Page, Stepper, STAGES, Status, Tabs, UncertainBanner, when } from "../ui/kit";
 import { Select } from "../ui/Select";
 import { textPdf } from "../utils/pdf";
 
@@ -112,7 +112,7 @@ function Hire({ role, onClose, onDone }: { role: string; onClose: () => void; on
   };
   return (
     <Modal title={`Hire · ${roleName(role)}`} onClose={onClose} wide>
-      <StateRail stage="proposed" />
+      <Stepper steps={STAGES} activeIndex={0} />
       {isContinuous && !preview && <Notice tone="warn">Continuous hiring requires the server to be enabled. If you see an error, contact your administrator to enable this feature.</Notice>}
       <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); const r = await act.run("hireQuote", payload); if (r) setQuote(r); }}>
         <Field label="Brief" hint="Describe what you need the specialist to do (20-2,000 characters)"><textarea className="field" rows={3} required value={v.brief} onChange={(e) => change({ brief: e.target.value })} /></Field>
