@@ -168,7 +168,7 @@ export function Landing({ onAuth }: { onAuth: (m: "signin" | "signup") => void }
                   </div>
                   <div className="flex items-end justify-between mt-2">
                     <span className="text-xs text-muted">Quoted: ₦1,500 / hr</span>
-                    <Button variant="ghost" size="sm" className="text-ink hover:bg-sunken">Edit plan</Button>
+                    <Button variant="primary" size="sm" className="text-ink hover:opacity-90">Approve and sign</Button>
                   </div>
                 </div>
               </div>
@@ -179,7 +179,10 @@ export function Landing({ onAuth }: { onAuth: (m: "signin" | "signup") => void }
           <div className="mt-12 grid gap-8 lg:grid-cols-2">
             <div className="rounded-[16px] border border-line bg-surface p-6">
               <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">Team</p>
-              <h3 className="mt-2 font-display text-3xl leading-tight">Nine specialists</h3>
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="mt-2 font-display text-[28px] leading-tight">Nine specialists</h3>
+                <span className="font-mono text-[11px] text-muted">9 specialists</span>
+              </div>
               <p className="mt-4 text-sm text-muted">Research, finance, design, security, quality, outreach and more. Quoted before they start.</p>
             </div>
             <div className="rounded-[16px] border border-line bg-surface p-6">
