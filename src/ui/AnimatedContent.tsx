@@ -42,6 +42,7 @@ export default function AnimatedContent({
   container
 }: AnimatedContentProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -57,6 +58,13 @@ export default function AnimatedContent({
     const children = Array.from(el.children);
     const useStagger = stagger && stagger > 0 && children.length > 1;
     const targets = useStagger ? children : [el];
+
+    if (reduce) {
+      targets.forEach((target) => {
+        gsap.set(target, { opacity: 1, y: 0, filter: 'none' });
+      });
+      return undefined;
+    }
 
     // Set initial state immediately to prevent flash
     targets.forEach((target) => {
