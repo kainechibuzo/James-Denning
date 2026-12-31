@@ -650,7 +650,7 @@ async function processMessage(admin: any, message: QueueMessage, workerId: strin
         ? "JD can’t answer right now because its AI credit has run out, so nothing was done. Please send this again later."
         : providerRejected
           ? "JD’s AI service turned this request down, so nothing was done. Please send it again; if it keeps happening, an admin should check the AI model settings."
-          : "JD got an unreadable reply from its AI service and stopped instead of guessing. Nothing was changed. Please send your request again.";
+          : "JD's AI service returned a response it couldn't understand, so it stopped instead of guessing. Nothing was changed. Please send your request again; if this keeps happening, an admin should check the AI model settings (the model may be returning an unexpected response format).";
       const { data: failedRun, error: failedRunError } = await admin.from("jd_automation_runs").update({
         status: "failed",
         result_json: { error_code: errorCode, message: detail.slice(0, MAX_ERROR_LENGTH), retryable: false },
