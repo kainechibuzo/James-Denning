@@ -516,7 +516,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
       </div>
 
       <div className="relative mx-auto w-full max-w-3xl px-3 pb-3">
-        <div className="rounded-[20px] border border-line bg-surface p-3 shadow-lg focus-within:border-ink">
+        <div className="rounded-2xl border border-line bg-surface p-3 shadow-lg focus-within:border-ink">
           {files.length > 0 && (
             <ul className="flex flex-wrap gap-1 px-2 pt-1">
               {files.map((f) => <li key={f.key} className={cn("flex items-center gap-1 rounded-full py-0.5 pl-3 text-xs", f.state === "failed" ? "bg-bad-soft text-bad" : "bg-sunken")}>{f.name} · {f.note ?? f.state}<IconButton icon={X} size={12} className="size-6" label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((y) => y.key !== f.key))} /></li>)}
@@ -541,7 +541,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
             }}
             placeholder="Describe the outcome you want… (@ for connected tools)"
             ariaLabel="Mention a connected tool"
-            width={354}
+            className="w-full"
             side="bottom"
           />
           <div className="flex flex-wrap items-center gap-1">
