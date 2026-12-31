@@ -9,7 +9,7 @@
   --line: #ddd8cb;
   --ink: #17191c;
   --muted: #666a70;
-  --accent: #c2471c;
+  --accent: #d9b26f;
   --accent-ink: #ffffff;
   --accent-soft: #f8e8e1;
   --ok: #1d7a4f;
@@ -34,26 +34,36 @@
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0b0d;
-  --surface: #121417;
-  --sunken: #1a1d21;
-  --line: #272b31;
-  --ink: #e4e7ec;
-  --muted: #9aa1ac;
-  --accent: #c7ced8;
-  --accent-ink: #0a0b0d;
-  --accent-soft: #23272e;
+  --bg: #0c0b0a;
+  --surface: #14120f;
+  --sunken: #1b1915;
+  --line: rgba(237, 232, 223, 0.12);
+  --ink: #ede8df;
+  --muted: #a39d92;
+  --accent: #d9b26f;
+  --accent-ink: #0c0b0a;
+  --accent-soft: #2f2c24;
   --ok: #6fce9e;
   --ok-soft: #12241b;
-  --warn: #e3b45c;
-  --warn-soft: #2b2312;
+  --warn: #d9b26f;
+  --warn-soft: #2f2c24;
   --bad: #ff8a80;
   --bad-soft: #34191a;
   --info: #9db4ea;
   --info-soft: #1a2233;
-  --rail: #07080a;
-  --rail-ink: #e4e7ec;
-  --rail-muted: #8d949f;
+  --rail: #0c0b0a;
+  --rail-ink: #ede8df;
+  --rail-muted: #a39d92;
+
+  /* Radius tokens. */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+
+  /* Motion tokens — consistent across themes. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-ui: 250ms;
+  --dur-reveal: 800ms;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -63,7 +73,7 @@
   --line: #ddd8cb;
   --ink: #17191c;
   --muted: #666a70;
-  --accent: #c2471c;
+  --accent: #d9b26f;
   --accent-ink: #ffffff;
   --accent-soft: #f8e8e1;
   --ok: #1d7a4f;
@@ -103,6 +113,8 @@
   --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Instrument Serif", Georgia, serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-sm: 12px;
+  --radius-md: 16px;
 }
 
 html, body, #root { height: 100%; }
