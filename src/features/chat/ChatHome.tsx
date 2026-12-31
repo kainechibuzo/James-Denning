@@ -6,7 +6,7 @@ import { cn } from "../../utils/cn";
 import { ChatPanel } from "./ChatPanel";
 import { CodeStudioPanel } from "./CodeStudio";
 
-export function ConversationList({ current, onPick, scope, scopeId, bump, onOpenCodeEditor }: { current?: string; onPick: (id?: string) => void; scope?: string; scopeId?: string; bump?: unknown; onOpenCodeEditor?: () => void }) {
+export function ConversationList({ current, onPick, scope, scopeId, bump }: { current?: string; onPick: (id?: string) => void; scope?: string; scopeId?: string; bump?: unknown }) {
   const { invoke } = useApp();
   const act = useAction();
   const [items, setItems] = useState<any[]>([]);
@@ -40,17 +40,6 @@ export function ConversationList({ current, onPick, scope, scopeId, bump, onOpen
         {error && <li className="p-3 text-xs text-bad">{error}</li>}
         {!error && !items.length && <li className="p-3 text-xs text-muted">No conversations yet.</li>}
         {cursor != null && <li><Button size="sm" variant="ghost" className="w-full" onClick={() => load(cursor)}>Load older</Button></li>}
-        {onOpenCodeEditor && (
-          <li className="mt-3 border-t border-line pt-2">
-            <button type="button" onClick={onOpenCodeEditor} className="flex w-full items-start gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-sunken/60">
-              <Code2 size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden />
-              <span className="min-w-0">
-                <span className="block font-medium">Code editor</span>
-                <span className="block text-[11px] text-muted">Edit your website code and preview it live.</span>
-              </span>
-            </button>
-          </li>
-        )}
       </ul>
       {edit?.kind === "rename" && (
         <Modal title="Rename" onClose={() => setEdit(undefined)}>
@@ -59,7 +48,7 @@ export function ConversationList({ current, onPick, scope, scopeId, bump, onOpen
         </Modal>
       )}
       {edit?.kind === "delete" && (
-        <Confirm title="Delete conversation?" danger confirmLabel="Delete" busy={act.busy} body={`“${edit.c.title}” will be removed.`} onClose={() => setEdit(undefined)}
+        <Confirm title="Delete conversation?" danger confirmLabel="Delete" busy={act.busy} body={`“${edit.c.title}” will be removed.`} onClose={() => setEdit(undefined)} 
           onConfirm={async () => { if (await act.run("convDelete", { conversationId: edit.c.id, delete: true }, "Deleted")) { if (current === edit.c.id) onPick(); setEdit(undefined); void load(); } }} />
       )}
     </div>
@@ -80,7 +69,7 @@ export function ChatHome() {
   const openStudio = (id?: string) => { setSiteId(id); setCodeEditor(true); };
   return (
     <div className="flex h-full min-h-0">
-      <aside className="hidden w-60 shrink-0 border-r border-line xl:block"><ConversationList current={current} onPick={pick} bump={conversationBump} onOpenCodeEditor={() => openStudio()} /></aside>
+      <aside className="hidden w-60 shrink-0 border-r border-line xl:block"><ConversationList current={current} onPick={pick} bump={conversationBump} /></aside>
       <div className="relative min-w-0 flex-1">
         <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-between px-2">
           <Button size="sm" icon={History} className="pointer-events-auto xl:invisible" onClick={() => setHistory(true)}>History</Button>
@@ -91,7 +80,7 @@ export function ChatHome() {
         </div>
         <div className="h-full pt-10"><ChatPanel key={panelKey} conversationId={current} onConversation={setCurrent} onSettled={refreshConversations} initialPrompt={nav.params.prompt} initialWebsiteEditor={nav.params.websiteEditor} initialMode={nav.params.executionMode} onOpenCodeEditor={() => openStudio()} onOpenSiteProject={(id) => openStudio(id)} /></div>
       </div>
-      {history && <Modal title="History" drawer onClose={() => setHistory(false)}><div className="h-[75vh]"><ConversationList current={current} onPick={pick} bump={conversationBump} onOpenCodeEditor={() => { setHistory(false); setCodeEditor(true); }} /></div></Modal>}
+      {history && <Modal title="History" drawer onClose={() => setHistory(false)}><div className="h-[75vh]"><ConversationList current={current} onPick={pick} bump={conversationBump} /></div></Modal>}
       {tools && <Tools onClose={() => setTools(false)} />}
       {codeEditor && <CodeStudioPanel siteId={siteId} onClose={() => { setCodeEditor(false); setSiteId(undefined); }} />}
     </div>
@@ -152,7 +141,7 @@ function UsageTool() {
     <div className="space-y-2">
       <Row title={`${d.credits} work credits`} sub="Available for specialist rounds" />
       <Row title={`${d.rounds} rounds delivered`} />
-      <Row title={`${d.shadowMinutes} active minutes`} sub="Shadow ledger — not payable" />
+      <Row title={`${d.shadowMinutes} active minutes`} sub="Shadow ledger – not payable" />
       <p className="flex items-center gap-1 text-xs text-muted"><Gauge size={13} />Platform subscription is billed separately.</p>
     </div>
   )}</Load>;
