@@ -4,6 +4,7 @@ import { CONFIGURED, supabase } from "../data/client";
 import { Button, Field, Notice, Stepper, STAGES } from "../ui/kit";
 import SplitText from "../ui/SplitText";
 import Reveal from "../ui/Reveal";
+import SmoothScroll from "../ui/SmoothScroll";
 import PatternWaves from "../components/PatternWaves.jsx";
 import SideRays from "../ui/SideRays";
 
@@ -106,6 +107,7 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
   const eyebrow = "flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted";
   return (
     <div className="h-full overflow-y-auto bg-bg text-ink">
+      <SmoothScroll />
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:px-8">
           <Mark />
