@@ -302,8 +302,10 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
           <SideRays rayColor1="#c2471c" rayColor2="#bea4ff" origin="top-right" intensity={1.5} speed={1.5} followMouse={false} opacity={0.2} density={4} />
         </div>
         <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start" onClick={onBack}>Back</Button>
-        <Reveal trigger="mount" distance={20} duration={0.6} stagger={0.08} delay={0.25} className="rise m-auto w-full max-w-sm space-y-4">
+        <Reveal trigger="mount" distance={20} duration={0.6} stagger={0.08} delay={0.25} className="rise m-auto w-full max-w-sm space-y-5">
+          <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start mb-4" onClick={onBack}>Back</Button>
           <h1 className="font-display text-5xl">{mode === "signin" ? "Welcome back" : mode === "signup" ? "Create account" : "Reset password"}</h1>
+          <p className="mt-2 text-sm text-muted">{mode === "signin" ? "Sign in to your workspace." : mode === "signup" ? "Create your account." : "Reset your password."}</p>
           {!CONFIGURED ? (
             <>
               <Notice tone="warn" title="Sign-in is not configured">Set <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code>, then rebuild. No account can be created until then.</Notice>
@@ -313,12 +315,20 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
           ) : (
             <>
               {mode !== "reset" && <>
-                <Button size="lg" className="w-full" onClick={google}>Continue with Google</Button>
+                <Button size="lg" className="w-full" onClick={google} variant="ghost">Continue with Google</Button>
                 <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
               </>}
-              <form className="space-y-3" onSubmit={submit}>
-                <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-                {mode !== "reset" && <Field label="Password"><input className="field" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
+              <form className="space-y-5" onSubmit={submit}>
+                <Field label="Email"><input className="field h-12" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+                {mode !== "reset" && (
+                  <div className="flex items-baseline justify-between mb-3">
+                    <label className="block">
+                      <span className="mb-1 block font-medium text-muted">Password</span>
+                      <input className="field h-12" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} />
+                    </label>
+                    <button className="text-sm text-accent underline-draw hover:text-accent/80 transition-colors" onClick={() => onMode("reset")}>Forgot password?</button>
+                  </div>
+                )}
                 {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
                 <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</Button>
               </form>
