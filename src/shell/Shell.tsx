@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CheckCircle2, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useApp, useAction, useQuery } from "../data/context";
 import { routeAllowed, type Role, type RouteId } from "../config/access";
 import { Button, Empty, Form, IconButton, Modal, when } from "../ui/kit";
@@ -52,6 +52,7 @@ export function Shell({ allowed }: { allowed: boolean }) {
   const [account, setAccount] = useState(false);
   const [inbox, setInbox] = useState(false);
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
+  const [collapsedGroups, setCollapsedGroups] = useState(new Set(["Administration"]));
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); } };
@@ -80,17 +81,29 @@ export function Shell({ allowed }: { allowed: boolean }) {
         {app.workspace.plan && <p className="mt-1 px-2 font-mono text-[10px] uppercase tracking-wider text-muted">{app.workspace.plan}</p>}
       </div>
       <nav aria-label="Main" className="scroll-thin flex-1 overflow-y-auto px-3 pb-3">
-        {groups.map(([g, items]) => (
-          <div key={g} className="mt-3">
-            <p className="px-2 pb-1 font-mono text-[10px] uppercase tracking-[.16em] text-muted">{g}</p>
-            {items.map(([id, label, Icon]) => (
-              <button key={id} onClick={() => go(id)} aria-current={nav.route === id ? "page" : undefined}
-                className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition", nav.route === id ? "bg-sunken font-semibold text-ink" : "text-muted hover:bg-sunken/70 hover:text-ink")}>
-                <Icon size={15} aria-hidden />{label}
+        {groups.map(([g, items]) => {
+          const isCollapsed = collapsedGroups.has(g);
+          return (
+            <div key={g} className="mt-3">
+              <button onClick={() => setCollapsedGroups(prev => {
+                const next = new Set(prev);
+                if (next.has(g)) next.delete(g); else next.add(g);
+                return next;
+              })}
+                className="flex items-center justify-between px-2 pb-1"
+              >
+                <p className="font-mono text-[10px] uppercase tracking-[.16em] text-muted">{g}</p>
+                <ChevronDown size={12} className={`text-muted ${isCollapsed ? '-rotate-90' : ''}`} />
               </button>
-            ))}
-          </div>
-        ))}
+              {!isCollapsed && items.map(([id, label, Icon]) => (
+                <button key={id} onClick={() => go(id)} aria-current={nav.route === id ? "page" : undefined}
+                  className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition", nav.route === id ? "bg-surface/50 font-medium text-ink" : "text-muted hover:bg-sunken/70 hover:text-ink")}>
+                  <Icon size={15} aria-hidden />{label}
+                </button>
+              ))}
+            </div>
+          );
+        })}
       </nav>
       <div className="flex items-center gap-2 border-t border-line p-3">
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setAccount(true)}>
