@@ -140,9 +140,10 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
           <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
               <Reveal trigger="mount" distance={24} stagger={0.08} className="rise">
                 <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Organization Operations Platform</p>
-                <SplitText tag="h1" className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]" stagger={0.05} duration={0.55} delay={0.1} reveal="words">
-                  Turn your idea into a business.<br /><em className="text-accent">Operated by JD.</em>
-                </SplitText>
+                <SplitText tag="h1" className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]" stagger={0.05} duration={0.55} delay={0.1} reveal="words" segments={[
+                  { text: "Turn your idea into a " },
+                  { text: "business.", accent: true }
+                ]} />
                 <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
                 <div className="mt-8 flex flex-wrap gap-3">
                   <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>

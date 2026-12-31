@@ -5,8 +5,14 @@ import { motion, useReducedMotion } from 'motion/react';
 
 import './SplitText.css';
 
+export interface SplitSegment {
+  text: string;
+  accent?: boolean;
+}
+
 export interface SplitTextProps {
   children?: React.ReactNode;
+  segments?: SplitSegment[];
   tag?: string;
   className?: string;
   style?: CSSProperties;
@@ -18,6 +24,7 @@ export interface SplitTextProps {
 
 export default function SplitText({
   children,
+  segments,
   tag = 'h1',
   className = '',
   style,
@@ -27,46 +34,66 @@ export default function SplitText({
   reveal = 'words'
 }: SplitTextProps) {
   const reduce = useReducedMotion();
-  const [items, setItems] = useState<{ id: string; content: React.ReactNode }[]>([]);
+  const [items, setItems] = useState<{ id: string; content: React.ReactNode; accent?: boolean }[]>([]);
   const Tag = tag as React.ElementType;
 
   useEffect(() => {
-    if (!children) {
+    if (!segments && !children) {
       setItems([]);
       return;
     }
-    const text = String(children);
-    const prepared: { id: string; content: React.ReactNode }[] = [];
-    if (reveal === 'chars') {
-      for (let i = 0; i < text.length; i++) {
-        prepared.push({ id: `c-${i}`, content: text[i] });
-      }
+
+    const prepared: { id: string; content: React.ReactNode; accent?: boolean }[] = [];
+
+    if (segments) {
+      segments.forEach((seg, si) => {
+        const words = seg.text.split(/\s+/);
+        words.forEach((word, wi) => {
+          prepared.push({
+            id: `w-${si}-${wi}`,
+            content: seg.accent ? <em className="text-accent" key={wi}>{word}</em> : word,
+            accent: seg.accent
+          });
+          if (wi < words.length - 1) {
+            prepared.push({ id: `s-${si}-${wi}`, content: ' ' });
+          }
+        });
+      });
     } else {
+      const text = String(children);
       const words = text.split(/\s+/);
-      for (let i = 0; i < words.length; i++) {
-        prepared.push({ id: `w-${i}`, content: <span key={i}>{words[i]}</span> });
-        if (i < words.length - 1) {
-          prepared.push({ id: `s-${i}`, content: ' ' });
+      words.forEach((word, wi) => {
+        prepared.push({ id: `w-${wi}`, content: word });
+        if (wi < words.length - 1) {
+          prepared.push({ id: `s-${wi}`, content: ' ' });
         }
-      }
+      });
     }
+
     setItems(prepared);
-  }, [children, reveal]);
+  }, [segments, children, reveal]);
 
   if (reveal === 'none' || reduce || items.length === 0) {
     return (
       <Tag className={`split-text${className ? ` ${className}` : ''}`} style={style}>
-        {children}
+        {children ?? segments?.map((seg) => (
+          <span key={seg.text}>{seg.text}</span>
+        ))}
       </Tag>
     );
   }
 
   return (
-    <Tag className={`split-text${className ? ` ${className}` : ''}`} style={style}>
+    <Tag
+      className={`split-text${className ? ` ${className}` : ''}`}
+      style={style}
+      aria-label={segments ? segments.map((s) => s.text).join(' ') : String(children ?? '')}
+    >
       {items.map((item, i) => (
         <motion.span
           key={item.id}
-          className="split-text__item"
+          className={`split-text__item${item.accent ? ' split-text__item--accent' : ''}`}
+          aria-hidden={true}
           initial={{ opacity: 0, y: 0.5 * (reveal === 'words' ? 1 : 0.15) }}
           animate={{ opacity: 1, y: 0 }}
           transition={{
