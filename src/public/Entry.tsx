@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Building2, Check, FlaskConical, MessageSquare, S
 import { CONFIGURED, supabase } from "../data/client";
 import { Button, Field, Notice, Stepper, STAGES } from "../ui/kit";
 import SplitText from "../ui/SplitText";
+import Reveal from "../ui/Reveal";
 import PatternWaves from "../components/PatternWaves.jsx";
 import SideRays from "../ui/SideRays";
 
@@ -288,7 +289,7 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
           <SideRays rayColor1="#c2471c" rayColor2="#bea4ff" origin="top-right" intensity={1.5} speed={1.5} followMouse={false} opacity={0.2} density={4} />
         </div>
         <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start" onClick={onBack}>Back</Button>
-        <div className="rise m-auto w-full max-w-sm space-y-4">
+        <Reveal trigger="mount" distance={20} duration={0.6} stagger={0.08} delay={0.25} className="rise m-auto w-full max-w-sm space-y-4">
           <h1 className="font-display text-5xl">{mode === "signin" ? "Welcome back" : mode === "signup" ? "Create account" : "Reset password"}</h1>
           {!CONFIGURED ? (
             <>
@@ -312,7 +313,7 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
               <button className="w-full text-sm text-accent underline underline-offset-4 hover:text-accent/80 transition-colors" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
             </>
           )}
-        </div>
+        </Reveal>
       </main>
     </div>
   );
