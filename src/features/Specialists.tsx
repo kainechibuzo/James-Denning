@@ -50,7 +50,7 @@ export function Specialists() {
                   <Card key={r.id}>
                     <div className="flex flex-wrap items-center gap-2"><Status value={r.status} /><h3 className="font-semibold">{roleName(r.role)}</h3><span className="text-xs text-muted">{r.kind === "plan" ? `Plan · ${r.cadence.replace("_", " ")} · ${r.delivered}/${r.max} delivered` : "Single run"} · {when(r.createdAt)}</span></div>
                     <p className="mt-1 text-sm">{r.brief}</p>
-                    {r.reason && <div className="mt-2"><Notice tone="warn" action={/credit/i.test(r.reason) && <Button size="sm" onClick={() => go("billing")}>Top up</Button>}>{r.reason}</Notice></div>}
+                    {r.reason && <div className="mt-2"><Notice tone={/standby|idle|waiting/i.test(r.reason) ? "info" : /credit|limit|quota/i.test(r.reason) ? "warn" : "info"} action={/credit/i.test(r.reason) && <Button size="sm" onClick={() => go("billing")}>Top up</Button>}>{r.reason}</Notice></div>}
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {r.report && <><Button size="sm" onClick={async () => { const x = await act.run("runReport", { id: r.id }); if (x) setReport(x); }}>Open report</Button>
                         <Button size="sm" icon={FileDown} onClick={async () => { const x = await act.run("runReport", { id: r.id }); if (x) textPdf(`report-${r.id}.pdf`, x.title, x.body); }}>PDF</Button></>}

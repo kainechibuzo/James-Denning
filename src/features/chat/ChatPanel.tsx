@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
 import { newRequestId } from "../../data/client";
-import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
+import { Button, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
 import { Select } from "../../ui/Select";
 import { textPdf } from "../../utils/pdf";
 import { cn } from "../../utils/cn";
@@ -50,11 +50,10 @@ function ActivityLine({ label, details, seconds }: { label: string; details?: st
   );
 }
 
-function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
+function ChatJobCard({ jobId, job, active, onCheckAgain }: {
   jobId: string;
   job: Job;
   active: boolean;
-  onStop: () => void;
   onCheckAgain: () => void;
 }) {
   const failed = job.status === "failed";
@@ -91,7 +90,6 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
               details={activity.length ? activity.join("\n") : undefined}
               seconds={seconds}
             />
-            <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={onStop}>Stop</Button>
           </>
         ) : <Status value={job.status} />}
         {unknown && <Button size="sm" className="ml-auto" onClick={onCheckAgain}>Check again</Button>}
@@ -125,7 +123,6 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   const [mode, setMode] = useState<"ask" | "plan" | "execute">(initialMode === "ask" || initialMode === "plan" ? initialMode : "execute");
   const [style, setStyle] = useState("balanced");
   const [files, setFiles] = useState<Attachment[]>([]);
-  const [stopping, setStopping] = useState<string>();
   const [listening, setListening] = useState(false);
   const [sendError, setSendError] = useState<string>();
   const [activitySeconds, setActivitySeconds] = useState(0);
@@ -412,9 +409,6 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                   <span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span>
                   <strong>JD</strong>
                   {status && <Status value={status} />}
-                  {streaming && liveActive && jobId && (
-                    <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
-                  )}
                 </header>
                 {streaming ? (
                   <>
@@ -481,7 +475,6 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                       <span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span>
                       <strong>JD</strong>
                       <Status value={j.status} />
-                      <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
                     </header>
                     <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{hideRawHtml(partial)}</div>
                     <p className="text-xs text-muted">
@@ -497,7 +490,6 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                     jobId={jobId}
                     job={j}
                     active={isActive}
-                    onStop={() => setStopping(jobId)}
                     onCheckAgain={() => setJobs((x) => ({ ...x, [jobId]: { status: "queued" } }))}
                   />
                 );
@@ -546,19 +538,32 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
             <Select aria-label="Response style" title="Response style" value={style} onChange={setStyle} variant="plain" triggerClassName="h-8 gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-muted transition hover:border-ink/20 hover:bg-sunken hover:text-ink" options={[{ value: "concise", label: "Concise" }, { value: "balanced", label: "Balanced" }, { value: "detailed", label: "Detailed" }]} />
             <div className="ml-auto flex items-center gap-1">
               <IconButton icon={paused ? Play : Pause} label={paused ? "Resume queue" : "Pause queue"} className={paused ? "bg-warn-soft text-warn" : ""} onClick={() => setPaused(!paused)} />
-              {active.length > 0 && draft.trim() && <Button size="sm" onClick={() => send(true)}>Send alongside</Button>}
-              <button aria-label={active.length || paused ? "Add to queue" : "Send"} disabled={!draft.trim()} onClick={() => send()} className="grid size-9 place-items-center rounded-full bg-ink text-bg disabled:opacity-35"><ArrowUp size={17} /></button>
+              {active.length > 0 ? (
+                <button
+                  aria-label="Stop current response"
+                  onClick={() => {
+                    const jobId = active[0];
+                    setJobs((j) => ({ ...j, [jobId]: { ...j[jobId], status: "cancelled" } }));
+                    void act.run("jobCancel", { jobId }).then((r) => {
+                      if (r && convo.current) void load(convo.current);
+                    });
+                  }}
+                  className="grid size-9 place-items-center rounded-full bg-bad text-white hover:bg-bad/90"
+                >
+                  <Square size={15} fill="white" />
+                </button>
+              ) : (
+                <>
+                  {active.length === 0 && draft.trim() && paused && <Button size="sm" onClick={() => send(true)}>Send alongside</Button>}
+                  <button aria-label="Send" disabled={!draft.trim()} onClick={() => send()} className="grid size-9 place-items-center rounded-full bg-ink text-bg disabled:opacity-35"><ArrowUp size={17} /></button>
+                </>
+              )}
             </div>
           </div>
         </div>
         <p className="mt-1 text-center text-[11px] text-muted">{paused ? "Queue paused — new requests wait." : mode === "execute" ? "Execute mode still stops for approval on consequential actions." : "A reply is not proof of an outcome."}</p>
       </div>
 
-      {stopping && (
-        <Confirm title="Stop this run?" danger confirmLabel="Request cancellation" busy={act.busy} onClose={() => setStopping(undefined)}
-          body="Queued or waiting work will be cancelled. Steps already performed are not undone."
-          onConfirm={async () => { const r = await act.run("jobCancel", { jobId: stopping }); if (r) setJobs((j) => ({ ...j, [stopping]: { status: r.status === "cancelled" ? "cancelled" : "requested" } })); setStopping(undefined); }} />
-      )}
     </div>
   );
 }
