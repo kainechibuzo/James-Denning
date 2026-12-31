@@ -311,8 +311,8 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
                 {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
                 <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</Button>
               </form>
-              {mode === "signin" && <button className="w-full text-sm text-accent underline underline-offset-4 hover:text-accent/80 transition-colors" onClick={() => onMode("reset")}>Forgot password?</button>}
-              <button className="w-full text-sm text-accent underline underline-offset-4 hover:text-accent/80 transition-colors" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
+              {mode === "signin" && <button className="w-full text-sm text-accent underline-draw hover:text-accent/80 transition-colors" onClick={() => onMode("reset")}>Forgot password?</button>}
+              <button className="w-full text-sm text-accent underline-draw hover:text-accent/80 transition-colors" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
             </>
           )}
         </Reveal>
@@ -353,7 +353,7 @@ export function ResetPassword({ onDone, onBack }: { onDone: () => void; onBack: 
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
           <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>Update password</Button>
         </form>
-        <button className="w-full text-sm text-muted underline underline-offset-4" onClick={onBack}>Back to sign in</button>
+        <button className="w-full text-sm text-muted underline-draw" onClick={onBack}>Back to sign in</button>
       </div>
     </div>
   );

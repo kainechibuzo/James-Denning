@@ -122,8 +122,32 @@ button:disabled { cursor: not-allowed; }
   border-radius: 10px;
   padding: 8px 12px;
   font-size: 14px;
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.field:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .field::placeholder { color: var(--muted); opacity: .7; }
+
+.underline-draw {
+  position: relative;
+  text-decoration: none;
+}
+.underline-draw::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 0;
+  height: 1px;
+  background: currentColor;
+  transition: width var(--dur-fast) var(--ease-out);
+}
+.underline-draw:hover::after {
+  width: 100%;
+}
 .jd-select-menu {
   position: fixed;
   z-index: 80;

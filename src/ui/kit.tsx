@@ -10,13 +10,13 @@ export function Button({ variant = "secondary", size = "md", icon: Icon, busy, c
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger" | "dark"; size?: "sm" | "md" | "lg"; icon?: LucideIcon; busy?: boolean }) {
   return (
     <button type="button" {...p} disabled={p.disabled || busy}
-      className={cn("inline-flex items-center justify-center gap-2 rounded-full font-medium transition whitespace-nowrap disabled:opacity-45",
+      className={cn("inline-flex items-center justify-center gap-2 rounded-full font-medium transition duration-150 whitespace-nowrap disabled:opacity-45",
         size === "sm" ? "h-8 px-3 text-xs" : size === "lg" ? "h-12 px-6 text-base" : "h-9 px-4 text-sm",
-        variant === "primary" && "bg-ink text-bg hover:opacity-90",
-        variant === "dark" && "bg-ink text-bg hover:opacity-90",
-        variant === "secondary" && "border border-line bg-surface text-ink hover:bg-sunken",
-        variant === "ghost" && "text-muted hover:bg-sunken hover:text-ink",
-        variant === "danger" && "border border-bad/40 text-bad hover:bg-bad-soft",
+        variant === "primary" && "bg-ink text-bg hover:opacity-90 hover:-translate-y-0.5",
+        variant === "dark" && "bg-ink text-bg hover:opacity-90 hover:-translate-y-0.5",
+        variant === "secondary" && "border border-line bg-surface text-ink hover:bg-sunken hover:-translate-y-0.5",
+        variant === "ghost" && "text-muted hover:bg-sunken hover:text-ink hover:-translate-y-0.5",
+        variant === "danger" && "border border-bad/40 text-bad hover:bg-bad-soft hover:-translate-y-0.5",
         className)}>
       {busy ? <Loader2 size={14} className="animate-spin" /> : Icon && <Icon size={size === "sm" ? 13 : 15} aria-hidden />}
       {children}
@@ -27,7 +27,7 @@ export function Button({ variant = "secondary", size = "md", icon: Icon, busy, c
 export function IconButton({ icon: Icon, label, className, size = 16, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string; size?: number }) {
   return (
     <button type="button" aria-label={label} title={label} {...p}
-      className={cn("grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink disabled:opacity-40", className)}>
+      className={cn("grid size-8 shrink-0 place-items-center rounded-full text-muted transition duration-150 hover:bg-sunken hover:text-ink hover:-translate-y-0.5 disabled:opacity-40", className)}>
       <Icon size={size} aria-hidden />
     </button>
   );
