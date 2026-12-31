@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Building2, Check, FlaskConical, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import { CONFIGURED, supabase } from "../data/client";
 import { Button, Field, Notice, Stepper, STAGES } from "../ui/kit";
+import SplitText from "../ui/SplitText";
 import PatternWaves from "../components/PatternWaves.jsx";
 import SideRays from "../ui/SideRays";
 
@@ -136,7 +137,9 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
           <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
             <div className="rise">
               <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Organization Operations Platform</p>
-              <h1 className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]">Turn your idea into a business.<br /><em className="text-accent">Operated by JD.</em></h1>
+              <SplitText tag="h1" className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]" stagger={0.05} duration={0.55} delay={0.1} reveal="words">
+                Turn your idea into a business.<br /><em className="text-accent">Operated by JD.</em>
+              </SplitText>
               <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>

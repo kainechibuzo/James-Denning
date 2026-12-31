@@ -1,0 +1,20 @@
+.split-text {
+  display: inline-flex;
+  flex-direction: var(--split-direction, row);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--split-gap, 0);
+}
+
+.split-text__item {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-text__item {
+    transition: none !important;
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
