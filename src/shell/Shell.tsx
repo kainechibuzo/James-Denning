@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CheckCircle2, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useApp, useAction, useQuery } from "../data/context";
 import { routeAllowed, type Role, type RouteId } from "../config/access";
@@ -131,7 +132,17 @@ export function Shell({ allowed }: { allowed: boolean }) {
         </header>
         <main id="main" className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           {allowed ? (
-            <Suspense fallback={<div className="p-8"><div className="blink h-24 rounded-2xl bg-sunken" /></div>}><View key={nav.route + app.workspace.id} /></Suspense>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={nav.route + app.workspace.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Suspense fallback={<div className="p-8"><div className="blink h-24 rounded-2xl bg-sunken" /></div>}><View /></Suspense>
+              </motion.div>
+            </AnimatePresence>
           ) : (
             <div className="mx-auto max-w-md p-6 pt-20"><Empty icon={Lock} title="Access not granted"><p>Your role does not include this area. An administrator can grant it under Permissions.</p></Empty></div>
           )}

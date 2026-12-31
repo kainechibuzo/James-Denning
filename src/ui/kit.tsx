@@ -208,8 +208,8 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-40", checked ? "border-ink bg-ink" : "border-line bg-sunken")}>
-      <span className={cn("absolute top-0.5 size-4.5 rounded-full bg-surface shadow transition-all", checked ? "left-[22px]" : "left-0.5")} />
+      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition duration-150 disabled:opacity-40", checked ? "border-ink bg-ink" : "border-line bg-sunken")}>
+      <span className={cn("absolute top-0.5 size-4.5 rounded-full bg-surface shadow transition duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", checked ? "left-[22px]" : "left-0.5")} />
     </button>
   );
 }
