@@ -483,6 +483,50 @@ export function createPreviewInvoke(): Invoke {
       service_checks: [{ provider_id: "google-workspace", status: "healthy", checked_at: ago(5) }],
       service_alerts: [],
     }),
+    reviewCentre: () => ({
+      approvals: [
+        {
+          id: id("approval"),
+          run_id: id("run"),
+          requested_by: "preview-user-id",
+          status: "pending",
+          reason: "Proposed organisation blueprint with 3 departments.",
+          title: "Organisation blueprint: NaijaInvoice",
+          action_key: "organisation.provision_departments",
+          risk_level: "medium",
+          proposal_json: { name: "NaijaInvoice", industry: "saas", departments: [{ name: "Engineering" }, { name: "Sales" }, { name: "Support" }] },
+          audience_text: "This will create 3 departments in your workspace.",
+          execution_status: "not_executed",
+          created_at: ago(2),
+          expires_at: new Date(Date.now() + 22 * 3600000).toISOString(),
+        },
+        {
+          id: id("approval"),
+          run_id: id("run"),
+          requested_by: "preview-user-id",
+          status: "approved",
+          reason: "Settings change: workspace name updated.",
+          title: "Workspace name change",
+          action_key: "settings.change",
+          risk_level: "low",
+          proposal_json: { before: { name: "Old Name" }, after: { name: "New Name" } },
+          audience_text: null,
+          execution_status: "completed",
+          decision_note: "Looks good.",
+          decided_by: "preview-user-id",
+          decided_at: ago(1),
+          created_at: ago(3),
+          expires_at: ago(2),
+        },
+      ],
+    }),
+    reviewDecide: (p) => {
+      log("approvals.decide", "approval", { id: p.approvalId, decision: p.decision });
+      return {
+        approval: { id: p.approvalId, status: p.decision === "approve" ? "approved" : "rejected", decided_at: new Date().toISOString() },
+        execution: { status: p.decision === "approve" ? "queued" : "not_executed", message: p.decision === "approve" ? "Approved and queued for execution." : "Rejected. No changes made." },
+      };
+    },
   };
 
   return async (op, payload = {}) => {

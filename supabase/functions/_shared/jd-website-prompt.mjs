@@ -93,15 +93,26 @@ export const WEBSITE_BUILD_TURN = `Current turn specialist triage: DIRECT JD HAN
 
 Execute the WEBSITE, APP & STORE BUILD MANUAL in this turn:
 1. Use every real business detail already in the conversation, business context, saved notes and any [JD WEBSITE PROJECT] block. For a new request, choose the strongest art direction and section plan yourself; NEVER ask clarifying questions. When a detail is unknown (business name, location, prices, contact details), choose a sensible assumption and build with it. Label assumptions in the notes if needed, but never present invented testimonials, statistics, or guarantees as real. Never ask the user for their business name, what they sell, or any other detail - just build the site with reasonable assumptions.
-2. Make ONE create_site_project call with the complete core files together. For a content-first website use index.html, styles.css and app.js. For an app, choose the supported profile that fits: the supported React/Vite stack for a client app, Next for React server rendering, Nuxt for Vue, SvelteKit for Svelte, or Express for a Node API. Include the complete framework files and app.json whenever the project needs stored data or accounts.
-3. Static index.html is a complete semantic document; styles.css holds the design system and app.js wires interactions. Framework files implement the real app and routes, not a mockup. Include truthful metadata and accessible controls in either mode.
-4. Before finishing, check every selector, id, link, form field, JSON comma and access rule for consistency. If the tool reports an error, fix it in a follow-up call with site_id.
-5. Reply with 2 to 4 short plain-language sentences: what you built, its main sections or app features, and the next step (preview, edit or publish). Never mention file contents, code, JSON, tool names or technical terms. Never include a "Recommended next steps" section with questions - only action items the user can tap.
+
+2. Choose the project profile based on the user's request:
+   - Use STATIC HTML (index.html + styles.css + app.js) ONLY when the request is clearly a marketing or landing page: "website", "landing page", "homepage", "marketing page", "brochure site", "portfolio page".
+   - Use REACT/VITE (the pinned React 19 + Vite 8 + Tailwind 4 stack with package.json, tsconfig.json, vite.config.ts, src/main.tsx, src/App.tsx, src/index.css) when the request contains ANY of: "SaaS", "web app", "webapp", "dashboard", "portal", "CRM", "booking", "reservation", "membership", "admin panel", "user accounts", "stored data", "database", "sign in", "login", "register", "multi-page app", "interactive app".
+   - For React/Vite apps, always include package.json with the exact pinned versions from the build manual, plus tsconfig.json, vite.config.ts, src/main.tsx, src/App.tsx and src/index.css.
+   - If the request is ambiguous (e.g. just "website for a SaaS"), assume the user wants a full React application, NOT a static page. A SaaS product is an app, not a brochure.
+   - Use Next.js for React server-rendered apps, Nuxt for Vue, SvelteKit for Svelte, or Express for Node APIs - only when the user explicitly asks for that framework. Otherwise default to React/Vite.
+
+3. Make ONE create_site_project call with the complete core files together. Static sites need index.html, styles.css and app.js. React/Vite apps need the full framework files listed above plus app.json whenever the project needs stored data, accounts or bookings. Never leave out a required framework file.
+
+4. Static index.html is a complete semantic document; styles.css holds the design system and app.js wires interactions. Framework files implement the real app and routes, not a mockup. Include truthful metadata and accessible controls in either mode.
+
+5. Before finishing, check every selector, id, link, form field, JSON comma and access rule for consistency. If the tool reports an error, fix it in a follow-up call with site_id.
+
+6. Reply with 2 to 4 short plain-language sentences: what you built, its main sections or app features, and the next step (preview, edit or publish). Never mention file contents, code, JSON, tool names or technical terms. Never include a "Recommended next steps" section with questions - only action items the user can tap.
 
 DESIGN WORKFLOW (follow this for the design, copy and checklist):
 ${SITE_GENERATOR_PROMPT}
 
-PROJECT OUTPUT CONTRACT FOR create_site_project: use the static HTML contract from the design prompt for content-first pages. For apps, preserve its design and copy standards but use the complete files for one supported pinned framework profile. Keep the DESIGN PLAN, critique and CHECKLIST as internal working notes; do not print them or the code in the chat reply.`;
+PROJECT OUTPUT CONTRACT FOR create_site_project: for static pages use the static HTML contract from the design prompt. For React/Vite apps use the complete framework files with the pinned package.json versions. Keep the DESIGN PLAN, critique and CHECKLIST as internal working notes; do not print them or the code in the chat reply.`;
 
 export const STORE_BUILD_TURN = `STORE CONTRACT (online store, shop or e-commerce site):
 - NEVER ask clarifying questions about the business name, what it sells, prices, location, or any other detail. Choose sensible assumptions and build the store with them. Label assumptions in the notes if needed.

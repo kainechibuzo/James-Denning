@@ -440,7 +440,17 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                   </div>
                 )
               ) : hasHtml ? (
-                <iframe title="Website live preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
+                !compiled || compiled.length < 300 ? (
+                  <div className="grid min-h-[300px] flex-1 place-items-center p-6 text-center lg:h-[min(72vh,720px)]">
+                    <div className="max-w-sm">
+                      <Code2 size={24} className="mx-auto text-warn" aria-hidden />
+                      <p className="mt-3 text-sm font-medium">Preview not available</p>
+                      <p className="mt-1 text-xs text-muted">The index.html content is too short or empty to preview. Ask JD to build the full website or edit the file to add real content.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <iframe title="Website live preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
+                )
               ) : activeLang.id === "md" ? (
                 <iframe title="Markdown preview" srcDoc={markdown} sandbox="" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
               ) : (

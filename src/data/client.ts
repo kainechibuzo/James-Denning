@@ -681,6 +681,28 @@ function normalizeLive(op: Op, data: any): any {
       // Real integration.catalog: {integrations, service_checks, service_alerts}
       return data;
     }
+    case "reviewCentre": {
+      // Real approvals.list: {approvals: [{id, run_id, requested_by, status, reason, title, action_key, risk_level, proposal_json, audience_text, execution_status, execution_result_json, decision_note, decided_by, decided_at, expires_at, created_at}]}
+      const approvals = Array.isArray(data.approvals) ? data.approvals : [];
+      return {
+        ...data,
+        approvals: approvals.map((a: any) => ({
+          ...a,
+          title: a.title ?? a.proposal_json?.title ?? null,
+          reason: a.reason ?? "",
+          action_key: a.action_key ?? null,
+          risk_level: a.risk_level ?? null,
+          proposal_json: a.proposal_json ?? null,
+          audience_text: a.audience_text ?? null,
+          execution_status: a.execution_status ?? "not_executed",
+          execution_result_json: a.execution_result_json ?? null,
+        })),
+      };
+    }
+    case "reviewDecide": {
+      // Real approvals.decide: {approval, execution: {status, jobId, message}, conversationId}
+      return data;
+    }
     case "connectorOAuthProviders": {
       // Real providers: {providers: [...]}
       return data;
