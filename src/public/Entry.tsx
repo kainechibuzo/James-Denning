@@ -136,17 +136,17 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
           </div>
           <div className="mx-auto max-w-6xl px-4 sm:px-8">
           <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
-            <div className="rise">
-              <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Organization Operations Platform</p>
-              <SplitText tag="h1" className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]" stagger={0.05} duration={0.55} delay={0.1} reveal="words">
-                Turn your idea into a business.<br /><em className="text-accent">Operated by JD.</em>
-              </SplitText>
-              <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
-                {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
-              </div>
-            </div>
+              <Reveal trigger="mount" distance={24} stagger={0.08} className="rise">
+                <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Organization Operations Platform</p>
+                <SplitText tag="h1" className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]" stagger={0.05} duration={0.55} delay={0.1} reveal="words">
+                  Turn your idea into a business.<br /><em className="text-accent">Operated by JD.</em>
+                </SplitText>
+                <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
+                  {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
+                </div>
+              </Reveal>
             <div className="rounded-3xl border border-line bg-surface p-6">
               <div className="flex items-center justify-between gap-3">
                 <p className="font-mono text-[11px] uppercase tracking-wider text-muted">How every action is tracked</p>
@@ -166,10 +166,10 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
         </section>
 
         <div className="mx-auto max-w-6xl px-4 sm:px-8">
-        <section className="mt-4">
+        <Reveal className="mt-4">
           <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />What you get</p>
           <h2 className="mt-2 max-w-xl font-display text-4xl leading-tight">Everything a small team needs to operate.</h2>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <Reveal trigger="view" stagger={0.07} className="mt-6 grid gap-4 sm:grid-cols-3">
             {FEATURES.map((f) => {
               const Icon = f.icon;
               return (
@@ -180,10 +180,10 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
                 </div>
               );
             })}
-          </div>
-        </section>
+          </Reveal>
+        </Reveal>
 
-        <section className="mt-12 grid gap-8 rounded-2xl border border-line bg-surface p-6 sm:grid-cols-3 sm:p-8">
+        <Reveal trigger="view" stagger={0.07} className="mt-12 grid gap-8 rounded-2xl border border-line bg-surface p-6 sm:grid-cols-3 sm:p-8">
           {STEPS.map(([n, t, d]) => (
             <div key={n}>
               <span className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{n}</span>
@@ -191,14 +191,14 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
               <p className="mt-1 text-sm text-muted">{d}</p>
             </div>
           ))}
-        </section>
+        </Reveal>
 
-        <section className="mt-16">
+        <Reveal className="mt-16">
           <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Pricing</p>
           <h2 className="mt-2 max-w-xl font-display text-4xl leading-tight">Prepaid. No card kept. Nothing renews itself.</h2>
           <p className="mt-3 max-w-xl text-muted">Every Builder plan includes 20 specialist rounds per month, billed once in Naira through Paystack. Start with a 3-day trial — no payment taken.</p>
           <p className="mt-2 max-w-xl text-muted">Specialist work is metered per active hour at your workspace's rate — <strong className="font-medium text-ink">₦1,500 / active hour</strong> by default. A round is 30 minutes, so the quote covers the time that will actually run, and you approve it before anything starts.</p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <Reveal trigger="view" stagger={0.07} className="mt-6 grid gap-4 sm:grid-cols-3">
             {PLANS.map(([period, price, rounds], i) => (
               <div key={period} className={`rounded-2xl border bg-surface p-6 ${i === 1 ? "border-ink shadow-[6px_6px_0_var(--ink)]" : "border-line"}`}>
                 <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{period}</p>
@@ -207,14 +207,14 @@ export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup"
                 <Button className="mt-6 w-full" variant={i === 1 ? "primary" : "ghost"} onClick={() => onAuth("signup")}>Start free trial</Button>
               </div>
             ))}
-          </div>
-        </section>
+          </Reveal>
+        </Reveal>
 
-        <ul className="mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
+        <Reveal trigger="view" stagger={0.07} className="mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
           {["Human approval for consequential actions", "Tenant-isolated data", "Read-only connectors by default", "3-day trial, started when you choose"].map((x) => (
             <li key={x} className="flex items-center gap-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-ok-soft text-ok"><Check size={12} aria-hidden /></span>{x}</li>
           ))}
-        </ul>
+        </Reveal>
         </div>
       </main>
       <footer className="border-t border-line bg-surface">
