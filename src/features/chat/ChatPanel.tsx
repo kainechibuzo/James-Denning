@@ -10,6 +10,7 @@ import { Blocks, VisualWorkspace } from "./Blocks";
 import { RichText } from "./RichText";
 import { LaunchCards } from "./LaunchCards";
 import { CodeEditorHint } from "./CodeStudio";
+import MentionDeck from "../../ui/MentionDeck";
 import { hideRawHtml, saveLatestWebsite } from "../../utils/website-preview";
 import { splitRecommendations } from "./suggestions";
 import { describeControlPrompt, isBuildButtonMessage, LAUNCH_CARD_TOOLS } from "./launch-cards";
@@ -131,6 +132,9 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   const [recovered, setRecovered] = useState<Record<string, any[]>>({});
   const end = useRef<HTMLDivElement>(null);
   const convo = useRef(conversationId);
+  // Guards against MentionDeck clearing its internal query (and thus draft) right
+  // after a mention is selected, so the inserted "@name" text is not wiped.
+  const clearingMention = useRef(false);
   const recog = useRef<any>(null);
   const dispatching = useRef(false);
 
@@ -347,9 +351,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   };
   useEffect(() => () => recog.current?.stop(), []);
 
-  const mention = draft.match(/@([\w-]*)$/);
   const tools = useQuery("connectors");
-  const toolHits = mention ? (tools.data?.items ?? []).filter((c: any) => c.status === "connected" && c.name.toLowerCase().startsWith(mention[1].toLowerCase())) : [];
 
   const report = (m: any) => textPdf("jd-report.pdf", "JD report", `${preview ? "DESIGN PREVIEW - SAMPLE CONTENT\n\n" : ""}${m.text ?? ""}`);
   const streamingMessageJobIds = useMemo(() => new Set(messages
@@ -509,21 +511,33 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
       </div>
 
       <div className="relative mx-auto w-full max-w-3xl px-3 pb-3">
-        {toolHits.length > 0 && (
-          <ul className="absolute bottom-full left-4 z-10 mb-1 w-60 rounded-xl border border-line bg-surface p-1 shadow-xl">
-            {toolHits.map((c: any) => <li key={c.id}><button className="w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-sunken" onClick={() => setDraft(draft.replace(/@[\w-]*$/, `@${c.name} `))}>{c.name} <span className="text-xs text-muted">{humanise(c.grant)}</span></button></li>)}
-          </ul>
-        )}
         <div className="rounded-[20px] border border-line bg-surface p-3 shadow-lg focus-within:border-ink">
           {files.length > 0 && (
             <ul className="flex flex-wrap gap-1 px-2 pt-1">
               {files.map((f) => <li key={f.key} className={cn("flex items-center gap-1 rounded-full py-0.5 pl-3 text-xs", f.state === "failed" ? "bg-bad-soft text-bad" : "bg-sunken")}>{f.name} · {f.note ?? f.state}<IconButton icon={X} size={12} className="size-6" label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((y) => y.key !== f.key))} /></li>)}
             </ul>
           )}
-          <textarea aria-label="Message JD" value={draft} onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
-            placeholder="Describe the outcome you want… (@ for connected tools)" className="w-full resize-none bg-transparent px-3 py-1.5 text-[14px] outline-none"
-            style={{ minHeight: "28px", maxHeight: "160px", overflowY: "auto" }}
+          {/* MentionDeck replaces the composer textarea: chips + @-mention input for connected tools. */}
+          <MentionDeck
+            items={((tools.data?.items ?? []) as any[])
+              .filter((c: any) => c.status === "connected")
+              .map((c: any) => ({ id: c.id, name: c.name, type: "agent" as const }))}
+            defaultValue={[]}
+            onQueryChange={(query) => {
+              if (clearingMention.current && query === "") { clearingMention.current = false; return; }
+              setDraft(query);
+            }}
+            onChange={(_ids, selected) => {
+              const last = selected[selected.length - 1];
+              if (!last) return;
+              clearingMention.current = true;
+              const base = draft.replace(/@[\w-]*\s*$/, "").trimEnd();
+              setDraft(base ? `${base} @${last.name} ` : `@${last.name} `);
+            }}
+            placeholder="Describe the outcome you want… (@ for connected tools)"
+            ariaLabel="Mention a connected tool"
+            width={354}
+            side="bottom"
           />
           <div className="flex flex-wrap items-center gap-1">
             <label className="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:bg-sunken focus-within:outline-2" title="Attach files">
