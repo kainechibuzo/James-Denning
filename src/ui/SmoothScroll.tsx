@@ -27,34 +27,15 @@ export default function SmoothScroll() {
       wheelMultiplier: 0.8,
       touchMultiplier: 0.8,
       infinite: false,
+      autoRaf: true,
+      respectReducedMotion: true,
     });
     lenisRef.current = lenis;
-
-    // Sync ScrollTrigger with Lenis scroll position
-    ScrollTrigger.scrollerProxy(document.body, {
-      scrollTop: () => lenis.scroll,
-      scrollLeft: () => 0,
-      getBoundingClientRect: () => ({
-        top: 0,
-        left: 0,
-        width: window.innerWidth,
-        height: window.innerHeight,
-      }),
-      pinType: document.body.style.transform ? 'transform' : 'fixed',
-    });
-
-    // Connect Lenis to GSAP ticker so ScrollTrigger stays in sync
-    const onTick = (time: number) => {
-      lenis.raf(time * 1000);
-    };
-    gsap.ticker.add(onTick);
-    gsap.ticker.lagSmoothing(0);
 
     // Refresh ScrollTrigger when Lenis scrolls
     lenis.on('scroll', () => ScrollTrigger.refresh());
 
     return () => {
-      gsap.ticker.remove(onTick);
       ScrollTrigger.scrollerProxy(document.body);
       lenis.destroy();
       lenisRef.current = null;

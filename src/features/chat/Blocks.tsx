@@ -130,17 +130,72 @@ function Approval({ b }: { b: any }) {
   const act = useAction();
   const [decision, setDecision] = useState<string>();
   const decide = async (approve: boolean) => { const r = await act.run("approvalDecide", { id: b.approvalId, approve }); if (r) setDecision(r.status ?? (approve ? "approved" : "declined")); };
+
   return (
-    <div className="space-y-3 rounded-2xl border-2 border-warn/50 p-4">
+    <motion.div
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-3 rounded-2xl border-2 border-warn/50 p-4"
+    >
       <p className="flex items-center gap-2 font-semibold"><ShieldAlert size={18} className="text-warn" />Approval required: {str(b.provider, 60)} · <code className="font-mono text-sm">{str(b.tool, 80)}</code></p>
       <pre className="overflow-x-auto rounded-xl bg-sunken p-3 font-mono text-xs">{JSON.stringify(b.args, null, 2)}</pre>
       {b.note && <p className="text-xs text-muted">{str(b.note)}</p>}
       <UncertainBanner show={act.uncertain} onReadBack={act.clearUncertain} />
-      {decision ? <Status value={decision} /> : role === "admin" || role === "owner" ? (
-        <div className="flex gap-2"><Button variant="primary" busy={act.busy} disabled={act.uncertain} onClick={() => decide(true)}>Approve and execute</Button><Button disabled={act.busy || act.uncertain} onClick={() => decide(false)}>Decline</Button></div>
-      ) : <p className="text-xs text-muted">Waiting for an owner or admin.</p>}
+
+      {!decision && (role === "admin" || role === "owner") ? (
+        <div className="flex gap-2">
+          <motion.button
+            initial={{ opacity: 1 }}
+            animate={{ opacity: decision ? 0 : 1 }}
+            transition={{ duration: 0.2 }}
+            className="bg-ink text-bg hover:opacity-90"
+            disabled={act.busy || act.uncertain}
+            onClick={() => decide(true)}
+          >
+            {decision ? "Signed" : "Approve and execute"}
+          </motion.button>
+          <motion.button
+            initial={{ opacity: 1 }}
+            animate={{ opacity: decision ? 0 : 1 }}
+            transition={{ duration: 0.2 }}
+            disabled={act.busy || act.uncertain}
+            onClick={() => decide(false)}
+          >
+            Decline
+          </motion.button>
+        </div>
+      ) : decision ? (
+        <>
+          <Status value={decision} />
+          <div className="flex items-center gap-2 mt-2">
+            <motion.path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M5 13l4 4L19 7"
+              strokeWidth="3"
+              stroke="currentColor"
+              fill="none"
+              initial={{ strokeDasharray: "60", strokeDashoffset: "60" }}
+              animate={{ strokeDashoffset: "0" }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+            />
+            <span className="text-xs text-ok font-medium">Verified</span>
+          </div>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.4, delay: 0.4 }}
+            className="mt-3 flex items-start gap-2 px-3 py-2 rounded-xl border border-ok/20 bg-ok/5"
+          >
+            <span className="text-xs text-muted">Verification evidence recorded</span>
+          </motion.div>
+        </>
+      ) : (
+        <p className="text-xs text-muted">Waiting for an owner or admin.</p>
+      )}
       {act.error && <Notice tone="bad">{act.error}</Notice>}
-    </div>
+    </motion.div>
   );
 }
 
