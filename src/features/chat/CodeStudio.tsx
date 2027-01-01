@@ -383,7 +383,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
             )}
             {active && <span className="ml-auto rounded-full bg-sunken px-2.5 py-1 font-mono text-[11px] text-muted">{activeLang.label}</span>}
           </div>
-          {useSandpackPreview ? (
+          {useSandpackPreview && files.length > 0 ? (
             <SandpackPreview
               files={files}
               activeFile={activePath}
