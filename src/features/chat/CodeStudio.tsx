@@ -469,6 +469,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                 </div>
               )}
             </div>
+          </div>
           )}
         </div>
         <p className="border-t border-line px-5 py-2 text-xs text-muted">
