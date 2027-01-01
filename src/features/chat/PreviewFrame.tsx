@@ -1,14 +1,12 @@
 // Standalone preview frame: receives HTML from the parent via postMessage,
 // writes it into the document, and runs inline scripts under its own CSP.
 // Mounted at /preview-frame. The parent posts { type: "set-preview-html", version: 1, html }.
-// CSP allows 'unsafe-inline' for scripts because the preview HTML is trusted
-// user-generated content (the user's own project files), and connect-src is
-// 'none' so scripts cannot make network requests from the preview frame.
-import { useEffect, useRef } from "react";
+// The CSP for this route is set via vercel.json header rule (allows 'unsafe-inline'
+// for scripts because the preview HTML is trusted user-generated content, and
+// connect-src is 'none' so scripts cannot make network requests from the preview).
+import { useEffect } from "react";
 
 export function PreviewFrame() {
-  const initialized = useRef(false);
-
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       // Only accept messages from our parent window (the app that owns this iframe).
@@ -28,27 +26,8 @@ export function PreviewFrame() {
     };
 
     window.addEventListener("message", onMessage);
-    initialized.current = true;
-    return () => {
-      initialized.current = false;
-      window.removeEventListener("message", onMessage);
-    };
+    return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  return (
-    <html lang="en">
-      <head>
-        <meta charSet="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta
-          httpEquiv="Content-Security-Policy"
-          content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src data: blob: https:; connect-src 'none'; frame-src 'none'"
-        />
-        <title>Preview</title>
-      </head>
-      <body>
-        <div id="preview-root" />
-      </body>
-    </html>
-  );
+  return null;
 }
