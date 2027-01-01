@@ -38,3 +38,4 @@ android/.idea/
 .claude/settings.local.json
 .vercel
 .env*
+.dyad/
