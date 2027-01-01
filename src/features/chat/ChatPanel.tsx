@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
-import { newRequestId } from "../../data/client";
+import { newRequestId, UnavailableError } from "../../data/client";
 import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
 import { Select } from "../../ui/Select";
 import { textPdf } from "../../utils/pdf";
@@ -112,8 +112,8 @@ function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   );
 }
 
-export function ChatPanel({ conversationId, onConversation, onSettled, scope = "workspace", scopeId, suggestions, initialPrompt, initialWebsiteEditor, initialMode, onOpenCodeEditor, onOpenSiteProject, conversations, onSwitchConversation, onNewConversation }:
-  { conversationId?: string; onConversation: (id: string) => void; onSettled?: () => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string; initialWebsiteEditor?: { title: string; html: string }; initialMode?: "ask" | "plan" | "execute"; onOpenCodeEditor?: () => void; onOpenSiteProject?: (id: string) => void; conversations?: Array<{ id: string; title: string }>; currentConversationId?: string | null; onSwitchConversation?: (id: string | null) => void; onNewConversation?: () => void }) {
+export function ChatPanel({ conversationId, onConversation, onSettled, onMissingConversation, scope = "workspace", scopeId, suggestions, initialPrompt, initialWebsiteEditor, initialMode, onOpenCodeEditor, onOpenSiteProject, conversations, onSwitchConversation, onNewConversation }:
+  { conversationId?: string; onConversation: (id: string) => void; onSettled?: () => void; onMissingConversation?: () => void; scope?: string; scopeId?: string; suggestions?: string[]; initialPrompt?: string; initialWebsiteEditor?: { title: string; html: string }; initialMode?: "ask" | "plan" | "execute"; onOpenCodeEditor?: () => void; onOpenSiteProject?: (id: string) => void; conversations?: Array<{ id: string; title: string }>; currentConversationId?: string | null; onSwitchConversation?: (id: string | null) => void; onNewConversation?: () => void }) {
   const { invoke, preview, go, role } = useApp();
   const act = useAction();
   const [messages, setMessages] = useState<any[]>([]);
@@ -136,6 +136,8 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   const convo = useRef(conversationId);
   const recog = useRef<any>(null);
   const dispatching = useRef(false);
+  const missingRef = useRef(onMissingConversation);
+  missingRef.current = onMissingConversation;
 
   const load = useCallback(async (cid: string) => {
     try {
@@ -169,7 +171,19 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
           return next;
         });
       }
-    } catch (e) { setLoadError((e as Error).message); }
+    } catch (e) {
+      if (convo.current !== cid) return;
+      // A stale or deleted conversation id (for example left in a bookmarked
+      // URL) is not a transient failure: drop it and return to a fresh chat
+      // instead of dead-ending on a Retry notice.
+      if (e instanceof UnavailableError && /conversation not found/i.test(e.message)) {
+        setMessages([]);
+        setLoadError(undefined);
+        missingRef.current?.();
+        return;
+      }
+      setLoadError((e as Error).message);
+    }
   }, [invoke]);
 
   useEffect(() => {

@@ -153,8 +153,9 @@ export default function App() {
     if (params.executionMode) search.set("executionMode", params.executionMode);
     else search.delete("executionMode");
     const newUrl = url + (search.toString() ? "?" + search.toString() : "");
-    if (location.href !== newUrl) history.pushState({}, "", newUrl);
-    setPath(newUrl);
+    const target = new URL(newUrl, location.href);
+    if (location.href !== target.href) history.pushState({}, "", target.pathname + target.search);
+    setPath(target.pathname);
     setNav({ route, params });
     document.querySelector("main")?.scrollTo(0, 0);
   }, []);

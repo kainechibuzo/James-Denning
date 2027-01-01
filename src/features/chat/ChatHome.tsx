@@ -67,7 +67,7 @@ export function ConversationList({ current, onPick, scope, scopeId, bump, onOpen
 }
 
 export function ChatHome() {
-  const { nav } = useApp();
+  const { nav, toast } = useApp();
   const [current, setCurrent] = useState<string | undefined>(nav.params.conversationId);
   const [conversationBump, setConversationBump] = useState(0);
   const refreshConversations = useCallback(() => setConversationBump((n) => n + 1), []);
@@ -76,7 +76,19 @@ export function ChatHome() {
   const [tools, setTools] = useState(false);
   const [codeEditor, setCodeEditor] = useState(false);
   const [siteId, setSiteId] = useState<string | undefined>(undefined);
-  const pick = (id?: string) => { setCurrent(id); setPanelKey((k) => k + 1); setHistory(false); };
+  // Keep ?conversationId in step with the conversation on screen so a refresh
+  // reopens it, and a stale id never survives in the address bar.
+  const syncConversationUrl = useCallback((id?: string) => {
+    const url = new URL(location.href);
+    if (id) url.searchParams.set("conversationId", id); else url.searchParams.delete("conversationId");
+    window.history.replaceState({}, "", url.pathname + url.search);
+  }, []);
+  const selectConversation = useCallback((id?: string) => { setCurrent(id); syncConversationUrl(id); }, [syncConversationUrl]);
+  const missingConversation = useCallback(() => {
+    selectConversation(undefined);
+    toast("That conversation is no longer available. Started a new one.", "info");
+  }, [selectConversation, toast]);
+  const pick = (id?: string) => { selectConversation(id); setPanelKey((k) => k + 1); setHistory(false); };
   const openStudio = (id?: string) => { setSiteId(id); setCodeEditor(true); };
   return (
     <div className="flex h-full min-h-0">
@@ -89,7 +101,7 @@ export function ChatHome() {
             <Button size="sm" icon={PanelRight} onClick={() => setTools(true)}>Tools</Button>
           </div>
         </div>
-        <div className="h-full pt-10"><ChatPanel key={panelKey} conversationId={current} onConversation={setCurrent} onSettled={refreshConversations} initialPrompt={nav.params.prompt} initialWebsiteEditor={nav.params.websiteEditor} initialMode={nav.params.executionMode} onOpenCodeEditor={() => openStudio()} onOpenSiteProject={(id) => openStudio(id)} /></div>
+        <div className="h-full pt-10"><ChatPanel key={panelKey} conversationId={current} onConversation={selectConversation} onMissingConversation={missingConversation} onSettled={refreshConversations} initialPrompt={nav.params.prompt} initialWebsiteEditor={nav.params.websiteEditor} initialMode={nav.params.executionMode} onOpenCodeEditor={() => openStudio()} onOpenSiteProject={(id) => openStudio(id)} /></div>
       </div>
       {history && <Modal title="History" drawer onClose={() => setHistory(false)}><div className="h-[75vh]"><ConversationList current={current} onPick={pick} bump={conversationBump} onOpenCodeEditor={() => { setHistory(false); setCodeEditor(true); }} /></div></Modal>}
       {tools && <Tools onClose={() => setTools(false)} />}

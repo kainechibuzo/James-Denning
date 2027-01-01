@@ -13,8 +13,13 @@
     <!-- PWA manifest -->
     <link rel="manifest" href="/manifest.json" />
 
-    <!-- Sitewatch site health monitoring (ingest-only key) -->
+    <!-- Sitewatch site health monitoring (ingest-only key).
+         Disabled: its /api/errors endpoint does not send
+         Access-Control-Allow-Origin, so every report is blocked by CORS on
+         this origin and logs console errors. Re-enable once the Sitewatch
+         server allows https://james-denning.com.ng.
     <script src="https://sitewatch-qhj1.onrender.com/snippet.js" data-key="sw_ingest_E3DjxdHvth7hGj2Qx5Uhufcr"></script>
+    -->
 
     <!-- Full-screen on Android/iOS when added to home screen -->
     <meta name="mobile-web-app-capable" content="yes" />

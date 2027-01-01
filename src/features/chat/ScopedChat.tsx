@@ -21,7 +21,7 @@ export function ScopedChat({ scope, scopeId, suggestions }: { scope: "project" |
         {list.error && <span className="text-xs text-bad">{list.error.message}</span>}
       </div>
       <div className="min-h-0 flex-1">
-        {(list.data || list.error) && <ChatPanel key={panel} conversationId={current} onConversation={(id) => { setPicked(id); void list.reload(); }} scope={scope} scopeId={scopeId} suggestions={suggestions} conversations={items} currentConversationId={current} onSwitchConversation={(id) => open(id)} onNewConversation={() => open(null)} />}
+        {(list.data || list.error) && <ChatPanel key={panel} conversationId={current} onConversation={(id) => { setPicked(id); void list.reload(); }} onMissingConversation={() => open(null)} scope={scope} scopeId={scopeId} suggestions={suggestions} conversations={items} currentConversationId={current} onSwitchConversation={(id) => open(id)} onNewConversation={() => open(null)} />}
       </div>
     </div>
   );
