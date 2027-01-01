@@ -1,5 +1,13 @@
 // Sandpack-powered editor + live preview, gated behind VITE_USE_SANDPACK.
 // When the flag is off, the existing iframe-based preview path is used unchanged.
+//
+// NOTE on templates: Sandpack 2.20.0 does NOT have a "vite-react-ts" template.
+// The predefined templates are: static, angular, react, react-ts, solid, svelte,
+// test-ts, vanilla-ts, vanilla, vue, vue-ts, node, astro. None of these match a
+// Vite + React project structure (our files use src/main.tsx, vite.config.ts,
+// etc.). We therefore do NOT pass a predefined template — we pass our files
+// directly via the `files` prop so they fully replace any template defaults.
+// Sandpack's bundler reads /index.html to find the entry point (src/main.tsx).
 import {
   SandpackProvider,
   SandpackCodeEditor,
@@ -13,7 +21,6 @@ export interface SandpackPreviewProps {
   files: SiteFile[];
   activeFile: string;
   onFileChange: (path: string, content: string) => void;
-  template?: "static" | "react";
   readOnly?: boolean;
 }
 
@@ -94,21 +101,31 @@ export function SandpackPreview({
   files,
   activeFile,
   onFileChange,
-  template = "static",
   readOnly = false,
 }: SandpackPreviewProps) {
   const sandpackFiles = useMemo(() => {
     const mapped: Record<string, string | { code: string }> = {};
     files.forEach((f) => {
+      // Every path starts with "/" so Sandpack's path matching is exact.
       mapped["/" + f.path] = { code: f.content };
     });
     return mapped;
   }, [files]);
 
+  // Log the keys passed to SandpackProvider for debugging.
+  useEffect(() => {
+    const keys = Object.keys(sandpackFiles).sort();
+    console.log("[SandpackPreview] Files passed to SandpackProvider:", keys);
+    console.log("[SandpackPreview] Active file set to:", "/" + activeFile);
+    console.log("[SandpackPreview] No predefined template used — files fully replace template defaults.");
+  }, [sandpackFiles, activeFile]);
+
   return (
     <SandpackProvider
       files={sandpackFiles}
-      template={template}
+      customSetup={{
+        entry: "/index.html",
+      }}
       options={{
         activeFile: "/" + activeFile,
         autorun: true,

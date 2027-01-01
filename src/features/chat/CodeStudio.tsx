@@ -388,7 +388,6 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
               files={files}
               activeFile={activePath}
               onFileChange={(path, content) => updateFileByPath(path, content)}
-              template={isReactProject ? "react" : "static"}
               readOnly={false}
             />
           ) : (

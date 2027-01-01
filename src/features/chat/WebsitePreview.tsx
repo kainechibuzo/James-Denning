@@ -304,7 +304,6 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
             files={[{ path: "index.html", content: draftHtml }]}
             activeFile="index.html"
             onFileChange={(_path, content) => setDraftHtml(content)}
-            template="static"
             readOnly={false}
           />
         ) : (
