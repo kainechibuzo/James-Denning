@@ -443,6 +443,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                   <iframe title={`${buildProfile} app build preview`} src={runtimePreviewUrl} sandbox="allow-scripts allow-forms allow-popups allow-same-origin" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
                 ) : isReactProject && builtHtml ? (
                   <iframe
+                    key={compiled}
                     title="React app build preview"
                     src="/preview-frame"
                     sandbox="allow-scripts"
@@ -472,6 +473,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                 )
               ) : hasHtml ? (
                 <iframe
+                  key={compiled}
                   title="Website live preview"
                   src="/preview-frame"
                   sandbox="allow-scripts"

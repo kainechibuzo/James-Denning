@@ -18,11 +18,27 @@ export function PreviewFrame() {
       if (data.version !== 1) return;
       if (typeof data.html !== "string") return;
 
-      // Write the received HTML into this document so inline scripts execute.
-      // document.documentElement.innerHTML triggers script execution under the
-      // frame's CSP (see vercel.json header rule for /preview-frame), whereas
-      // document.write() is blocked by CSP script-src without 'unsafe-eval'.
-      document.documentElement.innerHTML = data.html;
+      // Extract body content from the received HTML document and replace only
+      // the body. Setting document.documentElement.innerHTML replaces the whole
+      // document (dropping the message listener context) and scripts inserted
+      // via innerHTML never execute. Replacing document.body preserves the
+      // window/message listener, and recreating <script> tags via the DOM API
+      // makes them execute under this frame's CSP ('unsafe-inline').
+      const bodyMatch = data.html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+      const bodyContent = bodyMatch ? bodyMatch[1] : data.html;
+      document.body.innerHTML = bodyContent;
+
+      // Re-create <script> elements so they execute. Scripts inserted by
+      // innerHTML are present in the DOM but never run; cloning them through
+      // createElement/appendChild makes them execute under 'unsafe-inline'.
+      document.querySelectorAll("script").forEach((oldScript) => {
+        const script = document.createElement("script");
+        if (oldScript.src) script.src = oldScript.src;
+        if (oldScript.type) script.type = oldScript.type;
+        if (oldScript.nonce) script.nonce = oldScript.nonce;
+        script.textContent = oldScript.textContent;
+        oldScript.parentNode?.replaceChild(script, oldScript);
+      });
     };
 
     window.addEventListener("message", onMessage);
