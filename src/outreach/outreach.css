@@ -1,0 +1,83 @@
+/* The Outreach kit under an Outreach & Distribution Agent report, and its send
+   dialog. Quiet glass: hairline rings (--qg-ring), never borders; neutral
+   tints; dialogs near-opaque so muted text keeps WCAG AA in both themes;
+   controls at least 44 px tall. */
+
+.jd-outreach { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 0; border-radius: 16px;
+  background: var(--jd-paper-sunk, #f1e9dc); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-outreach-head h3 { margin: 0 0 4px; font-size: 14px; font-weight: 650; color: var(--jd-ink-heading, #1b1e24); }
+.jd-outreach-head p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--jd-ink-muted, #62636b); }
+
+.jd-outreach-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.jd-outreach-tab { min-height: 44px; padding: 8px 14px; border: 0; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--jd-ink, #22252b); font: inherit; font-size: 13px; font-weight: 600;
+  box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-outreach-tab.is-active { background: var(--jd-action, #17191c); color: var(--jd-on-action, #fff); box-shadow: none; }
+.jd-outreach-count { font-variant-numeric: tabular-nums; opacity: 0.85; }
+
+.jd-outreach-panel { display: grid; gap: 10px; }
+.jd-outreach-item { display: grid; gap: 6px; padding: 12px 14px; border: 0; border-radius: 14px;
+  background: var(--jd-paper-raised, #fcfaf5); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-outreach-item h4 { margin: 0; font-size: 13.5px; font-weight: 650; color: var(--jd-ink-heading, #1b1e24); overflow-wrap: anywhere; }
+.jd-outreach-item-meta { margin: 0; font-size: 12px; line-height: 1.5; color: var(--jd-ink-muted, #62636b); overflow-wrap: anywhere; }
+.jd-outreach-item-meta a, .jd-outreach-prospects a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.jd-outreach-text { margin: 0; font-size: 13px; line-height: 1.6; color: var(--jd-ink, #22252b); white-space: pre-wrap; overflow-wrap: anywhere; }
+.jd-outreach-item-actions, .jd-outreach-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.jd-outreach-actions { justify-content: flex-end; }
+.jd-outreach-hint, .jd-outreach-note { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--jd-ink-muted, #62636b); }
+.jd-outreach-note strong { color: var(--jd-ink, #22252b); }
+.jd-outreach-error { margin: 0; padding: 8px 12px; font-size: 13px; line-height: 1.55; color: var(--jd-ink, #22252b);
+  border: 0; border-radius: 0; box-shadow: inset 2px 0 0 var(--jd-rule-red, #8d2f26); }
+.jd-outreach-callout { display: grid; gap: 8px; justify-items: start; padding: 10px 12px; border: 0; border-radius: 0;
+  box-shadow: inset 2px 0 0 var(--jd-brass, #9a7b3f); font-size: 13px; line-height: 1.55; color: var(--jd-ink, #22252b); }
+.jd-outreach-callout p, .jd-outreach-callout ul { margin: 0; }
+.jd-outreach-callout ul { padding-left: 18px; }
+
+.jd-outreach-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 16px;
+  border: 0; border-radius: 999px; cursor: pointer; text-decoration: none; font: inherit; font-size: 13px; font-weight: 600;
+  background: var(--jd-paper-raised, #fcfaf5); color: var(--jd-ink, #22252b); box-shadow: var(--qg-ring-strong, inset 0 0 0 1px rgba(34, 37, 43, 0.16)); }
+.jd-outreach-button.is-primary { background: var(--jd-action, #17191c); color: var(--jd-on-action, #fff); box-shadow: none; }
+.jd-outreach-button.is-quiet { background: transparent; }
+.jd-outreach-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.jd-outreach-button:focus-visible, .jd-outreach-tab:focus-visible, .jd-outreach-icon:focus-visible,
+.jd-outreach-field :is(input, select, textarea):focus-visible, .jd-outreach-check input:focus-visible { outline: 2px solid var(--jd-brass, #9a7b3f); outline-offset: 2px; }
+.jd-outreach-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.jd-outreach-prospects { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.jd-outreach-prospects > li { display: grid; gap: 4px; padding: 10px 12px; border: 0; border-radius: 14px;
+  background: var(--jd-paper-raised, #fcfaf5); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-outreach-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13px; color: var(--jd-ink, #22252b); cursor: pointer; }
+.jd-outreach-check input { width: 18px; height: 18px; flex: none; accent-color: var(--jd-action, #17191c); }
+
+/* The send dialog */
+.jd-outreach-dialog { width: min(600px, calc(100vw - 24px)); max-height: min(90dvh, 820px); padding: 0; border: 0; border-radius: 20px; overflow: auto;
+  background: var(--jd-paper-raised, #fcfaf5); color: var(--jd-ink, #22252b);
+  box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)), 0 24px 64px rgba(0, 0, 0, 0.24); }
+.jd-outreach-dialog::backdrop { background: rgba(18, 22, 28, 0.5); }
+.jd-outreach-dialog-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 18px 10px; background: var(--jd-paper-raised, #fcfaf5); }
+.jd-outreach-dialog-head h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--jd-ink-heading, #1b1e24); }
+.jd-outreach-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--jd-ink, #22252b); box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-outreach-form { display: grid; gap: 14px; padding: 4px 18px 18px; }
+.jd-outreach-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--jd-ink, #22252b); }
+.jd-outreach-field small { font-weight: 400; font-size: 12px; line-height: 1.5; color: var(--jd-ink-muted, #62636b); }
+.jd-outreach-optional { font-weight: 400; color: var(--jd-ink-muted, #62636b); }
+.jd-outreach-field :is(input, select, textarea) { width: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border: 0; border-radius: 12px;
+  font: inherit; font-size: 14px; font-weight: 400; color: var(--jd-ink, #22252b); background: var(--jd-paper, #f6efe4);
+  box-shadow: var(--qg-ring-strong, inset 0 0 0 1px rgba(34, 37, 43, 0.16)); }
+.jd-outreach-field textarea { resize: vertical; line-height: 1.55; }
+.jd-outreach-preview { margin: 0; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--jd-paper, #f6efe4);
+  box-shadow: var(--qg-ring, inset 0 0 0 1px rgba(34, 37, 43, 0.12)); }
+.jd-outreach-preview dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0 0 10px; font-size: 13px; }
+.jd-outreach-preview dt { color: var(--jd-ink-muted, #62636b); }
+.jd-outreach-preview dd { margin: 0; overflow-wrap: anywhere; }
+.jd-outreach-preview pre { margin: 0; font: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 560px) {
+  .jd-outreach-actions { justify-content: stretch; }
+  .jd-outreach-actions .jd-outreach-button { flex: 1 1 auto; }
+}
+
+/* The workspace's input rule (site-design.css) sets 42 px; the send dialog keeps 44 px tap targets. */
+.jd-outreach-dialog.jd-outreach-dialog :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']) { min-height: 44px; }
