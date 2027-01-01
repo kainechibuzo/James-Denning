@@ -18,11 +18,11 @@ export function PreviewFrame() {
       if (data.version !== 1) return;
       if (typeof data.html !== "string") return;
 
-      // Write the received HTML into this document. Inline scripts execute
-      // under this frame's CSP (see vercel.json header rule for /preview-frame).
-      document.open();
-      document.write(data.html);
-      document.close();
+      // Write the received HTML into this document so inline scripts execute.
+      // document.documentElement.innerHTML triggers script execution under the
+      // frame's CSP (see vercel.json header rule for /preview-frame), whereas
+      // document.write() is blocked by CSP script-src without 'unsafe-eval'.
+      document.documentElement.innerHTML = data.html;
     };
 
     window.addEventListener("message", onMessage);
