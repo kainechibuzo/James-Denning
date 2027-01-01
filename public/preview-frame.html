@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preview</title>
+</head>
+<body>
+<script>
+(function () {
+  window.addEventListener('message', function (event) {
+    // Only accept messages from our parent window (the app that owns this iframe).
+    if (event.source !== window.parent) return;
+
+    var data = event.data;
+    if (!data || typeof data !== 'object') return;
+    if (data.type !== 'set-preview-html') return;
+    if (data.version !== 1) return;
+    if (typeof data.html !== 'string') return;
+
+    // Replace the document with the received HTML so inline scripts run.
+    document.documentElement.innerHTML = data.html;
+
+    // Recreate <script> elements so they execute. Scripts inserted by
+    // innerHTML are present in the DOM but never run; cloning them through
+    // createElement/appendChild makes them execute under this frame's CSP
+    // ('unsafe-inline' on /preview-frame, set via vercel.json).
+    document.querySelectorAll('script').forEach(function (oldScript) {
+      var script = document.createElement('script');
+      if (oldScript.src) script.src = oldScript.src;
+      if (oldScript.type) script.type = oldScript.type;
+      if (oldScript.nonce) script.nonce = oldScript.nonce;
+      script.textContent = oldScript.textContent;
+      if (oldScript.parentNode) oldScript.parentNode.replaceChild(script, oldScript);
+    });
+  });
+})();
+</script>
+</body>
+</html>
