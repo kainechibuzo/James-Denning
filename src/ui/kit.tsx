@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleDot, CircleSlash, Clock, Loader2, PlugZap, RefreshCw, ShieldCheck, X, XCircle, HelpCircle, type LucideIcon } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import { cn } from "../utils/cn";
 import { UnavailableError } from "../data/client";
 import { Select } from "./Select";
@@ -10,13 +9,13 @@ export function Button({ variant = "secondary", size = "md", icon: Icon, busy, c
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger" | "dark"; size?: "sm" | "md" | "lg"; icon?: LucideIcon; busy?: boolean }) {
   return (
     <button type="button" {...p} disabled={p.disabled || busy}
-      className={cn("inline-flex items-center justify-center gap-2 rounded-full font-medium transition duration-150 whitespace-nowrap disabled:opacity-45",
+      className={cn("inline-flex items-center justify-center gap-2 rounded-full font-medium transition whitespace-nowrap disabled:opacity-45",
         size === "sm" ? "h-8 px-3 text-xs" : size === "lg" ? "h-12 px-6 text-base" : "h-9 px-4 text-sm",
-        variant === "primary" && "bg-ink text-bg hover:opacity-90 hover:-translate-y-0.5",
-        variant === "dark" && "bg-ink text-bg hover:opacity-90 hover:-translate-y-0.5",
-        variant === "secondary" && "border border-line bg-surface text-ink hover:bg-sunken hover:-translate-y-0.5",
-        variant === "ghost" && "text-muted hover:bg-sunken hover:text-ink hover:-translate-y-0.5",
-        variant === "danger" && "border border-bad/40 text-bad hover:bg-bad-soft hover:-translate-y-0.5",
+        variant === "primary" && "bg-ink text-bg hover:opacity-90",
+        variant === "dark" && "bg-ink text-bg hover:opacity-90",
+        variant === "secondary" && "border border-line bg-surface text-ink hover:bg-sunken",
+        variant === "ghost" && "text-muted hover:bg-sunken hover:text-ink",
+        variant === "danger" && "border border-bad/40 text-bad hover:bg-bad-soft",
         className)}>
       {busy ? <Loader2 size={14} className="animate-spin" /> : Icon && <Icon size={size === "sm" ? 13 : 15} aria-hidden />}
       {children}
@@ -27,7 +26,7 @@ export function Button({ variant = "secondary", size = "md", icon: Icon, busy, c
 export function IconButton({ icon: Icon, label, className, size = 16, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: LucideIcon; label: string; size?: number }) {
   return (
     <button type="button" aria-label={label} title={label} {...p}
-      className={cn("grid size-8 shrink-0 place-items-center rounded-full text-muted transition duration-150 hover:bg-sunken hover:text-ink hover:-translate-y-0.5 disabled:opacity-40", className)}>
+      className={cn("grid size-8 shrink-0 place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink disabled:opacity-40", className)}>
       <Icon size={size} aria-hidden />
     </button>
   );
@@ -77,10 +76,26 @@ export function Status({ value, label }: { value: string; label?: string }) {
   );
 }
 
-export const STAGES = ["proposed", "saved", "approved", "executing", "completed", "verified"] as const;
-
-export type { StepperProps, StepperOrientation } from "./Stepper";
-export { default as Stepper } from "./Stepper";
+/** The product's honest state rail. A step lights up only when the server says so. */
+const STAGES = ["proposed", "saved", "approved", "executing", "completed", "verified"];
+export function StateRail({ stage, outcome }: { stage: string; outcome?: "failed" | "cancelled" }) {
+  const at = STAGES.indexOf(stage);
+  return (
+    <ol className="flex flex-wrap items-center gap-y-1 font-mono text-[10px] uppercase tracking-wider" aria-label={`State: ${outcome ?? stage}`}>
+      {STAGES.map((s, i) => {
+        const failedHere = outcome && i === 4;
+        return (
+          <li key={s} className="flex items-center" aria-current={i === at ? "step" : undefined}>
+            {i > 0 && <span className={cn("mx-1.5 h-px w-3", i <= at ? "bg-ink" : "bg-line")} />}
+            <span className={cn("rounded px-1.5 py-0.5", failedHere ? "bg-bad-soft text-bad" : i === at && !outcome ? "bg-ink text-bg" : i < at || (outcome && i <= at) ? "text-ink" : "text-muted/60")}>
+              {failedHere ? outcome : s}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function Page({ title, eyebrow, intro, actions, children, wide }: { title: ReactNode; eyebrow?: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
@@ -99,47 +114,14 @@ export function Page({ title, eyebrow, intro, actions, children, wide }: { title
 }
 
 export function Tabs({ tabs, value, onChange }: { tabs: [string, string, number?][]; value: string; onChange: (v: string) => void }) {
-  const reduce = useReducedMotion();
-  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const tabsEl = tabsRef.current;
-    if (!tabsEl) return;
-    const activeIndex = tabs.findIndex(([id]) => id === value);
-    if (activeIndex < 0) {
-      setIndicator(null);
-      return;
-    }
-    const activeTab = tabsEl.children[activeIndex] as HTMLElement;
-    const rect = activeTab.getBoundingClientRect();
-    const parentRect = tabsEl.getBoundingClientRect();
-    setIndicator({
-      left: rect.left - parentRect.left,
-      width: rect.width
-    });
-  }, [value, tabs]);
-
   return (
-    <div ref={tabsRef} role="tablist" className="scroll-thin flex gap-1 overflow-x-auto border-b border-line relative pb-2">
-      {tabs.map(([id, label, count]) => {
-        const isActive = value === id;
-        return (
-          <button key={id} role="tab" aria-selected={isActive} onClick={() => onChange(id)}
-            className={cn("-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm", isActive ? "border-ink font-semibold" : "border-transparent text-muted hover:text-ink")}>
-            {label}{!!count && <span className="rounded-full bg-sunken px-1.5 text-[11px] font-semibold text-muted">{count}</span>}
-          </button>
-        );
-      })}
-      {indicator && (
-        <motion.div
-          className="absolute bottom-[-1px] h-[2px] bg-ink rounded-full pointer-events-none"
-          style={{ bottom: '-1px' }}
-          initial={{ left: indicator.left, width: indicator.width }}
-          animate={{ left: indicator.left, width: indicator.width }}
-          transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 30 }}
-        />
-      )}
+    <div role="tablist" className="scroll-thin flex gap-1 overflow-x-auto border-b border-line">
+      {tabs.map(([id, label, count]) => (
+        <button key={id} role="tab" aria-selected={value === id} onClick={() => onChange(id)}
+          className={cn("-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm", value === id ? "border-ink font-semibold" : "border-transparent text-muted hover:text-ink")}>
+          {label}{!!count && <span className="rounded-full bg-sunken px-1.5 text-[11px] font-semibold text-muted">{count}</span>}
+        </button>
+      ))}
     </div>
   );
 }
@@ -198,7 +180,7 @@ export function UncertainBanner({ show, onReadBack }: { show: boolean; onReadBac
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block font-medium text-muted">{label}</span>
+      <span className="mb-1 block font-medium">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
     </label>
@@ -208,8 +190,8 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition duration-150 disabled:opacity-40", checked ? "border-ink bg-ink" : "border-line bg-sunken")}>
-      <span className={cn("absolute top-0.5 size-4.5 rounded-full bg-surface shadow transition duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]", checked ? "left-[22px]" : "left-0.5")} />
+      className={cn("relative h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-40", checked ? "border-ink bg-ink" : "border-line bg-sunken")}>
+      <span className={cn("absolute top-0.5 size-4.5 rounded-full bg-surface shadow transition-all", checked ? "left-[22px]" : "left-0.5")} />
     </button>
   );
 }

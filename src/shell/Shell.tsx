@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CheckCircle2, ChevronDown, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BriefcaseBusiness, Building2, CreditCard, FlaskConical, FolderKanban, Gauge, KeyRound, Lock, LogOut, Mail, Menu, MessageSquare, MessagesSquare, Moon, NotebookPen, Puzzle, ScrollText, Search, Settings, SlidersHorizontal, Sun, UserRound, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useApp, useAction, useQuery } from "../data/context";
 import { routeAllowed, type Role, type RouteId } from "../config/access";
 import { Button, Empty, Form, IconButton, Modal, when } from "../ui/kit";
@@ -11,7 +10,6 @@ const named = <T extends Record<string, any>>(load: () => Promise<T>, key: keyof
 const chat = () => import("../features/chat/ChatHome");
 const work = () => import("../features/Work");
 const admin = () => import("../features/Admin");
-const ReviewCentre = () => import("../features/ReviewCentre").then((m) => ({ default: m.ReviewCentre }));
 
 const VIEWS: Record<RouteId, React.ComponentType> = {
   "jd-chat": named(chat, "ChatHome"),
@@ -34,13 +32,12 @@ const VIEWS: Record<RouteId, React.ComponentType> = {
   settings: named(() => import("../features/Settings"), "SettingsView"),
   "org-create": named(() => import("../features/Settings"), "OrgCreate"),
   "org-create-details": named(() => import("../features/Settings"), "OrgCreate"),
-  "review-centre": lazy(ReviewCentre),
 };
 
 type Item = [RouteId, string, LucideIcon];
 export const NAV: [string, Item[]][] = [
   ["Work", [["jd-chat", "JD Assistant", MessageSquare], ["chats", "Conversations", MessagesSquare], ["projects", "Projects", FolderKanban], ["businesses", "Businesses", Building2], ["specialists", "Specialists", Users], ["team", "Team room", NotebookPen], ["organization", "Organization", Building2], ["jd-operations", "Operations", Activity]]],
-  ["Administration", [["admin-dashboard", "Overview", Gauge], ["review-centre", "Review Centre", CheckCircle2], ["hiring", "Hiring", BriefcaseBusiness], ["jd-skills", "Skills", Puzzle], ["mail-logs", "Email logs", Mail], ["notifications", "Notifications", SlidersHorizontal], ["permissions", "Permissions", KeyRound], ["audit-log", "Audit trail", ScrollText], ["admin-tools", "Admin tools", Wrench]]],
+  ["Administration", [["admin-dashboard", "Overview", Gauge], ["hiring", "Hiring", BriefcaseBusiness], ["jd-skills", "Skills", Puzzle], ["mail-logs", "Email logs", Mail], ["notifications", "Notifications", SlidersHorizontal], ["permissions", "Permissions", KeyRound], ["audit-log", "Audit trail", ScrollText], ["admin-tools", "Admin tools", Wrench]]],
   ["Workspace", [["billing", "Billing", CreditCard], ["settings", "Settings", Settings]]],
 ];
 
@@ -52,7 +49,6 @@ export function Shell({ allowed }: { allowed: boolean }) {
   const [account, setAccount] = useState(false);
   const [inbox, setInbox] = useState(false);
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
-  const [collapsedGroups, setCollapsedGroups] = useState(new Set(["Administration"]));
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); } };
@@ -81,29 +77,17 @@ export function Shell({ allowed }: { allowed: boolean }) {
         {app.workspace.plan && <p className="mt-1 px-2 font-mono text-[10px] uppercase tracking-wider text-muted">{app.workspace.plan}</p>}
       </div>
       <nav aria-label="Main" className="scroll-thin flex-1 overflow-y-auto px-3 pb-3">
-        {groups.map(([g, items]) => {
-          const isCollapsed = collapsedGroups.has(g);
-          return (
-            <div key={g} className="mt-3">
-              <button onClick={() => setCollapsedGroups(prev => {
-                const next = new Set(prev);
-                if (next.has(g)) next.delete(g); else next.add(g);
-                return next;
-              })}
-                className="flex items-center justify-between px-2 pb-1"
-              >
-                <p className="font-mono text-[10px] uppercase tracking-[.16em] text-muted">{g}</p>
-                <ChevronDown size={12} className={`text-muted ${isCollapsed ? '-rotate-90' : ''}`} />
+        {groups.map(([g, items]) => (
+          <div key={g} className="mt-3">
+            <p className="px-2 pb-1 font-mono text-[10px] uppercase tracking-[.16em] text-muted">{g}</p>
+            {items.map(([id, label, Icon]) => (
+              <button key={id} onClick={() => go(id)} aria-current={nav.route === id ? "page" : undefined}
+                className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition", nav.route === id ? "bg-sunken font-semibold text-ink" : "text-muted hover:bg-sunken/70 hover:text-ink")}>
+                <Icon size={15} aria-hidden />{label}
               </button>
-              {!isCollapsed && items.map(([id, label, Icon]) => (
-                <button key={id} onClick={() => go(id)} aria-current={nav.route === id ? "page" : undefined}
-                  className={cn("flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition", nav.route === id ? "bg-surface/50 font-medium text-ink" : "text-muted hover:bg-sunken/70 hover:text-ink")}>
-                  <Icon size={15} aria-hidden />{label}
-                </button>
-              ))}
-            </div>
-          );
-        })}
+            ))}
+          </div>
+        ))}
       </nav>
       <div className="flex items-center gap-2 border-t border-line p-3">
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setAccount(true)}>
@@ -145,17 +129,7 @@ export function Shell({ allowed }: { allowed: boolean }) {
         </header>
         <main id="main" className="scroll-thin min-h-0 flex-1 overflow-y-auto">
           {allowed ? (
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={nav.route + app.workspace.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <Suspense fallback={<div className="p-8"><div className="blink h-24 rounded-2xl bg-sunken" /></div>}><View /></Suspense>
-              </motion.div>
-            </AnimatePresence>
+            <Suspense fallback={<div className="p-8"><div className="blink h-24 rounded-2xl bg-sunken" /></div>}><View key={nav.route + app.workspace.id} /></Suspense>
           ) : (
             <div className="mx-auto max-w-md p-6 pt-20"><Empty icon={Lock} title="Access not granted"><p>Your role does not include this area. An administrator can grant it under Permissions.</p></Empty></div>
           )}
