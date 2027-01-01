@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Code2, Download, ExternalLink, FileUp, FolderUp, Globe, Info, LoaderCircle, Maximize2, Minimize2, Play, Plus, Save, SquareTerminal } from "lucide-react";
 import { useApp } from "../../data/context";
 import { cn } from "../../utils/cn";
-import { compileSitePreview, downloadZip, languageFor, markdownPreview, REACT_STARTER_SITE, siteBuildProfile, STARTER_SITE, type SiteFile, type SiteProject } from "../../utils/site-project";
+import { compileSitePreview, downloadZip, languageFor, makePreviewNonce, markdownPreview, REACT_STARTER_SITE, siteBuildProfile, STARTER_SITE, type SiteFile, type SiteProject } from "../../utils/site-project";
+import { SandpackPreview } from "./SandpackPreview";
 
 const LOCAL_KEY = "jd.siteProject.v3";
 const MAX_FILES = 128;
@@ -138,6 +139,8 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
   const [newFile, setNewFile] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
   const [pane, setPane] = useState<"preview" | "notes" | "build">("preview");
+  const [previewNonce] = useState(() => makePreviewNonce());
+  const useSandpackPreview = import.meta.env.VITE_USE_SANDPACK === "true";
   const escAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -196,12 +199,17 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
   const previewFiles = useMemo(() => builtHtml
     ? [{ path: "index.html", content: builtHtml }, ...files.filter((f) => f.path.toLowerCase() === "app.json")]
     : files, [builtHtml, files]);
-  const compiled = useMemo(() => compileSitePreview(isReactProject ? previewFiles : files), [files, isReactProject, previewFiles]);
+  const compiled = useMemo(() => compileSitePreview(isReactProject ? previewFiles : files, previewNonce), [files, isReactProject, previewFiles, previewNonce]);
   const markdown = useMemo(() => (active && activeLang.id === "md" ? markdownPreview(active.content) : ""), [active, activeLang.id]);
 
   const updateFile = (content: string) => {
     if (!project || !active) return;
     const next = { ...project, files: project.files.map((f) => (f.path === active.path ? { ...f, content } : f)) };
+    setProject(next); saveLocal(next); setDirty(true); setNotice(undefined); setBuiltHtml(""); setRuntimePreviewUrl(""); setBuildError(""); setBuildLogs("");
+  };
+  const updateFileByPath = (path: string, content: string) => {
+    if (!project) return;
+    const next = { ...project, files: project.files.map((f) => (f.path === path ? { ...f, content } : f)) };
     setProject(next); saveLocal(next); setDirty(true); setNotice(undefined); setBuiltHtml(""); setRuntimePreviewUrl(""); setBuildError(""); setBuildLogs("");
   };
   const updateTitle = (title: string) => {
@@ -375,11 +383,20 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
             )}
             {active && <span className="ml-auto rounded-full bg-sunken px-2.5 py-1 font-mono text-[11px] text-muted">{activeLang.label}</span>}
           </div>
-          <div className={cn("grid min-h-0 flex-1", fullscreen ? "lg:grid-cols-2" : "lg:grid-cols-2")}>
-            <div className="flex min-h-[320px] min-w-0 flex-col border-b border-line lg:border-b-0 lg:border-r">
-              {active && <ProjectEditor key={active.path} value={active.content} onChange={updateFile} path={active.path} />}
-            </div>
-            <div className="flex min-h-[320px] min-w-0 flex-col bg-surface/40">
+          {useSandpackPreview ? (
+            <SandpackPreview
+              files={files}
+              activeFile={activePath}
+              onFileChange={(path, content) => updateFileByPath(path, content)}
+              template={isReactProject ? "react" : "static"}
+              readOnly={false}
+            />
+          ) : (
+            <div className={cn("grid min-h-0 flex-1", fullscreen ? "lg:grid-cols-2" : "lg:grid-cols-2")}>
+              <div className="flex min-h-[320px] min-w-0 flex-col border-b border-line lg:border-b-0 lg:border-r">
+                {active && <ProjectEditor key={active.path} value={active.content} onChange={updateFile} path={active.path} />}
+              </div>
+              <div className="flex min-h-[320px] min-w-0 flex-col bg-surface/40">
               <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-[11px] uppercase tracking-wider text-muted">
                 <div className="flex gap-1">
                   <button type="button" onClick={() => setPane("preview")} className={cn("rounded-full px-2.5 py-1 normal-case tracking-normal", pane === "preview" ? "bg-ink text-bg" : "hover:bg-sunken")}>Preview</button>
@@ -440,17 +457,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                   </div>
                 )
               ) : hasHtml ? (
-                !compiled || compiled.length < 300 ? (
-                  <div className="grid min-h-[300px] flex-1 place-items-center p-6 text-center lg:h-[min(72vh,720px)]">
-                    <div className="max-w-sm">
-                      <Code2 size={24} className="mx-auto text-warn" aria-hidden />
-                      <p className="mt-3 text-sm font-medium">Preview not available</p>
-                      <p className="mt-1 text-xs text-muted">The index.html content is too short or empty to preview. Ask JD to build the full website or edit the file to add real content.</p>
-                    </div>
-                  </div>
-                ) : (
-                  <iframe title="Website live preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
-                )
+                <iframe title="Website live preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
               ) : activeLang.id === "md" ? (
                 <iframe title="Markdown preview" srcDoc={markdown} sandbox="" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
               ) : (
@@ -462,7 +469,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                 </div>
               )}
             </div>
-          </div>
+          )}
         </div>
         <p className="border-t border-line px-5 py-2 text-xs text-muted">
           Edits stay private until you publish. The published link is james-denning.com.ng/sites/&lt;your-slug&gt;. Contact forms save messages to JD Cloud. Export downloads all files as a ZIP. Import adds your own files or folder.
