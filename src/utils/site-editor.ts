@@ -18,8 +18,10 @@ const FONT_QUERY =
 
 export const EDITOR_FONT_LINK = `<link rel="stylesheet" data-editor-ui="true" href="https://fonts.googleapis.com/css2?${FONT_QUERY}">`;
 
-/** Injected as the last child of <body> in edit mode. */
-export const EDITOR_BRIDGE_SCRIPT = `<script data-editor-ui="true">
+/** Injected as the last child of <body> in edit mode. Accepts an optional CSP nonce. */
+export function editorBridgeScript(nonce?: string): string {
+  const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
+  return `<script data-editor-ui="true"${nonceAttr}>
 (function () {
   var HOST = "site-editor-host";
   var ME = "site-editor";
@@ -161,6 +163,10 @@ export const EDITOR_BRIDGE_SCRIPT = `<script data-editor-ui="true">
   send("ready", {});
 })();
 </script>`;
+}
+
+/** Backward-compatible constant (no nonce). */
+export const EDITOR_BRIDGE_SCRIPT = editorBridgeScript();
 
 export type EditorSelection = {
   path: number[];

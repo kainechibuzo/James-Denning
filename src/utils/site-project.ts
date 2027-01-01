@@ -251,8 +251,32 @@ export function languageFor(path: string): LanguageInfo {
   return hit ? hit[1] : { id: "txt", label: "Text" };
 }
 
+/** Generate a CSP nonce for preview scripts. */
+export function makePreviewNonce(): string {
+  const array = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(array);
+  } else {
+    for (let i = 0; i < array.length; i++) array[i] = Math.floor(Math.random() * 256);
+  }
+  return btoa(String.fromCharCode(...array)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Add a nonce attribute to every inline <script> tag in an HTML string. */
+export function addNonceToScripts(html: string, nonce: string): string {
+  return html.replace(
+    /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
+    (tag, attrs, content) => {
+      if (attrs.includes("nonce=")) return tag;
+      const trimmed = attrs.trim();
+      const suffix = trimmed ? ` ${trimmed}` : "";
+      return `<script nonce="${nonce}"${suffix}>${content}</script>`;
+    }
+  );
+}
+
 /** Inline styles.css and app.js into index.html, the same way the published page is built. */
-export function compileSitePreview(files: SiteFile[]): string {
+export function compileSitePreview(files: SiteFile[], nonce?: string): string {
   const list = Array.isArray(files) ? files : [];
   const find = (href: string) => {
     const clean = String(href || "").split(/[?#]/)[0].replace(/^\.?\//, "");
@@ -273,12 +297,17 @@ export function compileSitePreview(files: SiteFile[]): string {
     const f = find(src);
     if (!f) return "";
     used.add(f.path);
-    return `<script>\n${f.content}\n</script>`;
+    const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
+    return `<script${nonceAttr}>\n${f.content}\n</script>`;
   });
   for (const f of list) {
     if (used.has(f.path)) continue;
     if (/\.css$/i.test(f.path)) html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `<style>\n${f.content}\n</style>\n</head>`) : `<style>\n${f.content}\n</style>\n${html}`;
-    else if (/\.js$/i.test(f.path)) html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `<script>\n${f.content}\n</script>\n</body>`) : `${html}\n<script>\n${f.content}\n</script>`;
+    else if (/\.js$/i.test(f.path)) {
+      const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
+      const scriptTag = `<script${nonceAttr}>\n${f.content}\n</script>`;
+      html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${scriptTag}\n</body>`) : `${html}\n${scriptTag}`;
+    }
   }
   // In the editor preview, give window.JDApp an in-memory stub shaped like the
   // real published SDK (tables, data methods and customer/auth methods).
@@ -301,14 +330,18 @@ export function compileSitePreview(files: SiteFile[]): string {
       }
     } catch { /* invalid app.json is shown by the save/publish validation */ }
     const stubData = JSON.stringify({ tables: appTables, authEnabled }).replace(/</g, "\\u003c");
-    const stub = `<script>(function(){var data=${stubData};var tables=data.tables;var rows={};tables.forEach(function(t){rows[t.key]=[];});var user=null;var nextId=1;function tableRows(t){return rows[t]||null;}window.JDApp={ready:Promise.resolve(),slug:"preview",config:{slug:"preview",auth:{enabled:data.authEnabled,minPasswordLength:8}},tables:tables,list:async function(t){var list=tableRows(t);if(!list)throw new Error("Unknown table: "+t);return list.slice();},get:async function(t,id){var list=tableRows(t)||[];return list.find(function(r){return r.id===id;})||null;},add:async function(t,d){var list=tableRows(t);if(!list)throw new Error("Unknown table: "+t);var row=Object.assign({},d,{id:"preview-"+(nextId++)});list.push(row);return row;},update:async function(t,id,d){var list=tableRows(t)||[];var i=list.findIndex(function(r){return r.id===id;});if(i<0)throw new Error("Record not found.");list[i]=Object.assign({},list[i],d,{id:id});return list[i];},remove:async function(t,id){var list=tableRows(t)||[];var i=list.findIndex(function(r){return r.id===id;});if(i>=0)list.splice(i,1);return {ok:true};},auth:{signUp:async function(input){input=input||{};user={id:"preview-user",email:String(input.email||"preview@example.com"),name:String(input.name||"Preview user"),role:"customer"};return user;},signIn:async function(input){input=input||{};user={id:"preview-user",email:String(input.email||"preview@example.com"),name:"Preview user",role:"customer"};return user;},signInAdmin:async function(input){input=input||{};user={id:"preview-admin",email:String(input.email||"owner@example.com"),name:"Preview admin",role:"admin"};return user;},signOut:async function(){user=null;},currentUser:async function(){return user;},isAdmin:async function(){return Boolean(user&&user.role==="admin");}}};})();</script>`;
+    const stub = `<script${nonce ? ` nonce="${nonce}"` : ""}>(function(){var data=${stubData};var tables=data.tables;var rows={};tables.forEach(function(t){rows[t.key]=[];});var user=null;var nextId=1;function tableRows(t){return rows[t]||null;}window.JDApp={ready:Promise.resolve(),slug:"preview",config:{slug:"preview",auth:{enabled:data.authEnabled,minPasswordLength:8}},tables:tables,list:async function(t){var list=tableRows(t);if(!list)throw new Error("Unknown table: "+t);return list.slice();},get:async function(t,id){var list=tableRows(t)||[];return list.find(function(r){return r.id===id;})||null;},add:async function(t,d){var list=tableRows(t);if(!list)throw new Error("Unknown table: "+t);var row=Object.assign({},d,{id:"preview-"+(nextId++)});list.push(row);return row;},update:async function(t,id,d){var list=tableRows(t)||[];var i=list.findIndex(function(r){return r.id===id;});if(i<0)throw new Error("Record not found.");list[i]=Object.assign({},list[i],d,{id:id});return list[i];},remove:async function(t,id){var list=tableRows(t)||[];var i=list.findIndex(function(r){return r.id===id;});if(i>=0)list.splice(i,1);return {ok:true};},auth:{signUp:async function(input){input=input||{};user={id:"preview-user",email:String(input.email||"preview@example.com"),name:String(input.name||"Preview user"),role:"customer"};return user;},signIn:async function(input){input=input||{};user={id:"preview-user",email:String(input.email||"preview@example.com"),name:"Preview user",role:"customer"};return user;},signInAdmin:async function(input){input=input||{};user={id:"preview-admin",email:String(input.email||"owner@example.com"),name:"Preview admin",role:"admin"};return user;},signOut:async function(){user=null;},currentUser:async function(){return user;},isAdmin:async function(){return Boolean(user&&user.role==="admin");}}};})();</script>`;
     html = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (h) => `${h}${stub}`) : `${stub}${html}`;
   }
   // Neutralise multi-page links in the preview so they do not navigate away.
   html = html.replace(/\?page=[A-Za-z0-9._/-]+/g, "#").replace(/data-jd-page="[^"]*"/g, "");
 
+  // Ensure every inline script carries the nonce so it can execute under a nonce-based CSP.
+  if (nonce) html = addNonceToScripts(html, nonce);
+
   // Scripts may run, but the preview is isolated from the app and the network.
-  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; font-src data: https:; connect-src 'none'; frame-src 'none'; form-action 'none'">`;
+  const cspNonce = nonce ? `'nonce-${nonce}'` : "'unsafe-inline'";
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${cspNonce}; style-src 'unsafe-inline'; img-src data: https:; font-src data: https:; connect-src 'none'; frame-src 'none'; form-action 'none'">`;
   if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, (head) => `${head}${csp}`);
   if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, (tag) => `${tag}<head>${csp}</head>`);
   return `<!doctype html><html><head>${csp}</head><body>${html}</body></html>`;

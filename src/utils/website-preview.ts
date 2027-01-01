@@ -1,5 +1,40 @@
+/** Generate a cryptographically random base64url nonce for CSP script authorization. */
+export function generateNonce(): string {
+  const array = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    crypto.getRandomValues(array);
+  } else {
+    for (let i = 0; i < array.length; i++) array[i] = Math.floor(Math.random() * 256);
+  }
+  return btoa(String.fromCharCode(...array)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Build a nonce-based CSP string for a preview iframe. */
+export function makePreviewCSP(nonce: string): string {
+  return `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
+}
+
+/** Build a CSP meta tag with a nonce for a preview iframe. */
+export function makePreviewCSPMeta(nonce: string): string {
+  return `<meta http-equiv="Content-Security-Policy" content="${makePreviewCSP(nonce)}">`;
+}
+
+/** Backward-compatible constant (uses 'unsafe-inline' for non-nonce contexts). */
 export const PREVIEW_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src data: https://fonts.gstatic.com; img-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 export const PREVIEW_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
+
+/** Add a nonce attribute to every inline <script> tag in an HTML string. */
+export function addNonceToScripts(html: string, nonce: string): string {
+  return html.replace(
+    /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
+    (tag, attrs, content) => {
+      if (attrs.includes("nonce=")) return tag;
+      const trimmed = attrs.trim();
+      const suffix = trimmed ? ` ${trimmed}` : "";
+      return `<script nonce="${nonce}"${suffix}>${content}</script>`;
+    }
+  );
+}
 const MODEL_CONTROL_TOKEN_BODY = String.raw`<\|[^<>\n]{0,120}\|>|<\/?(?:tool_call|tool_calls|tool_call_begin|tool_call_end|tool_response|thinking|analysis|h:analysis)\b(?:\s[^<>]{0,120})?>?`;
 const MODEL_CONTROL_TOKEN = new RegExp(MODEL_CONTROL_TOKEN_BODY, "gi");
 const MODEL_CONTROL_TOKEN_TEST = new RegExp(MODEL_CONTROL_TOKEN_BODY, "i");
@@ -27,27 +62,34 @@ export function hardenWebsitePreviewHtml(html: string): string {
 }
 
 /** Ensure preview HTML is a complete document with our CSP meta first in <head>. */
-export function ensurePreviewDocument(html: string): string {
+export function ensurePreviewDocument(html: string, nonce?: string): string {
   let source = typeof html === "string" ? html.trim() : "";
   if (!/<html\b/i.test(source)) {
     source = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>${source}</body></html>`;
   }
   source = source.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>/gi, "");
-  source = source.replace(/<head\b[^>]*>/i, (head) => `${head}${PREVIEW_CSP_META}`);
+  const cspMeta = nonce ? makePreviewCSPMeta(nonce) : PREVIEW_CSP_META;
+  source = source.replace(/<head\b[^>]*>/i, (head) => `${head}${cspMeta}`);
+  // Add nonce to every inline script so it can execute under a nonce-based CSP.
+  if (nonce) source = addNonceToScripts(source, nonce);
   return source;
 }
 
 /** Build the document used by the editable preview: CSP meta first, fonts, optional bridge. */
-export function buildEditorPreviewDocument(html: string, options: { edit: boolean; bridge: string; fontLink: string }): string {
-  let source = ensurePreviewDocument(html);
+export function buildEditorPreviewDocument(html: string, options: { edit: boolean; bridge: string; fontLink: string; nonce?: string }): string {
+  const { nonce } = options;
+  let source = ensurePreviewDocument(html, nonce);
   if (!/<head\b/i.test(source)) {
-    source = source.replace(/<html\b[^>]*>/i, (tag) => `${tag}<head>${PREVIEW_CSP_META}${options.fontLink}</head>`);
+    source = source.replace(/<html\b[^>]*>/i, (tag) => `${tag}<head>${nonce ? makePreviewCSPMeta(nonce) : PREVIEW_CSP_META}${options.fontLink}</head>`);
   } else if (!/fonts\.googleapis\.com/i.test(source)) {
     source = source.replace(/<head\b[^>]*>/i, (head) => `${head}${options.fontLink}`);
   }
   if (options.edit) {
-    if (/<\/body>/i.test(source)) source = source.replace(/<\/body>/i, `${options.bridge}</body>`);
-    else source = `${source}${options.bridge}`;
+    const bridge = nonce
+      ? `<script data-editor-ui="true" nonce="${nonce}">${options.bridge}</script>`
+      : `<script data-editor-ui="true">${options.bridge}</script>`;
+    if (/<\/body>/i.test(source)) source = source.replace(/<\/body>/i, `${bridge}</body>`);
+    else source = `${source}${bridge}`;
   }
   return source;
 }
