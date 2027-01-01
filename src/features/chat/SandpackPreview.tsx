@@ -1,6 +1,11 @@
 // Sandpack-powered editor + live preview, gated behind VITE_USE_SANDPACK.
 // When the flag is off, the existing iframe-based preview path is used unchanged.
-import { SandpackProvider, CodeEditor, Preview, useSandpack } from "@codesandbox/sandpack-react";
+import {
+  SandpackProvider,
+  SandpackCodeEditor,
+  SandpackPreview as SandpackPreviewComponent,
+  useSandpack,
+} from "@codesandbox/sandpack-react";
 import { useEffect, useMemo, useRef } from "react";
 import type { SiteFile } from "../../utils/site-project";
 
@@ -86,22 +91,18 @@ export function SandpackPreview({
         activeFile: "/" + activeFile,
         autorun: true,
         autoReload: true,
-        readOnly,
-        showTabs: false,
-        showLineNumbers: true,
-        showInlineErrors: true,
-        showConsole: false,
-        showConsoleButton: false,
-        showRefreshButton: false,
-        wrapContent: false,
-        resizablePanels: false,
-        layout: "preview",
       }}
       theme="dark"
     >
       <div className="flex flex-col h-full w-full bg-surface">
-        <CodeEditor />
-        <Preview className="flex-1" />
+        <SandpackCodeEditor
+          showLineNumbers
+          showInlineErrors
+          readOnly={readOnly}
+        />
+        <div className="flex-1">
+          <SandpackPreviewComponent />
+        </div>
       </div>
     </SandpackProvider>
   );

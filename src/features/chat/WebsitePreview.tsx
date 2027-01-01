@@ -303,7 +303,7 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
           <SandpackPreview
             files={[{ path: "index.html", content: draftHtml }]}
             activeFile="index.html"
-            onFileChange={(path, content) => setDraftHtml(content)}
+            onFileChange={(_path, content) => setDraftHtml(content)}
             template="static"
             readOnly={false}
           />
@@ -380,7 +380,7 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
               {editingWait.open && <pre className="mt-1 max-h-60 w-full overflow-auto rounded-lg bg-bg p-2 font-mono text-[11px]">{askText || "Element edit requested."}</pre>}
             </div>
           )}
-        </div>)
+        </div>)}
         {drawerOpen && (
           <aside className="flex w-[420px] max-w-full shrink-0 flex-col border-l border-line bg-surface" aria-label="Code drawer">
             <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
