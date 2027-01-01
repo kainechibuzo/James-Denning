@@ -8,6 +8,7 @@ import { Shell } from "./shell/Shell";
 import { AuthScreen, Landing, Consent, ResetPassword } from "./public/Entry";
 import { ApplyPage } from "./public/Apply";
 import { PublishedSite } from "./public/PublishedSite";
+import { PreviewFrame } from "./features/chat/PreviewFrame";
 import { Button, Empty, Field, Modal, Notice } from "./ui/kit";
 import { INDUSTRY_PRESETS } from "./config/catalogues";
 
@@ -197,7 +198,9 @@ export default function App() {
   let view;
   const publishedSite = path.match(/^\/sites\/([^/]+)\/?$/);
   const apply = path.match(/^\/apply\/([^/]+)\/?$/);
-  if (publishedSite) view = <PublishedSite slug={decodeURIComponent(publishedSite[1])} invoke={CONFIGURED ? liveInvoke(null) : previewInvoke} />;
+  const previewFrame = path === "/preview-frame";
+  if (previewFrame) view = <PreviewFrame />;
+  else if (publishedSite) view = <PublishedSite slug={decodeURIComponent(publishedSite[1])} invoke={CONFIGURED ? liveInvoke(null) : previewInvoke} />;
   else if (apply) view = <ApplyPage slug={decodeURIComponent(apply[1])} invoke={CONFIGURED ? liveInvoke(null) : previewInvoke} preview={!CONFIGURED} onHome={() => navigate("/")} />;
   else if (path === "/oauth/consent") view = <Consent />;
   else if (recovery) view = <ResetPassword onDone={() => { history.replaceState({}, "", location.pathname); location.reload(); }} onBack={async () => { await supabase?.auth.signOut(); history.replaceState({}, "", location.pathname); setRecovery(false); setSession(null); setBoot("ready"); }} />;
@@ -221,7 +224,7 @@ export default function App() {
   }} onSignOut={async () => { await supabase?.auth.signOut(); setBoot("ready"); setNeedsProfile(null); }} />;
   else if (!session) view = authView
     ? <AuthScreen mode={authView} onMode={setAuthView} onBack={() => setAuthView(null)} onPreview={openPreview} />
-    : <Landing onAuth={setAuthView} />;
+    : <Landing onAuth={setAuthView} onPreview={CONFIGURED ? undefined : openPreview} />;
   else {
     const can = makeCan(session.role, session.grants);
     const allowed = routeAllowed(nav.route, session.role, can);
