@@ -17,26 +17,19 @@ export interface SandpackPreviewProps {
   readOnly?: boolean;
 }
 
-export function SandpackPreview({
+/** Inner component rendered inside SandpackProvider so useSandpack() has context. */
+function SandpackInner({
   files,
-  activeFile,
   onFileChange,
-  template = "static",
-  readOnly = false,
-}: SandpackPreviewProps) {
+  readOnly,
+}: {
+  files: SiteFile[];
+  onFileChange: (path: string, content: string) => void;
+  readOnly?: boolean;
+}) {
   const { sandpack } = useSandpack();
-  // Set to true when our `files` prop changes so we don't sync our own
-  // updates back out of Sandpack (prevents update loops).
   const isPropUpdate = useRef(false);
   const lastSyncedFiles = useRef<Record<string, string>>({});
-
-  const sandpackFiles = useMemo(() => {
-    const mapped: Record<string, string | { code: string }> = {};
-    files.forEach((f) => {
-      mapped["/" + f.path] = { code: f.content };
-    });
-    return mapped;
-  }, [files]);
 
   // Remember what we last sent to Sandpack, so we only sync back genuine
   // user edits from the Sandpack editor (not our own prop-driven updates).
@@ -84,6 +77,35 @@ export function SandpackPreview({
   }, [files]);
 
   return (
+    <div className="flex flex-col h-full w-full bg-surface">
+      <SandpackCodeEditor
+        showLineNumbers
+        showInlineErrors
+        readOnly={readOnly}
+      />
+      <div className="flex-1">
+        <SandpackPreviewComponent />
+      </div>
+    </div>
+  );
+}
+
+export function SandpackPreview({
+  files,
+  activeFile,
+  onFileChange,
+  template = "static",
+  readOnly = false,
+}: SandpackPreviewProps) {
+  const sandpackFiles = useMemo(() => {
+    const mapped: Record<string, string | { code: string }> = {};
+    files.forEach((f) => {
+      mapped["/" + f.path] = { code: f.content };
+    });
+    return mapped;
+  }, [files]);
+
+  return (
     <SandpackProvider
       files={sandpackFiles}
       template={template}
@@ -94,16 +116,7 @@ export function SandpackPreview({
       }}
       theme="dark"
     >
-      <div className="flex flex-col h-full w-full bg-surface">
-        <SandpackCodeEditor
-          showLineNumbers
-          showInlineErrors
-          readOnly={readOnly}
-        />
-        <div className="flex-1">
-          <SandpackPreviewComponent />
-        </div>
-      </div>
+      <SandpackInner files={files} onFileChange={onFileChange} readOnly={readOnly} />
     </SandpackProvider>
   );
 }
