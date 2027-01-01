@@ -6,7 +6,6 @@ export const PERMISSIONS = [
   ["page:jd-chat", "Chat with JD and the AI workforce"],
   ["page:jd-operations", "Operations workspace, task queue and runs"],
   ["page:jd-skills", "Import, review and publish skill packages"],
-  ["page:review-centre", "Review and decide workspace approval requests"],
   ["page:hiring", "Job posts and applicants"],
   ["page:mail-logs", "Outbound email history"],
   ["page:notifications", "Workspace notification settings"],
@@ -16,8 +15,8 @@ export const PERMISSIONS = [
 ] as const;
 
 export const ROLE_DEFAULTS: Record<string, string[]> = {
-  owner: ["page:jd-chat", "page:jd-operations", "page:review-centre"],
-  manager: ["page:jd-chat", "page:jd-operations", "page:review-centre"],
+  owner: ["page:jd-chat", "page:jd-operations"],
+  manager: ["page:jd-chat", "page:jd-operations"],
 };
 
 export type Grants = {
@@ -40,8 +39,7 @@ export type RouteId =
   | "jd-chat" | "jd-operations" | "jd-skills" | "billing" | "hiring" | "mail-logs"
   | "notifications" | "permissions" | "settings" | "admin-tools" | "audit-log"
   | "admin-dashboard" | "org-create" | "org-create-details" | "businesses"
-  | "specialists" | "organization" | "projects" | "chats" | "team"
-  | "review-centre";
+  | "specialists" | "organization" | "projects" | "chats" | "team";
 
 type Can = (key: string) => boolean;
 
@@ -65,7 +63,6 @@ export function routeAllowed(id: RouteId, role: Role, can: Can): boolean {
     case "org-create-details": return full;
     case "specialists":
     case "organization": return full || can("page:jd-chat");
-    case "review-centre": return full || can("page:review-centre");
     case "team": return true;
     case "businesses":
     case "projects":
