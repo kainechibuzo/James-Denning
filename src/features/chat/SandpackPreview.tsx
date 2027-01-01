@@ -118,6 +118,14 @@ export function SandpackPreview({
     console.log("[SandpackPreview] Files passed to SandpackProvider:", keys);
     console.log("[SandpackPreview] Active file set to:", "/" + activeFile);
     console.log("[SandpackPreview] No predefined template used — files fully replace template defaults.");
+
+    // Hide Sandpack's own file tabs — JD's file tabs are used instead.
+    const style = document.createElement("style");
+    style.textContent = ".sp-tabs { display: none !important; }";
+    document.head.appendChild(style);
+    return () => {
+      document.head.removeChild(style);
+    };
   }, [sandpackFiles, activeFile]);
 
   return (
