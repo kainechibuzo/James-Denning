@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FileDown, MessageSquare, Pause, Play, Plus, Square, UserPlus } from "lucide-react";
 import { useAction, useApp, useQuery } from "../data/context";
 import { CADENCES, SPECIALISTS, roleName } from "../config/catalogues";
-import { Button, Card, Confirm, Empty, Field, Form, Load, Modal, Notice, Page, Stepper, STAGES, Status, Tabs, UncertainBanner, when } from "../ui/kit";
+import { Button, Card, Confirm, Empty, Field, Form, Load, Modal, Notice, Page, StateRail, Status, Tabs, UncertainBanner, when } from "../ui/kit";
 import { Select } from "../ui/Select";
 import { textPdf } from "../utils/pdf";
 
@@ -50,7 +50,7 @@ export function Specialists() {
                   <Card key={r.id}>
                     <div className="flex flex-wrap items-center gap-2"><Status value={r.status} /><h3 className="font-semibold">{roleName(r.role)}</h3><span className="text-xs text-muted">{r.kind === "plan" ? `Plan · ${r.cadence.replace("_", " ")} · ${r.delivered}/${r.max} delivered` : "Single run"} · {when(r.createdAt)}</span></div>
                     <p className="mt-1 text-sm">{r.brief}</p>
-                    {r.reason && <div className="mt-2"><Notice tone={/standby|idle|waiting/i.test(r.reason) ? "info" : /credit|limit|quota/i.test(r.reason) ? "warn" : "info"} action={/credit/i.test(r.reason) && <Button size="sm" onClick={() => go("billing")}>Top up</Button>}>{r.reason}</Notice></div>}
+                    {r.reason && <div className="mt-2"><Notice tone="warn" action={/credit/i.test(r.reason) && <Button size="sm" onClick={() => go("billing")}>Top up</Button>}>{r.reason}</Notice></div>}
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {r.report && <><Button size="sm" onClick={async () => { const x = await act.run("runReport", { id: r.id }); if (x) setReport(x); }}>Open report</Button>
                         <Button size="sm" icon={FileDown} onClick={async () => { const x = await act.run("runReport", { id: r.id }); if (x) textPdf(`report-${r.id}.pdf`, x.title, x.body); }}>PDF</Button></>}
@@ -112,7 +112,7 @@ function Hire({ role, onClose, onDone }: { role: string; onClose: () => void; on
   };
   return (
     <Modal title={`Hire · ${roleName(role)}`} onClose={onClose} wide>
-      <Stepper steps={STAGES} activeIndex={0} />
+      <StateRail stage="proposed" />
       {isContinuous && !preview && <Notice tone="warn">Continuous hiring requires the server to be enabled. If you see an error, contact your administrator to enable this feature.</Notice>}
       <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); const r = await act.run("hireQuote", payload); if (r) setQuote(r); }}>
         <Field label="Brief" hint="Describe what you need the specialist to do (20-2,000 characters)"><textarea className="field" rows={3} required value={v.brief} onChange={(e) => change({ brief: e.target.value })} /></Field>

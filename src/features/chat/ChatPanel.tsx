@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, ArrowRight, ArrowUp, AtSign, Copy, GitBranch, Mic, MicOff, Paperclip, Pause, Play, RotateCcw, Square, X, FileDown } from "lucide-react";
 import { useAction, useApp, useQuery } from "../../data/context";
 import { newRequestId } from "../../data/client";
-import { Button, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
+import { Button, Confirm, IconButton, Notice, Status, UncertainBanner, humanise, when } from "../../ui/kit";
 import { Select } from "../../ui/Select";
 import { textPdf } from "../../utils/pdf";
 import { cn } from "../../utils/cn";
@@ -10,7 +10,6 @@ import { Blocks, VisualWorkspace } from "./Blocks";
 import { RichText } from "./RichText";
 import { LaunchCards } from "./LaunchCards";
 import { CodeEditorHint } from "./CodeStudio";
-import MentionDeck from "../../ui/MentionDeck";
 import { hideRawHtml, saveLatestWebsite } from "../../utils/website-preview";
 import { splitRecommendations } from "./suggestions";
 import { describeControlPrompt, isBuildButtonMessage, LAUNCH_CARD_TOOLS } from "./launch-cards";
@@ -51,10 +50,11 @@ function ActivityLine({ label, details, seconds }: { label: string; details?: st
   );
 }
 
-function ChatJobCard({ jobId, job, active, onCheckAgain }: {
+function ChatJobCard({ jobId, job, active, onStop, onCheckAgain }: {
   jobId: string;
   job: Job;
   active: boolean;
+  onStop: () => void;
   onCheckAgain: () => void;
 }) {
   const failed = job.status === "failed";
@@ -91,6 +91,7 @@ function ChatJobCard({ jobId, job, active, onCheckAgain }: {
               details={activity.length ? activity.join("\n") : undefined}
               seconds={seconds}
             />
+            <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={onStop}>Stop</Button>
           </>
         ) : <Status value={job.status} />}
         {unknown && <Button size="sm" className="ml-auto" onClick={onCheckAgain}>Check again</Button>}
@@ -124,6 +125,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   const [mode, setMode] = useState<"ask" | "plan" | "execute">(initialMode === "ask" || initialMode === "plan" ? initialMode : "execute");
   const [style, setStyle] = useState("balanced");
   const [files, setFiles] = useState<Attachment[]>([]);
+  const [stopping, setStopping] = useState<string>();
   const [listening, setListening] = useState(false);
   const [sendError, setSendError] = useState<string>();
   const [activitySeconds, setActivitySeconds] = useState(0);
@@ -132,9 +134,6 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   const [recovered, setRecovered] = useState<Record<string, any[]>>({});
   const end = useRef<HTMLDivElement>(null);
   const convo = useRef(conversationId);
-  // Guards against MentionDeck clearing its internal query (and thus draft) right
-  // after a mention is selected, so the inserted "@name" text is not wiped.
-  const clearingMention = useRef(false);
   const recog = useRef<any>(null);
   const dispatching = useRef(false);
 
@@ -351,7 +350,9 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
   };
   useEffect(() => () => recog.current?.stop(), []);
 
+  const mention = draft.match(/@([\w-]*)$/);
   const tools = useQuery("connectors");
+  const toolHits = mention ? (tools.data?.items ?? []).filter((c: any) => c.status === "connected" && c.name.toLowerCase().startsWith(mention[1].toLowerCase())) : [];
 
   const report = (m: any) => textPdf("jd-report.pdf", "JD report", `${preview ? "DESIGN PREVIEW - SAMPLE CONTENT\n\n" : ""}${m.text ?? ""}`);
   const streamingMessageJobIds = useMemo(() => new Set(messages
@@ -371,12 +372,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
               <h2 className="font-display text-5xl sm:text-6xl">What should be <em className="text-accent">true</em> next?</h2>
               <p className="mx-auto mt-3 max-w-md text-sm text-muted">Describe the outcome. JD checks your records, plans, and asks before anything consequential.</p>
               <div className="mx-auto mt-6 flex max-w-xl flex-wrap justify-center gap-2">
-                {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => (
-  <div key={s} className="flex items-center gap-2 rounded-md border border-line bg-surface p-3 text-left hover:bg-sunken/60 transition-colors">
-    <span className="text-sm text-muted">{s}</span>
-    <ArrowRight size={12} className="text-muted" />
-  </div>
-))}
+                {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => <Button key={s} onClick={() => enqueue(s)}>{s}</Button>)}
               </div>
               {onOpenCodeEditor && <CodeEditorHint onOpen={onOpenCodeEditor} />}
             </div>
@@ -416,6 +412,9 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                   <span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span>
                   <strong>JD</strong>
                   {status && <Status value={status} />}
+                  {streaming && liveActive && jobId && (
+                    <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
+                  )}
                 </header>
                 {streaming ? (
                   <>
@@ -482,6 +481,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                       <span className="grid size-6 place-items-center rounded-md bg-ink font-display italic text-bg">J</span>
                       <strong>JD</strong>
                       <Status value={j.status} />
+                      <Button size="sm" variant="danger" icon={Square} className="ml-auto" onClick={() => setStopping(jobId)}>Stop</Button>
                     </header>
                     <div className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{hideRawHtml(partial)}</div>
                     <p className="text-xs text-muted">
@@ -497,6 +497,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
                     jobId={jobId}
                     job={j}
                     active={isActive}
+                    onStop={() => setStopping(jobId)}
                     onCheckAgain={() => setJobs((x) => ({ ...x, [jobId]: { status: "queued" } }))}
                   />
                 );
@@ -516,33 +517,21 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
       </div>
 
       <div className="relative mx-auto w-full max-w-3xl px-3 pb-3">
-        <div className="rounded-2xl border border-line bg-surface p-3 shadow-lg focus-within:border-ink">
+        {toolHits.length > 0 && (
+          <ul className="absolute bottom-full left-4 z-10 mb-1 w-60 rounded-xl border border-line bg-surface p-1 shadow-xl">
+            {toolHits.map((c: any) => <li key={c.id}><button className="w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-sunken" onClick={() => setDraft(draft.replace(/@[\w-]*$/, `@${c.name} `))}>{c.name} <span className="text-xs text-muted">{humanise(c.grant)}</span></button></li>)}
+          </ul>
+        )}
+        <div className="rounded-[20px] border border-line bg-surface p-3 shadow-lg focus-within:border-ink">
           {files.length > 0 && (
             <ul className="flex flex-wrap gap-1 px-2 pt-1">
               {files.map((f) => <li key={f.key} className={cn("flex items-center gap-1 rounded-full py-0.5 pl-3 text-xs", f.state === "failed" ? "bg-bad-soft text-bad" : "bg-sunken")}>{f.name} · {f.note ?? f.state}<IconButton icon={X} size={12} className="size-6" label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((y) => y.key !== f.key))} /></li>)}
             </ul>
           )}
-          {/* MentionDeck replaces the composer textarea: chips + @-mention input for connected tools. */}
-          <MentionDeck
-            items={((tools.data?.items ?? []) as any[])
-              .filter((c: any) => c.status === "connected")
-              .map((c: any) => ({ id: c.id, name: c.name, type: "agent" as const }))}
-            defaultValue={[]}
-            onQueryChange={(query) => {
-              if (clearingMention.current && query === "") { clearingMention.current = false; return; }
-              setDraft(query);
-            }}
-            onChange={(_ids, selected) => {
-              const last = selected[selected.length - 1];
-              if (!last) return;
-              clearingMention.current = true;
-              const base = draft.replace(/@[\w-]*\s*$/, "").trimEnd();
-              setDraft(base ? `${base} @${last.name} ` : `@${last.name} `);
-            }}
-            placeholder="Describe the outcome you want… (@ for connected tools)"
-            ariaLabel="Mention a connected tool"
-            className="w-full"
-            side="bottom"
+          <textarea aria-label="Message JD" value={draft} onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+            placeholder="Describe the outcome you want… (@ for connected tools)" className="w-full resize-none bg-transparent px-3 py-1.5 text-[14px] outline-none"
+            style={{ minHeight: "28px", maxHeight: "160px", overflowY: "auto" }}
           />
           <div className="flex flex-wrap items-center gap-1">
             <label className="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:bg-sunken focus-within:outline-2" title="Attach files">
@@ -557,32 +546,19 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
             <Select aria-label="Response style" title="Response style" value={style} onChange={setStyle} variant="plain" triggerClassName="h-8 gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-muted transition hover:border-ink/20 hover:bg-sunken hover:text-ink" options={[{ value: "concise", label: "Concise" }, { value: "balanced", label: "Balanced" }, { value: "detailed", label: "Detailed" }]} />
             <div className="ml-auto flex items-center gap-1">
               <IconButton icon={paused ? Play : Pause} label={paused ? "Resume queue" : "Pause queue"} className={paused ? "bg-warn-soft text-warn" : ""} onClick={() => setPaused(!paused)} />
-              {active.length > 0 ? (
-                <button
-                  aria-label="Stop current response"
-                  onClick={() => {
-                    const jobId = active[0];
-                    setJobs((j) => ({ ...j, [jobId]: { ...j[jobId], status: "cancelled" } }));
-                    void act.run("jobCancel", { jobId }).then((r) => {
-                      if (r && convo.current) void load(convo.current);
-                    });
-                  }}
-                  className="grid size-9 place-items-center rounded-full bg-bad text-white hover:bg-bad/90"
-                >
-                  <Square size={15} fill="white" />
-                </button>
-              ) : (
-                <>
-                  {active.length === 0 && draft.trim() && paused && <Button size="sm" onClick={() => send(true)}>Send alongside</Button>}
-                  <button aria-label="Send" disabled={!draft.trim()} onClick={() => send()} className="grid size-9 place-items-center rounded-full bg-ink text-bg disabled:opacity-35"><ArrowUp size={17} /></button>
-                </>
-              )}
+              {active.length > 0 && draft.trim() && <Button size="sm" onClick={() => send(true)}>Send alongside</Button>}
+              <button aria-label={active.length || paused ? "Add to queue" : "Send"} disabled={!draft.trim()} onClick={() => send()} className="grid size-9 place-items-center rounded-full bg-ink text-bg disabled:opacity-35"><ArrowUp size={17} /></button>
             </div>
           </div>
         </div>
         <p className="mt-1 text-center text-[11px] text-muted">{paused ? "Queue paused — new requests wait." : mode === "execute" ? "Execute mode still stops for approval on consequential actions." : "A reply is not proof of an outcome."}</p>
       </div>
 
+      {stopping && (
+        <Confirm title="Stop this run?" danger confirmLabel="Request cancellation" busy={act.busy} onClose={() => setStopping(undefined)}
+          body="Queued or waiting work will be cancelled. Steps already performed are not undone."
+          onConfirm={async () => { const r = await act.run("jobCancel", { jobId: stopping }); if (r) setJobs((j) => ({ ...j, [stopping]: { status: r.status === "cancelled" ? "cancelled" : "requested" } })); setStopping(undefined); }} />
+      )}
     </div>
   );
 }

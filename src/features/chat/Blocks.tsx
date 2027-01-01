@@ -1,10 +1,9 @@
 /** Structured response protocol + visual_workspace. Unknown types are ignored, counts bounded, text never becomes HTML. */
 import { useState } from "react";
-import { motion } from "motion/react";
 import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, FileCheck2, Plug, ShieldAlert, UserPlus } from "lucide-react";
 import { useAction, useApp } from "../../data/context";
 import { roleName } from "../../config/catalogues";
-import { Button, Notice, Status, Stepper, STAGES, UncertainBanner, humanise, when } from "../../ui/kit";
+import { Button, Notice, Status, StateRail, UncertainBanner, humanise, when } from "../../ui/kit";
 import { Select } from "../../ui/Select";
 import { cn } from "../../utils/cn";
 import { RichText } from "./RichText";
@@ -130,72 +129,17 @@ function Approval({ b }: { b: any }) {
   const act = useAction();
   const [decision, setDecision] = useState<string>();
   const decide = async (approve: boolean) => { const r = await act.run("approvalDecide", { id: b.approvalId, approve }); if (r) setDecision(r.status ?? (approve ? "approved" : "declined")); };
-
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className="space-y-3 rounded-2xl border-2 border-warn/50 p-4"
-    >
+    <div className="space-y-3 rounded-2xl border-2 border-warn/50 p-4">
       <p className="flex items-center gap-2 font-semibold"><ShieldAlert size={18} className="text-warn" />Approval required: {str(b.provider, 60)} · <code className="font-mono text-sm">{str(b.tool, 80)}</code></p>
       <pre className="overflow-x-auto rounded-xl bg-sunken p-3 font-mono text-xs">{JSON.stringify(b.args, null, 2)}</pre>
       {b.note && <p className="text-xs text-muted">{str(b.note)}</p>}
       <UncertainBanner show={act.uncertain} onReadBack={act.clearUncertain} />
-
-      {!decision && (role === "admin" || role === "owner") ? (
-        <div className="flex gap-2">
-          <motion.button
-            initial={{ opacity: 1 }}
-            animate={{ opacity: decision ? 0 : 1 }}
-            transition={{ duration: 0.2 }}
-            className="bg-ink text-bg hover:opacity-90"
-            disabled={act.busy || act.uncertain}
-            onClick={() => decide(true)}
-          >
-            {decision ? "Signed" : "Approve and execute"}
-          </motion.button>
-          <motion.button
-            initial={{ opacity: 1 }}
-            animate={{ opacity: decision ? 0 : 1 }}
-            transition={{ duration: 0.2 }}
-            disabled={act.busy || act.uncertain}
-            onClick={() => decide(false)}
-          >
-            Decline
-          </motion.button>
-        </div>
-      ) : decision ? (
-        <>
-          <Status value={decision} />
-          <div className="flex items-center gap-2 mt-2">
-            <motion.path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M5 13l4 4L19 7"
-              strokeWidth="3"
-              stroke="currentColor"
-              fill="none"
-              initial={{ strokeDasharray: "60", strokeDashoffset: "60" }}
-              animate={{ strokeDashoffset: "0" }}
-              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
-            />
-            <span className="text-xs text-ok font-medium">Verified</span>
-          </div>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.4, delay: 0.4 }}
-            className="mt-3 flex items-start gap-2 px-3 py-2 rounded-xl border border-ok/20 bg-ok/5"
-          >
-            <span className="text-xs text-muted">Verification evidence recorded</span>
-          </motion.div>
-        </>
-      ) : (
-        <p className="text-xs text-muted">Waiting for an owner or admin.</p>
-      )}
+      {decision ? <Status value={decision} /> : role === "admin" || role === "owner" ? (
+        <div className="flex gap-2"><Button variant="primary" busy={act.busy} disabled={act.uncertain} onClick={() => decide(true)}>Approve and execute</Button><Button disabled={act.busy || act.uncertain} onClick={() => decide(false)}>Decline</Button></div>
+      ) : <p className="text-xs text-muted">Waiting for an owner or admin.</p>}
       {act.error && <Notice tone="bad">{act.error}</Notice>}
-    </motion.div>
+    </div>
   );
 }
 
@@ -207,65 +151,59 @@ function HireQuote({ b }: { b: any }) {
   // A status recorded by the server wins over what this browser remembers.
   const state = b.status === "approved" || b.status === "queued" ? "queued" : b.status === "declined" ? "declined" : local;
 
+  if (showInfo) {
+    return (
+      <div className="space-y-4 rounded-2xl border-2 border-ink bg-surface p-6">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><UserPlus size={18} /></span>
+          <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
+        </div>
+        <div className="rounded-xl border border-line bg-sunken p-4">
+          <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted">Specialist work notebook</p>
+          <ul className="space-y-2 text-sm">
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Role: {roleName(str(b.role))}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Task: {str(b.task, 400)}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Status: {state}</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={14} className="mt-0.5 shrink-0 text-ok" />
+              <span className="min-w-0">Credits: {Number(b.credits) || 1} work credit</span>
+            </li>
+          </ul>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => setShowInfo(false)}>Back to conversation</Button>
+          <Button variant="primary" size="sm" onClick={() => go("businesses")}>Continue to your site</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <motion.div
-      layout
-      className={showInfo
-        ? "space-y-4 rounded-2xl border-2 border-ink bg-surface p-6"
-        : "space-y-3 rounded-2xl border border-line bg-surface p-4"
-      }
-    >
-      {showInfo ? (
-        <>
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><UserPlus size={18} /></span>
-            <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
+    <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><UserPlus size={18} /></span>
+        <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
+      </div>
+      <StateRail stage={state === "queued" ? "approved" : "proposed"} outcome={state === "declined" ? "cancelled" : undefined} />
+      <UncertainBanner show={act.uncertain} onReadBack={() => { act.clearUncertain(); }} />
+      {state === "queued" ? <Button size="sm" onClick={() => setShowInfo(true)}>Info</Button>
+        : state === "declined" ? <p className="text-xs text-muted">Declined. Nothing was started.</p>
+        : role === "admin" || role === "owner" ? (
+          <div className="flex gap-2">
+            <Button variant="primary" busy={act.busy} disabled={act.uncertain} onClick={async () => { if (await act.run("proposalApprove", { proposalId: b.id, role: b.role, task: b.task }, "Assignment approved and queued")) setState("queued"); }}>Approve and launch</Button>
+            <Button disabled={act.busy || act.uncertain} onClick={async () => { if (await act.run("proposalDecline", { proposalId: b.id })) setState("declined"); }}>Decline</Button>
           </div>
-          <div className="rounded-xl border border-line bg-sunken p-4">
-            <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted">Specialist work notebook</p>
-            <ul className="space-y-2 text-sm">
-              <li className="flex items-start gap-2">
-                <Check size={14} className="mt-0.5 shrink-0 text-ok" />
-                <span className="min-w-0">Role: {roleName(str(b.role))}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check size={14} className="mt-0.5 shrink-0 text-ok" />
-                <span className="min-w-0">Task: {str(b.task, 400)}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check size={14} className="mt-0.5 shrink-0 text-ok" />
-                <span className="min-w-0">Status: {state}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check size={14} className="mt-0.5 shrink-0 text-ok" />
-                <span className="min-w-0">Credits: {Number(b.credits) || 1} work credit</span>
-              </li>
-            </ul>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setShowInfo(false)}>Back to conversation</Button>
-            <Button variant="primary" size="sm" onClick={() => go("businesses")}>Continue to your site</Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><UserPlus size={18} /></span>
-            <div className="min-w-0"><p className="font-semibold">{roleName(str(b.role))}</p><p className="text-sm text-muted">“{str(b.task, 400)}”</p><p className="mt-1 font-mono text-xs">{Number(b.credits) || 1} work credit · charged only if a report is delivered</p></div>
-          </div>
-          <Stepper steps={STAGES} activeIndex={STAGES.indexOf(state === "queued" ? "approved" : "proposed")} />
-          <UncertainBanner show={act.uncertain} onReadBack={() => { act.clearUncertain(); }} />
-          {state === "queued" ? <Button size="sm" onClick={() => setShowInfo(true)}>Info</Button>
-            : state === "declined" ? <p className="text-xs text-muted">Declined. Nothing was started.</p>
-            : role === "admin" || role === "owner" ? (
-              <div className="flex gap-2">
-                <Button variant="primary" busy={act.busy} disabled={act.uncertain} onClick={async () => { if (await act.run("proposalApprove", { proposalId: b.id, role: b.role, task: b.task }, "Assignment approved and queued")) setState("queued"); }}>Approve and launch</Button>
-                <Button disabled={act.busy || act.uncertain} onClick={async () => { if (await act.run("proposalDecline", { proposalId: b.id })) setState("declined"); }}>Decline</Button>
-              </div>
-            ) : <p className="text-xs text-muted">Only an owner or admin can approve a hire.</p>}
-        </>
-      )}
-    </motion.div>
+        ) : <p className="text-xs text-muted">Only an owner or admin can approve a hire.</p>}
+    </div>
   );
 }
 
