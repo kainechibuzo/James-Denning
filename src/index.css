@@ -28,13 +28,13 @@
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0b0d;
-  --surface: #121417;
+  --bg: #161514;
+  --surface: #1F1E1C;
   --sunken: #1a1d21;
   --line: #272b31;
-  --ink: #e4e7ec;
+  --ink: #ECEBE9;
   --muted: #9aa1ac;
-  --accent: #c7ced8;
+  --accent: #D97757;
   --accent-ink: #0a0b0d;
   --accent-soft: #23272e;
   --ok: #6fce9e;
@@ -264,3 +264,10 @@ button:disabled { cursor: not-allowed; }
 .hljs-number, .hljs-literal { color: var(--info); }
 .hljs-comment { color: var(--muted); font-style: italic; }
 .hljs-title { color: var(--warn); }
+
+/* Subtle top-edge borders for key surfaces in dark mode */
+.prompt-box,
+.code-editor-card,
+.suggestion-pill {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}

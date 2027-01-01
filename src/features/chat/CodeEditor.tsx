@@ -5,7 +5,7 @@ export function CodeEditor({ value, onChange, ariaLabel }: { value: string; onCh
   const lineCount = useMemo(() => value.split("\n").length, [value]);
   const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1).join("\n"), [lineCount]);
   return (
-    <div className="relative flex min-h-[280px] flex-1 overflow-hidden bg-sunken">
+    <div className="relative flex min-h-[280px] flex-1 overflow-hidden bg-sunken code-editor-card">
       <div ref={gutterRef} aria-hidden className="w-11 shrink-0 select-none overflow-hidden border-r border-line bg-surface/70 px-2 py-3 text-right font-mono text-xs leading-relaxed text-muted">
         <pre className="m-0 font-mono leading-relaxed">{lineNumbers}</pre>
       </div>

@@ -372,7 +372,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
               <h2 className="font-display text-5xl sm:text-6xl">What should be <em className="text-accent">true</em> next?</h2>
               <p className="mx-auto mt-3 max-w-md text-sm text-muted">Describe the outcome. JD checks your records, plans, and asks before anything consequential.</p>
               <div className="mx-auto mt-6 flex max-w-xl flex-wrap justify-center gap-2">
-                {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => <Button key={s} onClick={() => enqueue(s)}>{s}</Button>)}
+                {(suggestions ?? ["Give me business ideas I can start", "Draft a launch plan", "Hire research on my market", "Send an email to the waitlist"]).map((s) => <Button key={s} className="suggestion-pill" onClick={() => enqueue(s)}>{s}</Button>)}
               </div>
               {onOpenCodeEditor && <CodeEditorHint onOpen={onOpenCodeEditor} />}
             </div>
@@ -530,7 +530,7 @@ export function ChatPanel({ conversationId, onConversation, onSettled, scope = "
           )}
           <textarea aria-label="Message JD" value={draft} onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
-            placeholder="Describe the outcome you want… (@ for connected tools)" className="w-full resize-none bg-transparent px-3 py-1.5 text-[14px] outline-none"
+            placeholder="Describe the outcome you want… (@ for connected tools)" className="w-full resize-none bg-transparent px-3 py-1.5 text-[14px] outline-none prompt-box"
             style={{ minHeight: "28px", maxHeight: "160px", overflowY: "auto" }}
           />
           <div className="flex flex-wrap items-center gap-1">
