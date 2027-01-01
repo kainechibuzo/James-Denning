@@ -316,9 +316,18 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
                 key={frameKey}
                 ref={iframeRef}
                 title="Site preview"
-                srcDoc={doc}
+                src="/preview-frame"
                 sandbox="allow-scripts"
                 referrerPolicy="no-referrer"
+                onLoad={() => {
+                  const iframe = iframeRef.current;
+                  if (iframe && doc) {
+                    iframe.contentWindow?.postMessage(
+                      { type: "set-preview-html", version: 1, html: doc },
+                      "*"
+                    );
+                  }
+                }}
                 className="block h-[min(70vh,680px)] w-full bg-white"
               />
             </div>

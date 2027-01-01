@@ -144,6 +144,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
   const escAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
+  const previewFrameRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => { folderInput.current?.setAttribute("webkitdirectory", ""); }, []);
 
@@ -441,7 +442,21 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                 runtimePreviewUrl ? (
                   <iframe title={`${buildProfile} app build preview`} src={runtimePreviewUrl} sandbox="allow-scripts allow-forms allow-popups allow-same-origin" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
                 ) : isReactProject && builtHtml ? (
-                  <iframe title="React app build preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
+                  <iframe
+                    title="React app build preview"
+                    src="/preview-frame"
+                    sandbox="allow-scripts"
+                    ref={previewFrameRef}
+                    onLoad={() => {
+                      if (previewFrameRef.current && compiled) {
+                        previewFrameRef.current.contentWindow?.postMessage(
+                          { type: "set-preview-html", version: 1, html: compiled },
+                          "*"
+                        );
+                      }
+                    }}
+                    className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]"
+                  />
                 ) : (
                   <div className="grid min-h-[300px] flex-1 place-items-center p-6 text-center">
                     <div className="max-w-sm">
@@ -456,7 +471,21 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                   </div>
                 )
               ) : hasHtml ? (
-                <iframe title="Website live preview" srcDoc={compiled} sandbox="allow-scripts" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
+                <iframe
+                  title="Website live preview"
+                  src="/preview-frame"
+                  sandbox="allow-scripts"
+                  ref={previewFrameRef}
+                  onLoad={() => {
+                    if (previewFrameRef.current && compiled) {
+                      previewFrameRef.current.contentWindow?.postMessage(
+                        { type: "set-preview-html", version: 1, html: compiled },
+                        "*"
+                      );
+                    }
+                  }}
+                  className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]"
+                />
               ) : activeLang.id === "md" ? (
                 <iframe title="Markdown preview" srcDoc={markdown} sandbox="" className="min-h-[300px] w-full flex-1 bg-white lg:h-[min(72vh,720px)]" />
               ) : (
