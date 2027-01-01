@@ -8,12 +8,13 @@ import {
 import { Button } from "../../ui/kit";
 import { Select } from "../../ui/Select";
 import { cn } from "../../utils/cn";
-import { buildEditorPreviewDocument, websiteDownloadName } from "../../utils/website-preview";
+import { buildEditorPreviewDocument, generateNonce, websiteDownloadName } from "../../utils/website-preview";
 import {
-  EDITOR_BRIDGE_SCRIPT, EDITOR_FONTS, EDITOR_FONT_LINK, escapeEditorHtml,
+  editorBridgeScript, EDITOR_FONTS, EDITOR_FONT_LINK, escapeEditorHtml,
   isValidPreviewMessage, sendToPreview, type EditorSelection,
 } from "../../utils/site-editor";
 import { CodeEditor } from "./CodeEditor";
+import { SandpackPreview } from "./SandpackPreview";
 
 export type WebsiteEditorProps = {
   website: { title: string; html: string };
@@ -50,7 +51,9 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editMode, setEditMode] = useState(true);
   const [draftHtml, setDraftHtml] = useState(website.html);
-  const [doc, setDoc] = useState(() => buildEditorPreviewDocument(website.html, { edit: true, bridge: EDITOR_BRIDGE_SCRIPT, fontLink: EDITOR_FONT_LINK }));
+  const [previewNonce] = useState(() => generateNonce());
+  const useSandpackPreview = import.meta.env.VITE_USE_SANDPACK === "true";
+  const [doc, setDoc] = useState(() => buildEditorPreviewDocument(website.html, { edit: true, bridge: editorBridgeScript(previewNonce), fontLink: EDITOR_FONT_LINK, nonce: previewNonce }));
   const [selection, setSelection] = useState<EditorSelection | null>(null);
   const [frameKey, setFrameKey] = useState(0);
   const [askOpen, setAskOpen] = useState(false);
@@ -72,7 +75,7 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
 
   const rebuild = (html: string, edit: boolean) => {
     draftRef.current = html;
-    setDoc(buildEditorPreviewDocument(html, { edit, bridge: EDITOR_BRIDGE_SCRIPT, fontLink: EDITOR_FONT_LINK }));
+    setDoc(buildEditorPreviewDocument(html, { edit, bridge: editorBridgeScript(previewNonce), fontLink: EDITOR_FONT_LINK, nonce: previewNonce }));
     setSelection(null);
     setFrameKey((k) => k + 1);
   };
@@ -296,21 +299,30 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
       </nav>
 
       <div className="flex min-h-0">
-        <div ref={stageRef} className="relative min-w-0 flex-1 bg-sunken p-2 sm:p-3">
-          <div
-            className="jd-preview-frame mx-auto overflow-hidden rounded-xl border border-line bg-surface"
-            style={{ width: selectedViewport.width ? `min(100%, ${selectedViewport.width}px)` : "100%" }}
-          >
-            <iframe
-              key={frameKey}
-              ref={iframeRef}
-              title="Site preview"
-              srcDoc={doc}
-              sandbox="allow-scripts"
-              referrerPolicy="no-referrer"
-              className="block h-[min(70vh,680px)] w-full bg-white"
-            />
-          </div>
+        {useSandpackPreview ? (
+          <SandpackPreview
+            files={[{ path: "index.html", content: draftHtml }]}
+            activeFile="index.html"
+            onFileChange={(path, content) => setDraftHtml(content)}
+            template="static"
+            readOnly={false}
+          />
+        ) : (
+          <div ref={stageRef} className="relative min-w-0 flex-1 bg-sunken p-2 sm:p-3">
+            <div
+              className="jd-preview-frame mx-auto overflow-hidden rounded-xl border border-line bg-surface"
+              style={{ width: selectedViewport.width ? `min(100%, ${selectedViewport.width}px)` : "100%" }}
+            >
+              <iframe
+                key={frameKey}
+                ref={iframeRef}
+                title="Site preview"
+                srcDoc={doc}
+                sandbox="allow-scripts"
+                referrerPolicy="no-referrer"
+                className="block h-[min(70vh,680px)] w-full bg-white"
+              />
+            </div>
 
           {editMode && selection && toolbarPos && (
             <div
@@ -368,8 +380,7 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
               {editingWait.open && <pre className="mt-1 max-h-60 w-full overflow-auto rounded-lg bg-bg p-2 font-mono text-[11px]">{askText || "Element edit requested."}</pre>}
             </div>
           )}
-        </div>
-
+        </div>)
         {drawerOpen && (
           <aside className="flex w-[420px] max-w-full shrink-0 flex-col border-l border-line bg-surface" aria-label="Code drawer">
             <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
