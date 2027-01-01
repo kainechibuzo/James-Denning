@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, FlaskConical, MessageSquare, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Check, FlaskConical, MessageSquare, ShieldCheck, Users } from "lucide-react";
 import { CONFIGURED, supabase } from "../data/client";
-import { Button, Field, Notice } from "../ui/kit";
-import SplitText from "../ui/SplitText";
-import Reveal from "../ui/Reveal";
-import SmoothScroll from "../ui/SmoothScroll";
-import PatternWaves from "../components/PatternWaves.jsx";
-import SideRays from "../ui/SideRays";
+import { Button, Field, Notice, StateRail } from "../ui/kit";
 
 export const Mark = ({ className = "" }: { className?: string }) => (
   <span className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight ${className}`}>
@@ -14,6 +9,12 @@ export const Mark = ({ className = "" }: { className?: string }) => (
     JAMES-DENNING
   </span>
 );
+
+const FEATURES = [
+  { icon: MessageSquare, title: "A conversation that works", body: "Ask, plan or execute. Answers come back as choices, forms, checklists and approvals you can act on." },
+  { icon: Users, title: "Nine specialists", body: "Research, finance, design, security, quality, outreach and more. Quoted before they start." },
+  { icon: Building2, title: "A business you can run", body: "Contacts and custom tables, tasks and schedules, connectors, billing and a full audit trail." },
+];
 
 const PLANS = [
   ["1 month", "₦9,900", "20 specialist rounds included"],
@@ -27,7 +28,10 @@ const STEPS = [
   ["03", "Verify the result", "Specialists execute on the record, and the outcome is confirmed with evidence."],
 ] as const;
 
-export function Landing({ onAuth }: { onAuth: (m: "signin" | "signup") => void }) {
+export function Landing({ onAuth, onPreview }: { onAuth: (m: "signin" | "signup") => void; onPreview?: () => void }) {
+  const [stage, setStage] = useState(0);
+  const stages = ["proposed", "saved", "approved", "executing", "completed", "verified"];
+  useEffect(() => { const t = setInterval(() => setStage((s) => (s + 1) % 6), 1800); return () => clearInterval(t); }, []);
 
   // Inject JSON-LD structured data for SEO (CSP-compliant: added via JS, not inline HTML)
   useEffect(() => {
@@ -88,10 +92,17 @@ export function Landing({ onAuth }: { onAuth: (m: "signin" | "signup") => void }
       document.querySelectorAll('script[type="application/ld+json"]').forEach((el) => el.remove());
     };
   }, []);
+  const captions = [
+    "JD drafts a plan from your records. Nothing has happened yet.",
+    "You keep it. It is now on file, still not running.",
+    "An owner or admin signs off on the exact action.",
+    "Specialists do the work, step by step, on the record.",
+    "The run finished. That alone proves nothing outside.",
+    "Evidence confirms the outcome in the real world.",
+  ];
   const eyebrow = "flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted";
   return (
     <div className="h-full overflow-y-auto bg-bg text-ink">
-      <SmoothScroll />
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-4 sm:px-8">
           <Mark />
@@ -101,118 +112,68 @@ export function Landing({ onAuth }: { onAuth: (m: "signin" | "signup") => void }
           </div>
         </div>
       </header>
-      <main className="pb-16">
-        <section className="relative isolate overflow-hidden py-40">
-          <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
-            <PatternWaves
-              preset="silk"
-              color="#ede8df"
-              backgroundColor="#0c0b0a"
-              fade="edges"
-              fadeSize={0.7}
-              spacing={9}
-              speed={0.3}
-              opacity={0.15}
-              interactive
-              cursorSize={60}
-              cursorStrength={0.6}
-            />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_58%_52%_at_24%_46%,rgba(10,11,13,.92)_0%,rgba(10,11,13,.62)_46%,transparent_88%)]" />
-            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-bg" />
-          </div>
-          <div className="mx-auto max-w-6xl px-4 sm:px-8">
-            <div className="flex flex-col items-start gap-8">
-              <Reveal trigger="mount" distance={24} stagger={0.08} className="rise">
-                <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[.18em] text-muted">
-                  <span className="h-px w-4 bg-accent" aria-hidden />JAMES-DENNING
-                </p>
-                <SplitText tag="h1" className="mt-4 font-display text-[5rem] sm:text-[6rem] lg:text-[7rem] leading-[0.96] tracking-[-0.025em] text-wrap-balance max-w-[14ch]" stagger={0.05} duration={0.55} delay={0.1} reveal="words" segments={[
-                  { text: "Turn your idea into a " },
-                  { text: "business.", accent: true }
-                ]} />
-                <p className="mt-6 text-[19px] leading-relaxed text-muted max-w-[52ch]">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
-                <div className="mt-8 flex flex-wrap gap-3">
-                  <Button size="lg" variant="primary" className="h-12" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
-                  <a href="#what-you-get" className="text-muted hover:text-accent transition-colors">See how it works<span className="ml-1">→</span></a>
-                </div>
-              </Reveal>
+      <main className="mx-auto max-w-6xl px-4 pb-16 sm:px-8">
+        <section className="py-10 lg:py-16">
+          <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_.9fr]">
+            <div className="rise">
+              <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Organization Operations Platform</p>
+              <h1 className="mt-4 font-display text-6xl leading-[.95] sm:text-7xl xl:text-[5.25rem]">Turn your idea into a business.<br /><em className="text-accent">Operated by JD.</em></h1>
+              <p className="mt-6 max-w-lg text-lg text-muted">JAMES-DENNING turns ideas into businesses. JD reads your workspace, plans the work, briefs specialist agents, and stops for your signature before anything consequential runs.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Button size="lg" variant="dark" onClick={() => onAuth("signup")}>Start a workspace <ArrowRight size={17} /></Button>
+                {onPreview && <Button size="lg" icon={FlaskConical} onClick={onPreview}>Explore with sample data</Button>}
+              </div>
+            </div>
+            <div className="rounded-3xl border border-line bg-surface p-6">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-muted">How every action is tracked</p>
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <span className="size-1.5 animate-pulse rounded-full bg-ok" aria-hidden />Live state
+                </span>
+              </div>
+              <p className="my-6 min-h-24 font-display text-3xl leading-tight">{captions[stage]}</p>
+              <StateRail stage={stages[stage]} />
+              <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-bg p-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sunken text-ink"><ShieldCheck size={17} /></span>
+                <p className="text-sm text-muted"><strong className="font-medium text-ink">Nothing runs without a signature.</strong> Every step is written to the audit trail.</p>
+              </div>
             </div>
           </div>
         </section>
 
-        <div id="what-you-get" className="mx-auto max-w-6xl px-4 sm:px-8">
-        <Reveal className="mt-4">
-          <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />WHAT YOU GET</p>
-          <h2 className="mt-2 font-display text-[5rem] sm:text-[6rem] lg:text-[6.5rem] leading-[0.96] tracking-[-0.025em] text-wrap-balance max-w-[14ch]">Everything a small team needs to <em className="text-accent italic">operate.</em></h2>
-
-          {/* Row 1 */}
-          <div className="mt-12 flex flex-col lg:flex-row gap-8 lg:gap-12">
-            <div className="flex-1 lg:flex-4">
-              <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">Conversation</p>
-              <h3 className="mt-2 font-display text-3xl sm:text-4xl leading-tight">A conversation that works</h3>
-              <p className="mt-4 text-sm text-muted max-w-[45ch]">Ask, plan or execute. Answers come back as choices, forms, checklists and approvals you can act on.</p>
-            </div>
-            <div className="flex-1 lg:flex-8 mt-8 lg:mt-0">
-              <div className="rounded-[16px] border border-line bg-surface p-6">
-                <div className="flex items-start gap-3">
-                  <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><MessageSquare size={18} aria-hidden /></span>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink">Inbox</p>
-                    <p className="mt-0.5 text-sm text-muted">Message from research agent</p>
-                  </div>
+        <section className="mt-4">
+          <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />What you get</p>
+          <h2 className="mt-2 max-w-xl font-display text-4xl leading-tight">Everything a small team needs to operate.</h2>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {FEATURES.map((f) => {
+              const Icon = f.icon;
+              return (
+                <div key={f.title} className="rounded-2xl border border-line bg-surface p-6 transition hover:-translate-y-0.5 hover:border-ink">
+                  <span className="grid size-10 place-items-center rounded-xl bg-sunken text-ink"><Icon size={18} aria-hidden /></span>
+                  <h3 className="mt-4 font-display text-2xl">{f.title}</h3>
+                  <p className="mt-2 text-sm text-muted">{f.body}</p>
                 </div>
-                <div className="mt-4 rounded-xl border border-line bg-sunken p-3">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck size={14} className="text-ink" />
-                    <span className="text-sm text-ink">Approve data export</span>
-                  </div>
-                  <div className="flex items-end justify-between mt-2">
-                    <span className="text-xs text-muted">Quoted: ₦1,500 / hr</span>
-                    <Button variant="primary" size="sm" className="text-ink hover:opacity-90">Approve and sign</Button>
-                  </div>
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
+        </section>
 
-          {/* Row 2 */}
-          <div className="mt-12 grid gap-8 lg:grid-cols-2">
-            <div className="rounded-[16px] border border-line bg-surface p-6">
-              <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">Team</p>
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="mt-2 font-display text-[28px] leading-tight">Nine specialists</h3>
-                <span className="font-mono text-[11px] text-muted">9 specialists</span>
-              </div>
-              <p className="mt-4 text-sm text-muted">Research, finance, design, security, quality, outreach and more. Quoted before they start.</p>
+        <section className="mt-12 grid gap-8 rounded-2xl border border-line bg-surface p-6 sm:grid-cols-3 sm:p-8">
+          {STEPS.map(([n, t, d]) => (
+            <div key={n}>
+              <span className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{n}</span>
+              <h3 className="mt-2 font-display text-2xl">{t}</h3>
+              <p className="mt-1 text-sm text-muted">{d}</p>
             </div>
-            <div className="rounded-[16px] border border-line bg-surface p-6">
-              <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">Operations</p>
-              <h3 className="mt-2 font-display text-3xl leading-tight">A business you can run</h3>
-              <p className="mt-4 text-sm text-muted">Contacts and custom tables, tasks and schedules, connectors, billing and a full audit trail.</p>
-            </div>
-          </div>
+          ))}
+        </section>
 
-          {/* Row 3: Steps timeline */}
-          <div className="mt-12 relative">
-            <div className="absolute left-[24px] top-0 bottom-[80px] w-[1px] bg-accent/50" />
-            {STEPS.map(([n, t, d]) => (
-              <div key={n} className="relative pl-[40px] mb-8">
-                <div className="absolute left-0 top-[4px] w-[9px] h-[9px] rounded-full bg-accent" />
-                <span className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{n}</span>
-                <h3 className="mt-1 font-display text-[40px] leading-tight">{t}</h3>
-                <p className="mt-2 text-sm text-muted">{d}</p>
-              </div>
-            ))}
-          </div>
-        </Reveal>
-        </div>
-
-        <Reveal className="mt-16">
+        <section className="mt-16">
           <p className={eyebrow}><span className="h-px w-4 bg-accent" aria-hidden />Pricing</p>
           <h2 className="mt-2 max-w-xl font-display text-4xl leading-tight">Prepaid. No card kept. Nothing renews itself.</h2>
           <p className="mt-3 max-w-xl text-muted">Every Builder plan includes 20 specialist rounds per month, billed once in Naira through Paystack. Start with a 3-day trial — no payment taken.</p>
           <p className="mt-2 max-w-xl text-muted">Specialist work is metered per active hour at your workspace's rate — <strong className="font-medium text-ink">₦1,500 / active hour</strong> by default. A round is 30 minutes, so the quote covers the time that will actually run, and you approve it before anything starts.</p>
-          <Reveal trigger="view" stagger={0.07} className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {PLANS.map(([period, price, rounds], i) => (
               <div key={period} className={`rounded-2xl border bg-surface p-6 ${i === 1 ? "border-ink shadow-[6px_6px_0_var(--ink)]" : "border-line"}`}>
                 <p className="font-mono text-[11px] uppercase tracking-[.18em] text-muted">{period}</p>
@@ -221,14 +182,14 @@ export function Landing({ onAuth }: { onAuth: (m: "signin" | "signup") => void }
                 <Button className="mt-6 w-full" variant={i === 1 ? "primary" : "ghost"} onClick={() => onAuth("signup")}>Start free trial</Button>
               </div>
             ))}
-          </Reveal>
-        </Reveal>
+          </div>
+        </section>
 
-        <Reveal trigger="view" stagger={0.07} className="mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-10 grid gap-3 border-t border-line pt-6 text-sm text-muted sm:grid-cols-2 lg:grid-cols-4">
           {["Human approval for consequential actions", "Tenant-isolated data", "Read-only connectors by default", "3-day trial, started when you choose"].map((x) => (
             <li key={x} className="flex items-center gap-2"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-ok-soft text-ok"><Check size={12} aria-hidden /></span>{x}</li>
           ))}
-        </Reveal>
+        </ul>
       </main>
       <footer className="border-t border-line bg-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-muted sm:px-8">
@@ -297,15 +258,10 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
         <blockquote className="font-display text-5xl leading-tight">A proposal is not an execution.<br /><span className="text-muted">A finished run is not proof.</span></blockquote>
         <p className="flex items-center gap-2 text-sm text-muted"><ShieldCheck size={16} />Permissions, pricing and approvals are decided on the server.</p>
       </aside>
-      <main className="relative flex flex-col overflow-y-auto p-6">
-        <div className="absolute inset-0 -z-10" style={{ position: 'absolute', inset: 0, zIndex: -1 }}>
-          <SideRays rayColor1="#c2471c" rayColor2="#bea4ff" origin="top-right" intensity={1.5} speed={1.5} followMouse={false} opacity={0.2} density={4} />
-        </div>
+      <main className="flex flex-col overflow-y-auto p-6">
         <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start" onClick={onBack}>Back</Button>
-        <Reveal trigger="mount" distance={20} duration={0.6} stagger={0.08} delay={0.25} className="rise m-auto w-full max-w-sm space-y-5">
-          <Button variant="ghost" size="sm" icon={ArrowLeft} className="self-start mb-4" onClick={onBack}>Back</Button>
+        <div className="rise m-auto w-full max-w-sm space-y-4">
           <h1 className="font-display text-5xl">{mode === "signin" ? "Welcome back" : mode === "signup" ? "Create account" : "Reset password"}</h1>
-          <p className="mt-2 text-sm text-muted">{mode === "signin" ? "Sign in to your workspace." : mode === "signup" ? "Create your account." : "Reset your password."}</p>
           {!CONFIGURED ? (
             <>
               <Notice tone="warn" title="Sign-in is not configured">Set <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code>, then rebuild. No account can be created until then.</Notice>
@@ -315,28 +271,20 @@ export function AuthScreen({ mode, onMode, onBack, onPreview }: { mode: "signin"
           ) : (
             <>
               {mode !== "reset" && <>
-                <Button size="lg" className="w-full" onClick={google} variant="ghost">Continue with Google</Button>
+                <Button size="lg" className="w-full" onClick={google}>Continue with Google</Button>
                 <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
               </>}
-              <form className="space-y-5" onSubmit={submit}>
-                <Field label="Email"><input className="field h-12" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-                {mode !== "reset" && (
-                  <div className="flex items-baseline justify-between mb-3">
-                    <label className="block">
-                      <span className="mb-1 block font-medium text-muted">Password</span>
-                      <input className="field h-12" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} />
-                    </label>
-                    <button className="text-sm text-accent underline-draw hover:text-accent/80 transition-colors" onClick={() => onMode("reset")}>Forgot password?</button>
-                  </div>
-                )}
+              <form className="space-y-3" onSubmit={submit}>
+                <Field label="Email"><input className="field" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+                {mode !== "reset" && <Field label="Password"><input className="field" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signup" ? 8 : undefined} required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
                 {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
                 <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>{mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</Button>
               </form>
-              {mode === "signin" && <button className="w-full text-sm text-accent underline-draw hover:text-accent/80 transition-colors" onClick={() => onMode("reset")}>Forgot password?</button>}
-              <button className="w-full text-sm text-accent underline-draw hover:text-accent/80 transition-colors" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
+              {mode === "signin" && <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode("reset")}>Forgot password?</button>}
+              <button className="w-full text-sm text-muted underline underline-offset-4" onClick={() => onMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "New here? Create an account" : mode === "signup" ? "Already registered? Sign in" : "Back to sign in"}</button>
             </>
           )}
-        </Reveal>
+        </div>
       </main>
     </div>
   );
@@ -374,7 +322,7 @@ export function ResetPassword({ onDone, onBack }: { onDone: () => void; onBack: 
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
           <Button type="submit" variant="primary" size="lg" className="w-full" busy={busy}>Update password</Button>
         </form>
-        <button className="w-full text-sm text-muted underline-draw" onClick={onBack}>Back to sign in</button>
+        <button className="w-full text-sm text-muted underline underline-offset-4" onClick={onBack}>Back to sign in</button>
       </div>
     </div>
   );

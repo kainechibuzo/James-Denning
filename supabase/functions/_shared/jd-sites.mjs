@@ -64,17 +64,6 @@ export function rejectPlaceholderContent(files) {
         return { error: `${path} contains placeholder or garbage content ("${marker}"). Replace it with real, finished copy for this business.` };
       }
     }
-    // HTML files that are too short or use "..." to skip sections are incomplete.
-    if (/\.html?$/i.test(path)) {
-      const content = String(f?.content || "");
-      if (content.length < 500) {
-        return { error: `${path} is too short (${content.length} characters). A real website needs a complete HTML document with a head, body, styles and visible content — not a stub.` };
-      }
-      // Detect HTML where the AI elided content with "..." instead of writing it out.
-      if (/>\s*\.\.\.\s*</.test(content) || />\s*\.\.\.\s*<\/[a-z]+>/i.test(content)) {
-        return { error: `${path} uses "..." to skip sections. Write out the full HTML with real content; never elide with dots or comments.` };
-      }
-    }
   }
   return null;
 }

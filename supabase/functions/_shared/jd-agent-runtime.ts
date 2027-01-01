@@ -32,7 +32,6 @@ import { hasModelControlTokens } from "./jd-model-text.mjs";
 import { capabilitiesInstruction, capabilityMap } from "./jd-capabilities.mjs";
 import { resolveCapabilityRegistry, CAPABILITY_STATUS_POLICY } from "./jd-capability-registry.mjs";
 import { OUTREACH_KIT_INSTRUCTIONS, OUTREACH_KIT_TOOL, outreachKitPrompt, validateOutreachKit } from "./jd-outreach-kit.mjs";
-import { JD_SYSTEM_PROMPT } from "./jd-system-prompt.mjs";
 import {workspaceCatalog,readWorkspaceApp} from "./jd-workspace-service.ts";
 import { readFoundationContext } from "./jd-foundation-service.ts";
 import { businessBlueprint, workforceCatalogue } from "./jd-business-foundation.mjs";
@@ -3419,7 +3418,6 @@ export async function runAgent(input: {
     execute: "Execution mode: EXECUTE (bounded action). Carry out supported steps using authorised tools, and route high-impact or external actions through the appropriate approval boundary.",
   } as const)[executionMode];
   const instructions = [
-    JD_SYSTEM_PROMPT,
     responseStyleInstruction,
     executionModeInstruction,
     ...(typeof input.businessContext === "string" && input.businessContext.trim()

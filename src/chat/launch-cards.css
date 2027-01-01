@@ -1,0 +1,49 @@
+/* ── Company builder cards (December 2026) ─────────────────────────────────
+   Three ideas with a Build button each, what Build set up, and the Launch
+   Manager and JD Cloud plan quotes. Quiet glass: inset hairline rings
+   (--qg-ring), never borders; soft-geometry ovals and pills. Loaded with the
+   cards, not with the chat. */
+.jd-launch-stack{display:grid;gap:12px;margin:2px 0 4px;font-family:var(--jd-font-ui)}
+.jd-launch-ideas,.jd-launch-summary{display:grid;gap:12px;padding:16px;border-radius:var(--sg-oval,28px);background:var(--qg-glass-deep,var(--jd-paper-raised));box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08)),0 1px 2px rgba(24,26,30,.04)}
+.jd-launch-head{display:grid;gap:3px}
+.jd-launch-head h3{margin:0;font-family:var(--jd-font-display);font-size:16.5px;line-height:1.3;font-weight:650;color:var(--jd-ink-heading)}
+.jd-launch-head p{margin:0;font-size:13.5px;line-height:1.45;color:var(--jd-ink-soft)}
+.jd-launch-idea-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.jd-launch-idea{display:grid;gap:9px;padding:14px;border-radius:calc(var(--sg-oval,28px) - 8px);background:var(--jd-paper-raised);box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08))}
+.jd-launch-idea.is-pick{box-shadow:inset 0 0 0 1.5px var(--jd-rule-navy),0 1px 3px rgba(24,26,30,.06)}
+.jd-launch-idea.is-chosen{box-shadow:inset 0 0 0 2px var(--jd-ink)}
+.jd-launch-idea-title{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.jd-launch-idea-number{width:28px;height:28px;flex:0 0 28px;display:inline-grid;place-items:center;border-radius:50%;background:var(--jd-paper-sunk);box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08));font-size:13px;font-weight:700;color:var(--jd-ink-heading)}
+.jd-launch-idea-name{min-width:0;flex:1}
+.jd-launch-idea-name h4{margin:0;font-family:var(--jd-font-display);font-size:16px;line-height:1.3;font-weight:650;color:var(--jd-ink-heading);overflow-wrap:anywhere}
+.jd-launch-idea-name p{margin:1px 0 0;font-size:12.5px;color:var(--jd-ink-soft)}
+.jd-launch-idea-name p:empty{display:none}
+.jd-launch-tag{flex:0 0 auto;display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;border-radius:var(--sg-pill,999px);background:var(--jd-rule-navy);color:#fcfaf5;font-size:12px;font-weight:650;letter-spacing:.01em}
+.jd-launch-idea-pitch{margin:0;font-size:14.5px;line-height:1.48;color:var(--jd-ink)}
+.jd-launch-figures{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.jd-launch-figures li{display:inline-flex;align-items:baseline;gap:5px;min-height:30px;padding:5px 12px;border-radius:var(--sg-pill,999px);background:var(--jd-paper-sunk);box-shadow:var(--qg-ring,inset 0 0 0 1px rgba(34,37,43,.08));font-size:13px;font-weight:600;color:var(--jd-ink-heading)}
+.jd-launch-figures li span{font-weight:500;color:var(--jd-ink-soft)}
+.jd-launch-facts{margin:0;display:grid;gap:6px}
+.jd-launch-facts div{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:10px;font-size:13.5px;line-height:1.45}
+.jd-launch-facts dt{color:var(--jd-ink-soft)}
+.jd-launch-facts dd{margin:0;color:var(--jd-ink);overflow-wrap:anywhere}
+.jd-launch-note{margin:0;font-size:13px;line-height:1.45;color:var(--jd-ink-soft)}
+.jd-launch-done{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.jd-launch-done li{display:flex;gap:8px;font-size:14px;line-height:1.45;color:var(--jd-ink)}
+.jd-launch-done li>span{flex:0 0 1.1em;font-weight:700;color:var(--jd-ink-heading)}
+.jd-launch-done li.is-warn>span{color:var(--jd-ink)}
+.jd-launch-ideas .jd-specialist-actions,.jd-launch-summary .jd-specialist-actions{padding:0}
+.jd-launch-manager .jd-agent-quote-note{margin-top:2px}
+/* Button edges are rings, not borders: the dark theme clears button borders,
+   and a secondary button shares an idea card's fill. */
+.jd-launch-stack :is(.jd-specialist-secondary-btn,.jd-specialist-ghost-btn){border-color:transparent;box-shadow:inset 0 0 0 1px var(--jd-hairline-strong)}
+@media(max-width:520px){
+  .jd-launch-ideas,.jd-launch-summary{padding:13px}
+  .jd-launch-idea{padding:12px}
+  .jd-launch-facts div{grid-template-columns:1fr;gap:1px}
+  .jd-launch-ideas .jd-specialist-actions button{width:100%}
+}
+:root[data-theme='dark'] .jd-launch-idea.is-pick{box-shadow:inset 0 0 0 1.5px var(--jd-night-line-strong,rgba(255,255,255,.32))}
+:root[data-theme='dark'] .jd-launch-idea.is-chosen{box-shadow:inset 0 0 0 2px var(--jd-ink)}
+:root[data-theme='dark'] .jd-launch-tag{background:var(--jd-ink);color:var(--jd-paper)}
+:root[data-theme='dark'] .jd-launch-idea .jd-specialist-secondary-btn{background:var(--jd-paper-sunk)!important}

@@ -219,10 +219,7 @@ export function responsesToolChoiceToChat(choice: unknown): unknown {
   return ["auto", "none", "required"].includes(value.type) ? value.type : "auto";
 }
 
-/** Read an OpenAI-compatible Chat Completions SSE stream and normalise it to the Responses shape JD consumes.
- * Used for Gemini (via Google's OpenAI-compatible endpoint), NVIDIA NIM, Wekoya,
- * and OpenRouter (Gemini models). The error messages say "model provider" because
- * the same function serves multiple providers with different finish_reason values. */
+/** Read Google Gemini's OpenAI-compatible Chat Completions SSE and normalise it to the Responses shape JD already consumes. */
 export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>, onTextDelta?: TextDeltaHandler): Promise<any> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -242,8 +239,8 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
     const payload = line.slice(5).trim();
     if (!payload || payload === "[DONE]") return;
     let chunk: any;
-    try { chunk = JSON.parse(payload); } catch { throw malformedAgentResponse("Model returned a malformed streaming event"); }
-    if (chunk.error) throw malformedAgentResponse("Model streamed response failed");
+    try { chunk = JSON.parse(payload); } catch { throw malformedAgentResponse("Gemini returned a malformed streaming event"); }
+    if (chunk.error) throw malformedAgentResponse("Gemini streamed response failed");
     responseId ||= chunk.id || null;
     model ||= chunk.model || null;
     if (chunk.usage) usage = chunk.usage;
@@ -257,7 +254,7 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
       if (safe) onTextDelta?.(safe);
     }
     const toolCallParts = delta.tool_calls ?? [];
-    if (!Array.isArray(toolCallParts)) throw malformedAgentResponse("Model returned an invalid tool-call fragment list");
+    if (!Array.isArray(toolCallParts)) throw malformedAgentResponse("Gemini returned an invalid tool-call fragment list");
     for (const part of toolCallParts) {
       const rawIndex = part?.index;
       let index: number | null = null;
@@ -281,21 +278,21 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
         } else if (toolCalls.size === 1 && toolCallParts.length === 1) {
           index = toolCalls.keys().next().value as number;
         } else {
-          throw malformedAgentResponse("Model returned a tool-call fragment without an index or call ID; parallel calls cannot be correlated safely");
+          throw malformedAgentResponse("Gemini returned a tool-call fragment without an index or call ID; parallel calls cannot be correlated safely");
         }
       }
       if (callId) {
         const knownIndex = toolCallIds.get(callId);
         if (knownIndex !== undefined && knownIndex !== index) {
-          throw malformedAgentResponse("Model returned conflicting tool-call IDs and indexes");
+          throw malformedAgentResponse("Gemini returned conflicting tool-call IDs and indexes");
         }
         toolCallIds.set(callId, index);
       }
       const current = toolCalls.get(index) || { id: "", type: "function", function: { name: "", arguments: "" } };
-      // Some providers (e.g. Gemini 3) require this opaque provider payload to be replayed verbatim after tool execution.
+      // Gemini 3 requires this opaque provider payload to be replayed verbatim after tool execution.
       if (part.extra_content && typeof part.extra_content === "object") current.extra_content = part.extra_content;
       if (callId && current.id && current.id !== callId) {
-        throw malformedAgentResponse("Model reused a tool-call index for different call IDs");
+        throw malformedAgentResponse("Gemini reused a tool-call index for different call IDs");
       }
       if (callId) current.id = callId;
       if (part.function?.name) current.function.name += part.function.name;
@@ -320,24 +317,18 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
     const tail = textFilter.flush();
     if (tail) onTextDelta?.(tail);
     const finalContent = stripModelControlTokens(content);
-    if (!finishReason) throw malformedAgentResponse("Model stream ended without a terminal completion marker");
-    // Normalise provider-specific finish_reason values to the canonical set.
-    // NVIDIA NIM returns "eos" (end of sequence) or "end_turn" instead of "stop".
-    // Other providers may return "content_filter" when output is filtered.
-    const normalisedFinishReason = finishReason === "eos" || finishReason === "end_turn"
-      ? "stop"
-      : finishReason === "content_filter" ? "stop" : finishReason;
-    if (!["stop", "tool_calls", "length"].includes(normalisedFinishReason)) throw malformedAgentResponse(`Model ended with an unsupported finish reason: ${finishReason}`);
+    if (!finishReason) throw malformedAgentResponse("Gemini stream ended without a terminal completion marker");
+    if (!["stop", "tool_calls", "length"].includes(finishReason)) throw malformedAgentResponse("Gemini ended with an unsupported finish reason");
     const calls = [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => {
-      if (normalisedFinishReason === "length") return call;
-      if (!call.id || !call.function.name || !call.function.arguments) throw malformedAgentResponse("Model returned an incomplete tool call");
+      if (finishReason === "length") return call;
+      if (!call.id || !call.function.name || !call.function.arguments) throw malformedAgentResponse("Gemini returned an incomplete tool call");
       let args: unknown;
-      try { args = JSON.parse(call.function.arguments); } catch { throw malformedAgentResponse("Model returned invalid tool-call arguments"); }
-      if (!args || typeof args !== "object" || Array.isArray(args)) throw malformedAgentResponse("Model tool-call arguments must be a JSON object");
+      try { args = JSON.parse(call.function.arguments); } catch { throw malformedAgentResponse("Gemini returned invalid tool-call arguments"); }
+      if (!args || typeof args !== "object" || Array.isArray(args)) throw malformedAgentResponse("Gemini tool-call arguments must be a JSON object");
       return call;
     });
-    if (!finalContent && !calls.length && normalisedFinishReason !== "length") throw malformedAgentResponse("Model stream ended without a readable response or tool call");
-    if (normalisedFinishReason === "tool_calls" && !calls.length) throw malformedAgentResponse("Model reported tool calls but returned none");
+    if (!finalContent && !calls.length && finishReason !== "length") throw malformedAgentResponse("Gemini stream ended without a readable response or tool call");
+    if (finishReason === "tool_calls" && !calls.length) throw malformedAgentResponse("Gemini reported tool calls but returned none");
     const output: any[] = [];
     if (finalContent) output.push({ type: "message", role: "assistant", content: [{ type: "output_text", text: finalContent }] });
     for (const call of calls) output.push({
@@ -347,7 +338,7 @@ export async function readChatCompletionsStream(body: ReadableStream<Uint8Array>
       arguments: call.function.arguments,
       ...(call.extra_content && typeof call.extra_content === "object" ? { extra_content: call.extra_content } : {}),
     });
-    const status = normalisedFinishReason === "length" ? "incomplete" : "completed";
+    const status = finishReason === "length" ? "incomplete" : "completed";
     return {
       id: responseId,
       model,
