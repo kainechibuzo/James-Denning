@@ -316,7 +316,7 @@ export function WebsitePreview({ website, onAskJd, onCodeChange, heading, conver
                 key={frameKey}
                 ref={iframeRef}
                 title="Site preview"
-                src="/preview-frame"
+                src="/preview-frame.html"
                 sandbox="allow-scripts"
                 referrerPolicy="no-referrer"
                 onLoad={() => {

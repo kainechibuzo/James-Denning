@@ -445,7 +445,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                   <iframe
                     key={compiled}
                     title="React app build preview"
-                    src="/preview-frame"
+                    src="/preview-frame.html"
                     sandbox="allow-scripts"
                     ref={previewFrameRef}
                     onLoad={() => {
@@ -475,7 +475,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                 <iframe
                   key={compiled}
                   title="Website live preview"
-                  src="/preview-frame"
+                  src="/preview-frame.html"
                   sandbox="allow-scripts"
                   ref={previewFrameRef}
                   onLoad={() => {
