@@ -290,6 +290,15 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
     try {
       const saved = await saveProject();
       if (!saved?.id) throw new Error("Save the app before building it.");
+
+      // Instant preview for React/Vite via Sandpack — no build wait.
+      if (buildProfile === "react-vite") {
+        setBusy(undefined);
+        setPane("preview");
+        setNotice("Preview ready.");
+        return;
+      }
+
       const result = await invoke("siteBuild", { id: saved.id });
       const build = result?.build;
       if (build?.status === "failed") {
