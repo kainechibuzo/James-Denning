@@ -311,7 +311,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
             setBuildLogs(String(site.buildLogs || "")); setBuildError("");
             if (typeof site.buildHtml === "string" && site.buildHtml.length) {
               setBuiltHtml(site.buildHtml);
-              setNotice("Build passed. Preview is running in an isolated frame; JD data is simulated.");
+              setNotice("Build passed. Your preview is ready.");
             } else {
               setBuildError("The build completed but no HTML was returned.");
             }
@@ -435,7 +435,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                   <button type="button" onClick={() => setPane("notes")} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 normal-case tracking-normal", pane === "notes" ? "bg-ink text-bg" : "hover:bg-sunken")}><Info size={12} aria-hidden /> JD notes{notes.length ? ` (${notes.length})` : ""}</button>
                   {isBuildableApp && <button type="button" onClick={() => setPane("build")} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 normal-case tracking-normal", pane === "build" ? "bg-ink text-bg" : "hover:bg-sunken")}><SquareTerminal size={12} aria-hidden /> Build output</button>}
                 </div>
-                <span>{pane === "preview" ? (isBuildableApp ? buildProfile : hasHtml ? "index.html" : active?.path) : pane === "notes" ? "Codebase notes" : "Isolated worker"}</span>
+                <span>{pane === "preview" ? (isBuildableApp ? buildProfile : hasHtml ? "index.html" : active?.path) : pane === "notes" ? "Codebase notes" : "Build preview"}</span>
               </div>
               {pane === "notes" ? (
                 <div className="scroll-thin min-h-[300px] flex-1 space-y-3 overflow-y-auto p-4 lg:h-[min(72vh,720px)]">
@@ -465,7 +465,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
                       <div className="max-w-sm">
                         <SquareTerminal size={24} className="mx-auto text-muted" aria-hidden />
                         <p className="mt-3 text-sm font-medium">Build output will appear here</p>
-                        <p className="mt-1 text-xs text-muted">JD runs a type check and production build in an isolated worker. The worker must be configured for this workspace.</p>
+                        <p className="mt-1 text-xs text-muted">Building your preview. Wait a few moments.</p>
                       </div>
                     </div>
                   )}

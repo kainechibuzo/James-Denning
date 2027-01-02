@@ -8,8 +8,11 @@ const GITHUB_API = "https://api.github.com";
 export { isReactViteProject };
 
 async function githubDispatch({ owner, repo, token, callbackUrl, callbackSecret, siteId, files }) {
+  const filesJson = JSON.stringify(files);
+  let binary = "";
+  for (let i = 0; i < filesJson.length; i += 1) binary += String.fromCharCode(filesJson.charCodeAt(i));
   const payload = {
-    files: Buffer.from(JSON.stringify(files)).toString("base64"),
+    files: btoa(binary),
     siteId,
     callbackUrl,
     callbackSecret,
