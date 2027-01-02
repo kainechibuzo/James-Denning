@@ -3,6 +3,7 @@
 // import of existing files or folders, full screen, save, publish and ZIP export.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Code2, Download, ExternalLink, FileUp, FolderUp, Globe, Info, LoaderCircle, Maximize2, Minimize2, Play, Plus, Save, SquareTerminal } from "lucide-react";
+import JSZip from "jszip";
 import { useApp } from "../../data/context";
 import { cn } from "../../utils/cn";
 import { compileSitePreview, downloadZip, languageFor, makePreviewNonce, markdownPreview, REACT_STARTER_SITE, siteBuildProfile, STARTER_SITE, type SiteFile, type SiteProject } from "../../utils/site-project";
@@ -144,6 +145,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
   const escAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => { folderInput.current?.setAttribute("webkitdirectory", ""); }, []);
@@ -266,6 +268,41 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
     setNotice(`Imported ${incoming.length} file${incoming.length === 1 ? "" : "s"}${skipped ? ` (${skipped} skipped)` : ""}.`);
   };
 
+  const importZip = async (file: File) => {
+    if (!project) return;
+    setError(undefined); setNotice(undefined);
+    try {
+      const zip = new JSZip();
+      const contents = await zip.loadAsync(file);
+      const incoming: SiteFile[] = [];
+      let skipped = 0;
+      let total = project.files.reduce((n, f) => n + f.content.length, 0);
+      for (const [name, entry] of Object.entries(contents.files)) {
+        if (entry.dir) continue;
+        const path = String(name).replace(/\\/g, "/").replace(/^\.?\//, "").split("/").filter((part) => part && part !== "." && part !== "..").slice(-4).join("/").slice(0, 80);
+        if (!path || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(path)) { skipped += 1; continue; }
+        const data = await entry.async("string");
+        if (data.length > MAX_FILE_CHARS || total + data.length > MAX_TOTAL_CHARS) { skipped += 1; continue; }
+        if (data.includes("\u0000")) { skipped += 1; continue; }
+        total += data.length;
+        incoming.push({ path, content: data });
+      }
+      if (!incoming.length) { setError("No readable text or code files were found in the ZIP."); return; }
+      const merged = [...project.files];
+      for (const f of incoming) {
+        const at = merged.findIndex((x) => x.path.toLowerCase() === f.path.toLowerCase());
+        if (at >= 0) merged[at] = f; else merged.push(f);
+      }
+      if (merged.length > MAX_FILES) { setError(`That import would make ${merged.length} files. Use at most ${MAX_FILES} files.`); return; }
+      const next = { ...project, files: merged };
+      setProject(next); saveLocal(next); setDirty(true); setBuiltHtml(""); setRuntimePreviewUrl("");
+      setActivePath(incoming[0].path);
+      setNotice(`Imported ${incoming.length} file${incoming.length === 1 ? "" : "s"} from ZIP${skipped ? ` (${skipped} skipped)` : ""}.`);
+    } catch {
+      setError("Could not read the ZIP file. Make sure it is a valid archive.");
+    }
+  };
+
   const saveProject = async (): Promise<SiteProject | undefined> => {
     if (!project) return undefined;
     const r = await invoke("siteSave", { id: project.id, title: project.title || "My Website", files: project.files, notes: project.notes ?? [] });
@@ -379,8 +416,10 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
           <div className="flex flex-wrap items-center gap-2">
             <input ref={fileInput} type="file" multiple accept={IMPORT_ACCEPT} className="hidden" onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
             <input ref={folderInput} type="file" multiple className="hidden" onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
+            <input ref={zipInput} type="file" accept=".zip" className="hidden" onChange={(e) => { if (e.target.files?.[0]) { void importZip(e.target.files[0]); } e.target.value = ""; }} />
             <button type="button" onClick={() => fileInput.current?.click()} disabled={!project} title="Import code files" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><FileUp size={14} aria-hidden /> Import files</button>
             <button type="button" onClick={() => folderInput.current?.click()} disabled={!project} title="Import a folder of code" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><FolderUp size={14} aria-hidden /> Import folder</button>
+            <button type="button" onClick={() => zipInput.current?.click()} disabled={!project} title="Import a ZIP archive of code" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><Download size={14} aria-hidden /> Import ZIP</button>
             <button type="button" onClick={onExport} disabled={!project} title="Download the files as a ZIP" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><Download size={14} aria-hidden /> Export ZIP</button>
             <button type="button" onClick={() => startTemplate(REACT_STARTER_SITE)} disabled={Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50"><Code2 size={14} aria-hidden /> New React app</button>
             {isReactProject && <button type="button" onClick={() => startTemplate(STARTER_SITE)} disabled={Boolean(busy)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-sunken disabled:opacity-50">New HTML site</button>}
