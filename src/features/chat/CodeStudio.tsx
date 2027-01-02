@@ -140,7 +140,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
   const [fullscreen, setFullscreen] = useState(false);
   const [pane, setPane] = useState<"preview" | "notes" | "build">("preview");
   const [previewNonce] = useState(() => makePreviewNonce());
-  const useSandpackPreview = import.meta.env.VITE_USE_SANDPACK === "true";
+  const useSandpackPreview = import.meta.env.VITE_USE_SANDPACK !== "false";
   const escAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
