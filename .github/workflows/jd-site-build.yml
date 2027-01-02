@@ -1,8 +1,8 @@
 name: JD Site Build
 
 # Triggered by the jd-site Edge Function via repository_dispatch.
-# Builds a user's React/Vite project files and POSTs the result back
-# to the jd-site-build-callback Supabase Edge Function.
+# Builds a user's React/Vite project files in an isolated temp directory
+# and POSTs the result back to the jd-site-build-callback Supabase Edge Function.
 #
 # Required repo secrets:
 #   JD_BUILD_CALLBACK_SECRET  — shared secret for callback auth
@@ -36,31 +36,49 @@ jobs:
           echo "CALLBACK_URL=$CALLBACK_URL" >> "$GITHUB_ENV"
           echo "CALLBACK_SECRET=$CALLBACK_SECRET" >> "$GITHUB_ENV"
 
-      - name: Write project files
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: Write project files to isolated build dir
         id: write-files
         env:
           FILES_B64: ${{ github.event.client_payload.files }}
         run: |
-          echo "$FILES_B64" | base64 -d > /tmp/jd-files.json
+          BUILD_DIR="/tmp/jd-build"
+          rm -rf "$BUILD_DIR"
+          mkdir -p "$BUILD_DIR"
+          echo "$FILES_B64" | base64 -d > "$BUILD_DIR/jd-files.json"
           node -e '
             const fs = require("fs");
             const path = require("path");
-            const files = JSON.parse(fs.readFileSync("/tmp/jd-files.json", "utf8"));
+            const files = JSON.parse(fs.readFileSync(process.env.BUILD_DIR + "/jd-files.json", "utf8"));
             if (!Array.isArray(files)) throw new Error("files is not an array");
             for (const f of files) {
               const dir = path.dirname(f.path);
-              if (dir && dir !== ".") fs.mkdirSync(dir, { recursive: true });
-              fs.writeFileSync(f.path, String(f.content ?? ""), "utf8");
+              if (dir && dir !== ".") fs.mkdirSync(path.join(process.env.BUILD_DIR, dir), { recursive: true });
+              fs.writeFileSync(path.join(process.env.BUILD_DIR, f.path), String(f.content ?? ""), "utf8");
             }
             console.log("wrote", files.length, "files");
           '
+          echo "BUILD_DIR=/tmp/jd-build" >> "$GITHUB_ENV"
+        env:
+          BUILD_DIR: /tmp/jd-build
 
       - name: Install dependencies
+        working-directory: /tmp/jd-build
         run: |
-          npm ci --no-audit --no-fund 2>&1 | tail -5 || npm install --no-audit --no-fund 2>&1 | tail -5
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
 
       - name: Build with Vite
         id: build
+        working-directory: /tmp/jd-build
         run: |
           npx vite build 2>&1 | tee /tmp/jd-build.log
           EXIT=${PIPESTATUS[0]}
@@ -74,9 +92,9 @@ jobs:
       - name: Read built HTML
         id: read-html
         if: env.BUILD_FAILED != '1'
+        working-directory: /tmp/jd-build
         run: |
           HTML=$(cat dist/index.html)
-          # Escape for GitHub output (newlines -> %0A)
           ESCAPED="${HTML//'%'/'%25'}"
           ESCAPED="${ESCAPED//$'\n'/'%0A'}"
           ESCAPED="${ESCAPED//$'\r'/'%0D'}"
@@ -86,6 +104,7 @@ jobs:
 
       - name: Read build logs
         id: read-logs
+        working-directory: /tmp/jd-build
         run: |
           LOGS=$(cat /tmp/jd-build.log 2>/dev/null || true)
           ESCAPED="${LOGS//'%'/'%25'}"
