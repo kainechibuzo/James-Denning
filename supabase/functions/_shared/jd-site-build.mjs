@@ -2,84 +2,61 @@ import {
   detectSiteProjectProfile, isReactViteProject, SITE_BUILD_MAX_HTML_CHARS,
   SITE_BUILD_MAX_LOG_CHARS, validateNodeRuntimeProject, validateReactViteProject,
 } from "./jd-site-build-contract.mjs";
-import { signSiteBuildRequest } from "./jd-site-build-protocol.mjs";
 
-const BUILD_TIMEOUT_MS = 110000;
+const GITHUB_API = "https://api.github.com";
 
 export { isReactViteProject };
 
-async function signedWorkerRequest(pathname, payload, {
-  workerUrl,
-  workerSecret,
-  fetcher = fetch,
-  requestId = crypto.randomUUID(),
-  now = Date.now(),
-  timeout = BUILD_TIMEOUT_MS,
-} = {}) {
-  let endpoint;
-  try {
-    endpoint = new URL(String(workerUrl || ""));
-  } catch {
-    return { ok: false, kind: "unavailable", error: "The isolated site build worker is not configured." };
-  }
-  const localHttp = ["localhost", "127.0.0.1", "::1"].includes(endpoint.hostname);
-  if ((endpoint.protocol !== "https:" && !(localHttp && endpoint.protocol === "http:")) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-    return { ok: false, kind: "unavailable", error: "The isolated site build worker URL is not valid." };
-  }
-  if (typeof workerSecret !== "string" || new TextEncoder().encode(workerSecret).length < 32) {
-    return { ok: false, kind: "unavailable", error: "The isolated site build worker is not configured." };
-  }
-
+async function githubDispatch({ owner, repo, token, callbackUrl, callbackSecret, siteId, files }) {
+  const payload = {
+    files: Buffer.from(JSON.stringify(files)).toString("base64"),
+    siteId,
+    callbackUrl,
+    callbackSecret,
+  };
   const body = JSON.stringify(payload);
-  const timestamp = String(Math.floor(now / 1000));
-  let signature;
-  try {
-    signature = await signSiteBuildRequest(workerSecret, timestamp, requestId, body, pathname);
-  } catch {
-    return { ok: false, kind: "unavailable", error: "Could not authenticate the isolated site build request." };
-  }
-
   let response;
   try {
-    response = await fetcher(new URL(pathname, endpoint), {
+    response = await fetch(`${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/dispatches`, {
       method: "POST",
       headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": `Bearer ${token}`,
         "Content-Type": "application/json",
-        "X-JD-Site-Build-Timestamp": timestamp,
-        "X-JD-Site-Build-Request-Id": requestId,
-        "X-JD-Site-Build-Signature": signature,
+        "X-GitHub-Api-Version": "2022-11-28",
       },
-      body,
-      signal: AbortSignal.timeout(timeout),
+      body: JSON.stringify({ event_type: "jd-site-build", client_payload: payload }),
+      signal: AbortSignal.timeout(30000),
     });
   } catch {
-    return { ok: false, kind: "unavailable", error: "The isolated site build worker could not be reached." };
+    return { ok: false, kind: "unavailable", error: "GitHub Actions could not be reached." };
   }
-
-  let result;
-  try {
-    result = await response.json();
-  } catch {
-    return { ok: false, kind: "unavailable", error: "The isolated site worker returned an invalid response." };
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    return { ok: false, kind: "unavailable", error: `GitHub dispatch failed (HTTP ${response.status})${text ? `: ${text.slice(0, 200)}` : ""}` };
   }
-  return { ok: true, response, result };
+  return { ok: true };
 }
 
 export async function requestReactSiteBuild(files, options = {}) {
   const checked = validateReactViteProject(files);
   if (checked.error) return { ok: false, kind: "invalid", error: checked.error };
-  const request = await signedWorkerRequest("/v1/build", { files: checked.files }, options);
-  if (!request.ok) return request;
-  const { response, result } = request;
-  const logs = typeof result?.logs === "string" ? result.logs.slice(0, SITE_BUILD_MAX_LOG_CHARS) : "";
-  if (response.status === 422 && result?.status === "failed") {
-    return { ok: false, kind: "build_failed", error: String(result.error || "The React project did not build.").slice(0, 500), logs };
+
+  const token = Deno.env.get("JD_GITHUB_TOKEN");
+  const owner = Deno.env.get("JD_GITHUB_OWNER");
+  const repo = Deno.env.get("JD_GITHUB_REPO");
+  const callbackUrl = Deno.env.get("JD_SITE_BUILD_CALLBACK_URL");
+  const callbackSecret = Deno.env.get("JD_BUILD_CALLBACK_SECRET");
+  const siteId = options.siteId || "";
+
+  if (typeof token !== "string" || !owner || !repo || !callbackUrl || !callbackSecret) {
+    return { ok: false, kind: "unavailable", error: "The GitHub Actions build is not configured. Set JD_GITHUB_TOKEN, JD_GITHUB_OWNER, JD_GITHUB_REPO, JD_SITE_BUILD_CALLBACK_URL and JD_BUILD_CALLBACK_SECRET." };
   }
-  const html = typeof result?.html === "string" ? result.html : "";
-  if (!response.ok || result?.ok !== true || result?.status !== "completed" || html.length > SITE_BUILD_MAX_HTML_CHARS || !/<html\b/i.test(html) || !/<\/html\s*>/i.test(html)) {
-    return { ok: false, kind: "unavailable", error: "The isolated site build worker did not return a usable build." };
-  }
-  return { ok: true, html, logs };
+
+  const dispatched = await githubDispatch({ owner, repo, token, callbackUrl, callbackSecret, siteId, files: checked.files });
+  if (!dispatched.ok) return dispatched;
+
+  return { ok: true, kind: "pending", buildId: siteId };
 }
 
 export async function requestNodeSiteRuntime(files, {

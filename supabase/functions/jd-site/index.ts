@@ -63,6 +63,9 @@ const shape = (row: any) => ({
   runtimeUrl: typeof row.runtime_url === "string" ? row.runtime_url : null,
   url: row.status === "published" ? siteUrl(String(row.slug)) : null,
   updatedAt: row.updated_at || null,
+  buildStatus: row.build_status || null,
+  buildHtml: typeof row.build_html === "string" ? row.build_html : null,
+  buildLogs: typeof row.build_logs === "string" ? row.build_logs : null,
 });
 function validRuntimeUrl(value: unknown) {
   try {
@@ -451,9 +454,13 @@ Deno.serve(async (req: Request) => {
     const profile = detectSiteProjectProfile(site.files);
     if (profile === "react-vite") {
       const built = await requestReactSiteBuild(site.files, {
+        siteId: String(site.id),
         workerUrl: Deno.env.get("JD_SITE_BUILD_WORKER_URL"),
         workerSecret: Deno.env.get("JD_SITE_BUILD_WORKER_SECRET"),
       });
+      if (built.kind === "pending") {
+        return json({ ok: true, build: { status: "pending", buildId: built.buildId, profile } });
+      }
       if (!built.ok && built.kind === "build_failed") {
         return json({ ok: true, build: { status: "failed", error: built.error, logs: built.logs } });
       }

@@ -189,6 +189,8 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
     return () => { stopped = true; };
   }, [invoke, siteId]);
 
+  useEffect(() => stopPoll, []);
+
   const files = project?.files ?? [];
   const notes = project?.notes ?? [];
   const active = files.find((f) => f.path === activePath) ?? files[0];
@@ -279,7 +281,11 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
     catch (e) { setError((e as Error).message || "Could not save the project."); }
     finally { setBusy(undefined); }
   };
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopPoll = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } };
+
   const onBuild = async () => {
+    stopPoll();
     setBusy("build"); setError(undefined); setNotice(undefined); setBuildError(""); setBuildLogs(""); setBuiltHtml(""); setRuntimePreviewUrl(""); setPane("build");
     try {
       const saved = await saveProject();
@@ -289,6 +295,32 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
       if (build?.status === "failed") {
         setBuildError(String(build.error || "The project did not build."));
         setBuildLogs(String(build.logs || ""));
+        return;
+      }
+      if (build?.status === "pending") {
+        setNotice("Build started. Waiting for GitHub Actions to finish…");
+        let elapsed = 0;
+        pollRef.current = setInterval(async () => {
+          elapsed += 3;
+          if (elapsed > 105) { stopPoll(); setBusy(undefined); setBuildError("Build timed out. Try again."); return; }
+          const fresh = await invoke("siteGet", { id: saved.id });
+          const site = fresh?.site;
+          if (!site) return;
+          if (site.buildStatus === "completed") {
+            stopPoll(); setBusy(undefined);
+            setBuildLogs(String(site.buildLogs || "")); setBuildError("");
+            if (typeof site.buildHtml === "string" && site.buildHtml.length) {
+              setBuiltHtml(site.buildHtml);
+              setNotice("Build passed. Preview is running in an isolated frame; JD data is simulated.");
+            } else {
+              setBuildError("The build completed but no HTML was returned.");
+            }
+            setPane("preview");
+          } else if (site.buildStatus === "failed") {
+            stopPoll(); setBusy(undefined);
+            setBuildError(String(site.buildLogs || "The build failed."));
+          }
+        }, 3000);
         return;
       }
       if (build?.status !== "completed") {
