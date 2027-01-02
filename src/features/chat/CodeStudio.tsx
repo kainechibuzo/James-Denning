@@ -302,7 +302,7 @@ export function CodeStudioPanel({ siteId, onClose }: { siteId?: string; onClose:
         let elapsed = 0;
         pollRef.current = setInterval(async () => {
           elapsed += 3;
-          if (elapsed > 105) { stopPoll(); setBusy(undefined); setBuildError("Build timed out. Try again."); return; }
+          if (elapsed > 300) { stopPoll(); setBusy(undefined); setBuildError("Build timed out. Try again."); return; }
           const fresh = await invoke("siteGet", { id: saved.id });
           const site = fresh?.site;
           if (!site) return;
